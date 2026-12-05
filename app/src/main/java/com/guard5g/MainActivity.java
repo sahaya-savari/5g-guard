@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 
 public final class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService diagnostics = Executors.newSingleThreadExecutor();
     private LinearLayout page;
     private int tab, generation;
     private boolean showingAbout;
@@ -29,13 +30,17 @@ public final class MainActivity extends Activity {
     private ConnectionCheck currentCheck;
     private static final int EXPORT_HISTORY = 30;
     private int paper, surface, ink, muted, accent, onAccent;
-    private final Runnable updates = () -> { if (tab == 0) render(); };
+    private TextView connectionCaption, connectionName, connectionStatus;
+    private LinearLayout monitorIntro, pauseControls;
+    private Button monitorButton, pauseButton;
+    private final Runnable updates = () -> { if (tab == 0 && connectionName != null) updateHome(); };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (state != null) {
             tab = state.getInt("tab");
-            if (state.getBoolean("about")) setAbout(true);
+            showingAbout = state.getBoolean("about");
+            if (showingAbout) updateAboutBack();
         }
     }
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -55,6 +60,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (currentCheck != null) currentCheck.cancel();
         io.shutdown();
+        diagnostics.shutdownNow();
         super.onDestroy();
     }
 
@@ -76,10 +82,13 @@ public final class MainActivity extends Activity {
         });
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 :
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
         setContentView(root);
+        WindowInsetsController controller = getWindow().getInsetsController();
+        if (controller != null) {
+            int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            controller.setSystemBarsAppearance(dark ? 0 : lightBars, lightBars);
+        }
         root.requestApplyInsets();
 
         ScrollView scroll = new ScrollView(this);
@@ -116,34 +125,51 @@ public final class MainActivity extends Activity {
     }
 
     private void home() {
-        label(page, "Connection", 36, ink, true);
+        label(page, "Connection", 36, ink, true).setAccessibilityHeading(true);
         gap(page, 20);
         LinearLayout card = card();
-        String[] parts = GuardService.status.split(" · ", 2);
-        label(card, GuardService.running ? "CURRENT CONNECTION" : "CONNECTION MONITOR", 12, accent, true);
+        connectionCaption = label(card, "", 12, accent, true);
         gap(card, 12);
-        label(card, GuardService.running ? parts[0] : "5G / 4G", 42, ink, true);
+        connectionName = label(card, "", 42, ink, true);
         gap(card, 8);
-        label(card, parts.length == 2 ? parts[1] : GuardService.status, 16, muted, false);
-        if (!GuardService.running) {
-            gap(card, 12);
-            label(card, "Get a notification when your phone switches from 5G to 4G.", 16, muted, false);
-        }
+        connectionStatus = label(card, "", 16, muted, false);
+        monitorIntro = column();
+        card.addView(monitorIntro);
+        gap(monitorIntro, 12);
+        label(monitorIntro, "Get a notification when your phone switches from 5G to 4G.", 16, muted, false);
         gap(page, 16);
-        button(page, GuardService.running ? "Stop monitoring" : "Start monitoring", true,
+        monitorButton = button(page, "", true,
                 () -> { if (GuardService.running) send(GuardService.STOP, 0); else requestStart(); });
-        if (GuardService.running) {
-            gap(page, 8);
-            boolean paused = GuardService.pauseUntil(this) > System.currentTimeMillis();
-            button(page, paused ? "Resume alerts" : "Pause alerts", false,
-                    () -> { if (paused) send(GuardService.RESUME, 0); else pauseOptions(); });
-        }
+        pauseControls = column();
+        page.addView(pauseControls);
+        gap(pauseControls, 8);
+        pauseButton = button(pauseControls, "", false, () -> {
+            if (GuardService.pauseUntil(this) > System.currentTimeMillis()) send(GuardService.RESUME, 0);
+            else pauseOptions();
+        });
+        updateHome();
         gap(page, 26);
-        label(page, "Connection tools", 18, ink, true);
+        label(page, "Connection tools", 18, ink, true).setAccessibilityHeading(true);
         gap(page, 8);
         button(page, "Check connection", false, this::showConnectionCheck);
         gap(page, 8);
         button(page, "Network mode", false, this::networkMode);
+    }
+
+    private void updateHome() {
+        boolean running = GuardService.running;
+        String[] parts = GuardService.status.split(" · ", 2);
+        setTextIfChanged(connectionCaption, running ? "CURRENT CONNECTION" : "CONNECTION MONITOR");
+        setTextIfChanged(connectionName, running ? parts[0] : "5G / 4G");
+        setTextIfChanged(connectionStatus, parts.length == 2 ? parts[1] : GuardService.status);
+        setTextIfChanged(monitorButton, running ? "Stop monitoring" : "Start monitoring");
+        setTextIfChanged(pauseButton, GuardService.pauseUntil(this) > System.currentTimeMillis() ? "Resume alerts" : "Pause alerts");
+        monitorIntro.setVisibility(running ? View.GONE : View.VISIBLE);
+        pauseControls.setVisibility(running ? View.VISIBLE : View.GONE);
+    }
+
+    private void setTextIfChanged(TextView view, String text) {
+        if (!android.text.TextUtils.equals(view.getText(), text)) view.setText(text);
     }
 
     private void networkMode() {
@@ -166,7 +192,9 @@ public final class MainActivity extends Activity {
 
     private void showConnectionCheck() {
         new AlertDialog.Builder(this).setTitle("Check connection")
-                .setMessage("Send three small HTTPS requests to Google’s connectivity check endpoint. Your connection details, such as your IP address, are visible to the endpoint.")
+                .setMessage("Endpoint: " + ConnectionCheck.ENDPOINT
+                        + "\nMethod: up to 3 HTTPS HEAD requests\nBody budget: 0 bytes. Connection and header traffic still use data."
+                        + "\nTime budget: 15 seconds. The endpoint can see your IP address.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Run check", (dialog, which) -> runConnectionCheck())
                 .show();
@@ -182,23 +210,33 @@ public final class MainActivity extends Activity {
             if (currentCheck == check) currentCheck = null;
         });
         progress.show();
-        new Thread(() -> {
+        Runnable timeout = () -> {
+            if (!progress.isShowing()) return;
+            progress.dismiss();
+            new AlertDialog.Builder(this).setTitle("Connection check").setMessage("The check timed out after 15 seconds.")
+                    .setPositiveButton("Done", null).show();
+        };
+        Handler timer = new Handler(Looper.getMainLooper());
+        timer.postDelayed(timeout, ConnectionCheck.TIME_BUDGET_MS);
+        diagnostics.execute(() -> {
             String result = check.run(getSystemService(android.net.ConnectivityManager.class));
             runOnUiThread(() -> {
+                timer.removeCallbacks(timeout);
                 if (isDestroyed() || !progress.isShowing() || result.isEmpty()) return;
                 progress.dismiss();
                 new AlertDialog.Builder(this).setTitle("Connection check").setMessage(result)
                         .setPositiveButton("Done", null).show();
             });
-        }, "guard-connection-check").start();
+        });
     }
 
     private void activity() {
-        label(page, "Activity", 36, ink, true);
+        label(page, "Activity", 36, ink, true).setAccessibilityHeading(true);
         gap(page, 12);
         label(page, "Recent changes recorded while monitoring. History stays on this device.", 16, muted, false);
         gap(page, 12);
         button(page, "Data usage", false, this::usageMenu);
+        settingsRow(page, "Export activity", this::previewExport);
         gap(page, 20);
         LinearLayout results = column();
         page.addView(results);
@@ -206,14 +244,27 @@ public final class MainActivity extends Activity {
         io.execute(() -> {
             try {
                 var entries = History.get(this).recent();
+                long now = System.currentTimeMillis();
+                long today = Usage.periodStart(java.time.ZonedDateTime.now(), 0).toInstant().toEpochMilli();
+                var summary = History.get(this).summary(today, now);
                 runOnUiThread(() -> {
                     if (revision != generation || isDestroyed()) return;
+                    label(results, "Today", 20, ink, true).setAccessibilityHeading(true);
+                    label(results, "Observed: " + duration(summary.observed()) + "\nMonitoring gaps: "
+                            + duration(summary.gaps()), 16, ink, false);
+                    for (String type : ActivityData.CONNECTIONS) {
+                        label(results, type + " · " + duration(summary.durations().get(type)), 15, muted, false);
+                    }
+                    gap(results, 16);
                     if (entries.isEmpty()) label(results, "Connection changes will appear here.", 17, muted, false);
                     for (History.Entry event : entries) {
                         LinearLayout item = column();
                         item.setPadding(0, dp(12), 0, dp(12));
                         label(item, event.title(), 18, ink, true);
-                        label(item, DateFormat.getDateTimeInstance().format(new Date(event.time())), 14, muted, false);
+                        String detail = DateFormat.getDateTimeInstance().format(new Date(event.time()));
+                        if (event.end() != null) detail += " · " + duration(event.end() - event.time());
+                        if (event.suppression() != null) detail += "\n" + event.suppression();
+                        label(item, detail, 14, muted, false);
                         results.addView(item);
                     }
                 });
@@ -223,6 +274,12 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private String duration(long millis) {
+        long seconds = Math.max(0, millis / 1000);
+        if (seconds < 60) return seconds + " s";
+        return seconds >= 3600 ? seconds / 3600 + " h " + seconds / 60 % 60 + " min" : seconds / 60 + " min";
     }
 
     private void usageMenu() {
@@ -296,7 +353,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Save", null).setNegativeButton("Cancel", null)
                 .setNeutralButton("Remove", (d, w) -> {
                     prefs.edit().remove("budgetMb").apply();
-                    if (GuardService.running) send(GuardService.REFRESH, 0);
+                    if (GuardService.running) send(GuardService.REFRESH_BUDGET, 0);
                 }).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             try {
@@ -306,7 +363,7 @@ public final class MainActivity extends Activity {
                 if (reset < 1 || reset > 31) { day.setError("Enter 1 to 31"); return; }
                 prefs.edit().putLong("budgetMb", limit).putBoolean("budgetDaily", daily.isChecked())
                         .putInt("resetDay", reset).apply();
-                if (GuardService.running) send(GuardService.REFRESH, 0);
+                if (GuardService.running) send(GuardService.REFRESH_BUDGET, 0);
                 dialog.dismiss();
             } catch (NumberFormatException error) {
                 Toast.makeText(this, "Enter a valid budget and reset day.", Toast.LENGTH_SHORT).show();
@@ -315,24 +372,30 @@ public final class MainActivity extends Activity {
     }
 
     private void settings() {
-        label(page, "Settings", 36, ink, true);
+        label(page, "Settings", 36, ink, true).setAccessibilityHeading(true);
         gap(page, 18);
         LinearLayout controls = card();
-        label(controls, "Alerts", 20, ink, true);
+        label(controls, "Alerts", 20, ink, true).setAccessibilityHeading(true);
         toggle(controls, "Ask if I chose 4G", "checkIn", true);
         toggle(controls, "Pause during calls on the data SIM", "call", true);
         toggle(controls, "Pause in Battery Saver", "battery", false);
         toggle(controls, "Alert when 5G returns", "recovery", false);
         toggle(controls, "Quiet hours from 10 PM to 7 AM", "quiet", false);
+        settingsRow(controls, "Alert timing", this::alertTiming);
+        settingsRow(controls, "Test notification", () -> {
+            if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
+                Toast.makeText(this, "Enable notifications in Android settings first.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            send("testAlert", 0);
+        });
         settingsRow(controls, "Notification settings", () -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
         gap(page, 16);
         LinearLayout privacy = card();
-        label(privacy, "On-device history", 20, ink, true);
+        label(privacy, "On-device history", 20, ink, true).setAccessibilityHeading(true);
         label(privacy, "Activity displays up to 200 events from the last 30 days.", 16, muted, false);
-        settingsRow(privacy, "Export activity", () -> startActivityForResult(
-                new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("text/csv").putExtra(Intent.EXTRA_TITLE, "5g-guard-activity.csv"), EXPORT_HISTORY));
+        settingsRow(privacy, "Export activity", this::previewExport);
         settingsRow(privacy, "Clear activity", () -> new AlertDialog.Builder(this)
                 .setTitle("Clear activity history?").setMessage("Your alert preferences will be kept.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Clear", (dialog, which) -> io.execute(() -> {
@@ -346,12 +409,55 @@ public final class MainActivity extends Activity {
         settingsRow(page, "About", () -> setAbout(true));
     }
 
+    private void alertTiming() {
+        var prefs = GuardService.settings(this);
+        new AlertDialog.Builder(this).setTitle("Alert timing")
+                .setMessage("Drop: " + prefs.getInt("dropSeconds", 5) + " seconds. Recovery: "
+                        + prefs.getInt("recoverySeconds", 10) + " seconds. The connection must stay stable for the full delay.")
+                .setPositiveButton("Drop delay", (d, w) -> pickDelay("dropSeconds", "Drop delay", 5))
+                .setNeutralButton("Recovery delay", (d, w) -> pickDelay("recoverySeconds", "Recovery delay", 10))
+                .setNegativeButton("Done", null).show();
+    }
+
+    private void pickDelay(String key, String title, int fallback) {
+        var prefs = GuardService.settings(this);
+        int[] seconds = {3, 5, 10, 15, 30};
+        String[] names = {"3 seconds", "5 seconds", "10 seconds", "15 seconds", "30 seconds"};
+        int current = prefs.getInt(key, fallback);
+        int selected = 0;
+        for (int i = 0; i < seconds.length; i++) if (seconds[i] == current) selected = i;
+        new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(names, selected, (dialog, index) -> {
+            prefs.edit().putInt(key, seconds[index]).apply();
+            if (GuardService.running) send("refreshTiming", 0);
+            dialog.dismiss();
+            alertTiming();
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void previewExport() {
+        new AlertDialog.Builder(this).setTitle("Export activity")
+                .setMessage("CSV fields\n• Start time (UTC)\n• Event\n• End time (UTC, if known)\n• Suppression reason (if recorded)\n\nExports up to 200 events from the past 30 days.")
+                .setPositiveButton("Choose file", (d, w) -> startActivityForResult(
+                        new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("text/csv").putExtra(Intent.EXTRA_TITLE, "5g-guard-activity.csv"), EXPORT_HISTORY))
+                .setNegativeButton("Cancel", null).show();
+    }
+
     private void setAbout(boolean visible) {
         if (showingAbout == visible) return;
         if (visible && currentScroll != null) settingsScroll = currentScroll.getScrollY();
         showingAbout = visible;
+        updateAboutBack();
+        render();
+        if (!visible) {
+            ScrollView settings = currentScroll;
+            settings.post(() -> settings.scrollTo(0, settingsScroll));
+        }
+    }
+
+    private void updateAboutBack() {
         if (Build.VERSION.SDK_INT >= 33) {
-            if (visible) {
+            if (showingAbout) {
                 aboutBack = closeAbout::run;
                 getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                         android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, aboutBack);
@@ -359,11 +465,6 @@ public final class MainActivity extends Activity {
                 getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(aboutBack);
                 aboutBack = null;
             }
-        }
-        render();
-        if (!visible) {
-            ScrollView settings = currentScroll;
-            settings.post(() -> settings.scrollTo(0, settingsScroll));
         }
     }
 
@@ -377,7 +478,7 @@ public final class MainActivity extends Activity {
         Button back = action("Back to Settings", false, closeAbout);
         page.addView(back, new LinearLayout.LayoutParams(-2, -2));
         gap(page, 16);
-        label(page, "About", 36, ink, true);
+        label(page, "About", 36, ink, true).setAccessibilityHeading(true);
         gap(page, 8);
         label(page, "5G Guard · " + getPackageInfoVersion(), 16, muted, false);
         gap(page, 20);
@@ -443,10 +544,10 @@ public final class MainActivity extends Activity {
             String message;
             try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
                  var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
-                writer.write("timestamp_utc,event\n");
+                writer.write(ActivityData.csv("start_utc", "event", "end_utc", "suppression_reason"));
                 for (History.Entry entry : History.get(this).recent()) {
-                    writer.write(java.time.Instant.ofEpochMilli(entry.time()) + ",\"" +
-                            entry.title().replace("\"", "\"\"") + "\"\n");
+                    writer.write(ActivityData.csv(java.time.Instant.ofEpochMilli(entry.time()).toString(), entry.title(),
+                            entry.end() == null ? null : java.time.Instant.ofEpochMilli(entry.end()).toString(), entry.suppression()));
                 }
                 message = "Activity exported";
             } catch (java.io.IOException | RuntimeException error) {
@@ -471,9 +572,10 @@ public final class MainActivity extends Activity {
         group.addView(control, new LinearLayout.LayoutParams(-1, -2));
     }
     private void pauseOptions() {
-        String[] options = {"30 minutes", "1 hour", "I chose 4G · until I resume"};
+        String[] options = {"30 minutes", "1 hour", "4 hours", "I chose 4G · until I resume"};
+        long[] minutes = {30, 60, 240};
         new AlertDialog.Builder(this).setTitle("Pause alerts").setItems(options, (dialog, index) ->
-                send(GuardService.PAUSE, index == 2 ? Long.MAX_VALUE : System.currentTimeMillis() + (index + 1) * 1800000L))
+                send(GuardService.PAUSE, index == 3 ? Long.MAX_VALUE : System.currentTimeMillis() + minutes[index] * 60000L))
                 .setNegativeButton("Cancel", null).show();
     }
     private void requestStart() {
@@ -523,13 +625,14 @@ public final class MainActivity extends Activity {
         page.addView(card, new LinearLayout.LayoutParams(-1, -2));
         return card;
     }
-    private void label(LinearLayout parent, String text, int size, int color, boolean bold) {
+    private TextView label(LinearLayout parent, String text, int size, int color, boolean bold) {
         TextView view = new TextView(this);
         view.setText(text);
         view.setTextSize(size);
         view.setTextColor(color);
         if (bold) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         parent.addView(view, new LinearLayout.LayoutParams(-1, -2));
+        return view;
     }
     private void gap(LinearLayout parent, int dp) { parent.addView(new Space(this), new LinearLayout.LayoutParams(1, dp(dp))); }
     private GradientDrawable background(int color) {
@@ -550,8 +653,10 @@ public final class MainActivity extends Activity {
         view.setOnClickListener(ignored -> callback.run());
         return view;
     }
-    private void button(LinearLayout parent, String title, boolean primary, Runnable action) {
-        parent.addView(action(title, primary, action), new LinearLayout.LayoutParams(-1, -2));
+    private Button button(LinearLayout parent, String title, boolean primary, Runnable action) {
+        Button button = action(title, primary, action);
+        parent.addView(button, new LinearLayout.LayoutParams(-1, -2));
+        return button;
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }

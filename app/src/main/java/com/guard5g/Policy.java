@@ -16,8 +16,17 @@ final class Policy {
     }
 
     long deadline() { return deadline; }
+    boolean hasOpenIncident() { return incident; }
 
     String update(String radio, boolean eligible, long now) {
+        return update(radio, eligible, now, DROP_DELAY, RECOVERY_DELAY);
+    }
+
+    static long snoozeDelay(long until, long wall) {
+        return until > wall && until != Long.MAX_VALUE ? until - wall : 0;
+    }
+
+    String update(String radio, boolean eligible, long now, long dropDelay, long recoveryDelay) {
         if (!eligible || (!radio.equals("5G") && !radio.equals("4G"))) {
             reset();
             return null;
@@ -27,7 +36,7 @@ final class Policy {
                 deadline = 0;
                 return null;
             }
-            if (deadline == 0) deadline = now + RECOVERY_DELAY;
+            if (deadline == 0) deadline = now + recoveryDelay;
             if (now < deadline) return null;
             boolean recovered = incident;
             reset();
@@ -42,7 +51,7 @@ final class Policy {
             deadline = 0;
             return null;
         }
-        if (deadline == 0) deadline = now + DROP_DELAY;
+        if (deadline == 0) deadline = now + dropDelay;
         if (now < deadline) return null;
         incident = true;
         deadline = 0;

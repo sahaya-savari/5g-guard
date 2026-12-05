@@ -1,4 +1,8 @@
 plugins { id 'com.android.application' version '9.1.0' }
+dependencies {
+ testImplementation 'junit:junit:4.13.2'
+ testImplementation 'org.xerial:sqlite-jdbc:3.49.1.0'
+}
 android {
  namespace 'com.guard5g'
  def sdk = providers.gradleProperty('guardSdk').getOrElse('37').toInteger()
@@ -11,7 +15,7 @@ android {
   applicationId 'com.guard5g'
   minSdk 31
   targetSdk = sdk
-  versionCode 3
-  versionName '0.3.0'
+  versionCode 4
+  versionName '0.4.0'
  }
 }

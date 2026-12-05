@@ -1,0 +1,69 @@
+package com.guard5g;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class PolicyTest {
+    @Test public void schedulesFourHourSnoozeButNotManualModeOrExpiredSnooze() {
+        assertEquals(14400000, Policy.snoozeDelay(14401000, 1000));
+        assertEquals(0, Policy.snoozeDelay(Long.MAX_VALUE, 1000));
+        assertEquals(0, Policy.snoozeDelay(999, 1000));
+    }
+
+    @Test public void respectsCustomDropAndRecoveryDelays() {
+        Policy policy = armedPolicy();
+        assertNull(policy.update("4G", true, 11000, 15000, 3000));
+        assertNull(policy.update("4G", true, 25999, 15000, 3000));
+        assertEquals("Switched to 4G", policy.update("4G", true, 26000, 15000, 3000));
+        policy.changedRadio();
+        assertNull(policy.update("5G", true, 27000, 15000, 3000));
+        assertEquals("Recovered to reported 5G", policy.update("5G", true, 30000, 15000, 3000));
+    }
+    @Test public void startingOn4gDoesNotOpenAnIncident() {
+        Policy policy = new Policy();
+        assertNull(policy.update("4G", true, 0));
+        assertNull(policy.update("4G", true, 6000));
+        assertEquals(0, policy.deadline());
+        assertFalse(policy.hasOpenIncident());
+    }
+
+    @Test public void briefRecoveryKeepsCheckInActionableUntilStable5g() {
+        Policy policy = armedPolicy();
+        policy.update("4G", true, 11000);
+        assertNull(policy.update("4G", true, 15999));
+        assertEquals("Switched to 4G", policy.update("4G", true, 16000));
+        policy.changedRadio();
+        policy.update("5G", true, 17000);
+        assertTrue(policy.hasOpenIncident());
+        policy.changedRadio();
+        assertEquals(0, policy.deadline());
+        assertNull(policy.update("4G", true, 19000));
+        assertTrue(policy.hasOpenIncident());
+        policy.changedRadio();
+        policy.update("5G", true, 20000);
+        assertNull(policy.update("5G", true, 29999));
+        assertEquals("Recovered to reported 5G", policy.update("5G", true, 30000));
+        assertFalse(policy.hasOpenIncident());
+    }
+
+    @Test public void secondDropDuringCooldownStillRecordsIncident() {
+        Policy policy = armedPolicy();
+        policy.update("4G", true, 11000);
+        assertEquals("Switched to 4G", policy.update("4G", true, 16000));
+        policy.changedRadio();
+        policy.update("5G", true, 17000);
+        policy.update("5G", true, 27000);
+        policy.changedRadio();
+        policy.update("4G", true, 28000);
+        assertEquals("4G fallback · cooldown", policy.update("4G", true, 33000));
+        assertTrue(policy.hasOpenIncident());
+    }
+
+    private Policy armedPolicy() {
+        Policy policy = new Policy();
+        policy.update("5G", true, 0);
+        policy.update("5G", true, 10000);
+        policy.changedRadio();
+        return policy;
+    }
+}
