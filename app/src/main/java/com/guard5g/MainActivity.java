@@ -21,16 +21,26 @@ public final class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private LinearLayout page;
     private int tab, generation;
+    private boolean showingAbout;
+    private ScrollView currentScroll;
+    private int settingsScroll;
+    private final Runnable closeAbout = () -> setAbout(false);
+    private android.window.OnBackInvokedCallback aboutBack;
+    private ConnectionCheck currentCheck;
     private static final int EXPORT_HISTORY = 30;
     private int paper, surface, ink, muted, accent, onAccent;
     private final Runnable updates = () -> { if (tab == 0) render(); };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        if (state != null) tab = state.getInt("tab");
+        if (state != null) {
+            tab = state.getInt("tab");
+            if (state.getBoolean("about")) setAbout(true);
+        }
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("tab", tab);
+        state.putBoolean("about", showingAbout);
         super.onSaveInstanceState(state);
     }
     @Override protected void onStart() {
@@ -42,7 +52,11 @@ public final class MainActivity extends Activity {
         if (GuardService.onStatusChanged == updates) GuardService.onStatusChanged = null;
         super.onStop();
     }
-    @Override protected void onDestroy() { io.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (currentCheck != null) currentCheck.cancel();
+        io.shutdown();
+        super.onDestroy();
+    }
 
     private void render() {
         generation++;
@@ -69,6 +83,7 @@ public final class MainActivity extends Activity {
         root.requestApplyInsets();
 
         ScrollView scroll = new ScrollView(this);
+        currentScroll = scroll;
         scroll.setFillViewport(true);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         page = column();
@@ -79,6 +94,10 @@ public final class MainActivity extends Activity {
         scroll.addView(content);
         label(page, "5G GUARD", 13, accent, true);
         gap(page, 16);
+        if (showingAbout) {
+            about();
+            return;
+        }
         if (tab == 0) home();
         else if (tab == 1) activity();
         else settings();
@@ -101,13 +120,15 @@ public final class MainActivity extends Activity {
         gap(page, 20);
         LinearLayout card = card();
         String[] parts = GuardService.status.split(" · ", 2);
-        label(card, GuardService.running ? "CURRENT CONNECTION" : "CELLULAR MONITOR", 12, accent, true);
+        label(card, GuardService.running ? "CURRENT CONNECTION" : "CONNECTION MONITOR", 12, accent, true);
         gap(card, 12);
         label(card, GuardService.running ? parts[0] : "5G / 4G", 42, ink, true);
         gap(card, 8);
         label(card, parts.length == 2 ? parts[1] : GuardService.status, 16, muted, false);
-        gap(card, 18);
-        label(card, "Get an alert when your reported mobile connection drops from 5G to 4G.", 16, muted, false);
+        if (!GuardService.running) {
+            gap(card, 12);
+            label(card, "Get a notification when your phone switches from 5G to 4G.", 16, muted, false);
+        }
         gap(page, 16);
         button(page, GuardService.running ? "Stop monitoring" : "Start monitoring", true,
                 () -> { if (GuardService.running) send(GuardService.STOP, 0); else requestStart(); });
@@ -117,14 +138,67 @@ public final class MainActivity extends Activity {
             button(page, paused ? "Resume alerts" : "Pause alerts", false,
                     () -> { if (paused) send(GuardService.RESUME, 0); else pauseOptions(); });
         }
-        gap(page, 18);
-        button(page, "Open network settings", false, () -> startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)));
+        gap(page, 26);
+        label(page, "Connection tools", 18, ink, true);
+        gap(page, 8);
+        button(page, "Check connection", false, this::showConnectionCheck);
+        gap(page, 8);
+        button(page, "Network mode", false, this::networkMode);
+    }
+
+    private void networkMode() {
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Network mode")
+                .setMessage(GuardService.status + "\n\nIn Android settings, choose your data SIM and look for Preferred network type. Options vary by phone and carrier. Use Automatic if a manual mode leaves you without service.")
+                .setPositiveButton("Open network settings", (d, w) ->
+                        systemSettings(Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS))
+                .setNegativeButton("Close", null);
+        if (GuardService.running) dialog.setNeutralButton("Pause alerts first", (d, w) -> pauseOptions());
+        dialog.show();
+    }
+
+    private void systemSettings(String... actions) {
+        for (String action : actions) {
+            try { startActivity(new Intent(action)); return; }
+            catch (ActivityNotFoundException | SecurityException ignored) {}
+        }
+        Toast.makeText(this, "This settings screen is unavailable on your phone.", Toast.LENGTH_LONG).show();
+    }
+
+    private void showConnectionCheck() {
+        new AlertDialog.Builder(this).setTitle("Check connection")
+                .setMessage("Send three small HTTPS requests to Google’s connectivity check endpoint. Your connection details, such as your IP address, are visible to the endpoint.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Run check", (dialog, which) -> runConnectionCheck())
+                .show();
+    }
+
+    private void runConnectionCheck() {
+        ConnectionCheck check = new ConnectionCheck();
+        currentCheck = check;
+        AlertDialog progress = new AlertDialog.Builder(this).setTitle("Checking connection")
+                .setMessage("Sending test requests…").setNegativeButton("Cancel", (dialog, which) -> {}).create();
+        progress.setOnDismissListener(dialog -> {
+            check.cancel();
+            if (currentCheck == check) currentCheck = null;
+        });
+        progress.show();
+        new Thread(() -> {
+            String result = check.run(getSystemService(android.net.ConnectivityManager.class));
+            runOnUiThread(() -> {
+                if (isDestroyed() || !progress.isShowing() || result.isEmpty()) return;
+                progress.dismiss();
+                new AlertDialog.Builder(this).setTitle("Connection check").setMessage(result)
+                        .setPositiveButton("Done", null).show();
+            });
+        }, "guard-connection-check").start();
     }
 
     private void activity() {
         label(page, "Activity", 36, ink, true);
         gap(page, 12);
         label(page, "Recent changes recorded while monitoring. History stays on this device.", 16, muted, false);
+        gap(page, 12);
+        button(page, "Data usage", false, this::usageMenu);
         gap(page, 20);
         LinearLayout results = column();
         page.addView(results);
@@ -151,25 +225,115 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void usageMenu() {
+        new AlertDialog.Builder(this).setTitle("Data usage")
+                .setItems(new String[]{"Today", "Billing cycle", "Set data budget", "Open Android data limit settings"}, (d, item) -> {
+                    switch (item) {
+                        case 0 -> showUsage(0);
+                        case 1 -> showUsage(GuardService.settings(this).getInt("resetDay", 1));
+                        case 2 -> budget();
+                        case 3 -> systemSettings(Settings.ACTION_DATA_USAGE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS);
+                    }
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void showUsage(int resetDay) {
+        if (!Usage.allowed(this)) {
+            new AlertDialog.Builder(this).setTitle("Usage access")
+                    .setMessage("Allow Usage Access to read Android’s mobile and Wi-Fi totals. The figures stay on this device. Return here to refresh.")
+                    .setPositiveButton("Open Usage Access", (d, w) -> systemSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    .setNegativeButton("Cancel", null).show();
+            return;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(resetDay == 0 ? "Today" : "Billing cycle")
+                .setMessage("Reading totals…").setPositiveButton("Done", null).show();
+        io.execute(() -> {
+            var reading = Usage.read(this, resetDay, true);
+            var prefs = GuardService.settings(this);
+            long mb = prefs.getLong("budgetMb", 0);
+            boolean applies = prefs.getBoolean("budgetDaily", true) == (resetDay == 0);
+            String progress = applies && mb > 0 && reading.mobile() != null ?
+                    "\nBudget: " + Math.round(reading.mobile() * 100.0 / (mb * 1000000L)) + "% of " + mb + " MB" : "";
+            String range = DateFormat.getDateTimeInstance().format(new Date(reading.from()));
+            String refreshed = DateFormat.getTimeInstance().format(new Date(reading.until()));
+            runOnUiThread(() -> {
+                if (dialog.isShowing() && !isDestroyed()) dialog.setMessage("Mobile (all SIMs): " + bytes(reading.mobile())
+                        + "\nWi-Fi: " + bytes(reading.wifi()) + progress
+                        + "\n\nSince " + range + "\nChecked at " + refreshed
+                        + "\nAndroid totals may arrive with a delay.");
+            });
+        });
+    }
+
+    private String bytes(Long value) {
+        if (value == null) return "Unavailable";
+        return android.text.format.Formatter.formatFileSize(this, value);
+    }
+
+    private void budget() {
+        var prefs = GuardService.settings(this);
+        LinearLayout form = column();
+        form.setPadding(dp(24), 0, dp(24), 0);
+        EditText amount = new EditText(this);
+        amount.setHint("Mobile budget in MB");
+        amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        if (prefs.contains("budgetMb")) amount.setText(Long.toString(prefs.getLong("budgetMb", 0)));
+        form.addView(amount);
+        Switch daily = new Switch(this);
+        daily.setText("Reset daily");
+        daily.setChecked(prefs.getBoolean("budgetDaily", true));
+        daily.setMinHeight(dp(48));
+        form.addView(daily);
+        EditText day = new EditText(this);
+        day.setHint("Monthly reset day (1–31)");
+        day.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        day.setText(Integer.toString(prefs.getInt("resetDay", 1)));
+        day.setEnabled(!daily.isChecked());
+        daily.setOnCheckedChangeListener((view, enabled) -> day.setEnabled(!enabled));
+        form.addView(day);
+        label(form, "Warnings are checked while monitoring is on and Usage Access is enabled. Android controls hard limits.", 14, muted, false);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Mobile data budget").setView(form)
+                .setPositiveButton("Save", null).setNegativeButton("Cancel", null)
+                .setNeutralButton("Remove", (d, w) -> {
+                    prefs.edit().remove("budgetMb").apply();
+                    if (GuardService.running) send(GuardService.REFRESH, 0);
+                }).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            try {
+                long limit = Long.parseLong(amount.getText().toString());
+                if (limit < 1 || limit > 100000000) { amount.setError("Enter 1 to 100,000,000 MB"); return; }
+                int reset = daily.isChecked() ? prefs.getInt("resetDay", 1) : Integer.parseInt(day.getText().toString());
+                if (reset < 1 || reset > 31) { day.setError("Enter 1 to 31"); return; }
+                prefs.edit().putLong("budgetMb", limit).putBoolean("budgetDaily", daily.isChecked())
+                        .putInt("resetDay", reset).apply();
+                if (GuardService.running) send(GuardService.REFRESH, 0);
+                dialog.dismiss();
+            } catch (NumberFormatException error) {
+                Toast.makeText(this, "Enter a valid budget and reset day.", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
     private void settings() {
         label(page, "Settings", 36, ink, true);
         gap(page, 18);
         LinearLayout controls = card();
         label(controls, "Alerts", 20, ink, true);
+        toggle(controls, "Ask if I chose 4G", "checkIn", true);
         toggle(controls, "Pause during calls on the data SIM", "call", true);
         toggle(controls, "Pause in Battery Saver", "battery", false);
         toggle(controls, "Alert when 5G returns", "recovery", false);
         toggle(controls, "Quiet hours from 10 PM to 7 AM", "quiet", false);
-        button(controls, "Notification settings", false, () -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        settingsRow(controls, "Notification settings", () -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
         gap(page, 16);
         LinearLayout privacy = card();
         label(privacy, "On-device history", 20, ink, true);
         label(privacy, "Activity displays up to 200 events from the last 30 days.", 16, muted, false);
-        button(privacy, "Export activity", false, () -> startActivityForResult(
+        settingsRow(privacy, "Export activity", () -> startActivityForResult(
                 new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("text/csv").putExtra(Intent.EXTRA_TITLE, "5g-guard-activity.csv"), EXPORT_HISTORY));
-        button(privacy, "Clear activity", false, () -> new AlertDialog.Builder(this)
+        settingsRow(privacy, "Clear activity", () -> new AlertDialog.Builder(this)
                 .setTitle("Clear activity history?").setMessage("Your alert preferences will be kept.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Clear", (dialog, which) -> io.execute(() -> {
                     String message;
@@ -178,6 +342,97 @@ public final class MainActivity extends Activity {
                     String result = message;
                     runOnUiThread(() -> Toast.makeText(this, result, Toast.LENGTH_SHORT).show());
                 })).show());
+        gap(page, 16);
+        settingsRow(page, "About", () -> setAbout(true));
+    }
+
+    private void setAbout(boolean visible) {
+        if (showingAbout == visible) return;
+        if (visible && currentScroll != null) settingsScroll = currentScroll.getScrollY();
+        showingAbout = visible;
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (visible) {
+                aboutBack = closeAbout::run;
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, aboutBack);
+            } else {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(aboutBack);
+                aboutBack = null;
+            }
+        }
+        render();
+        if (!visible) {
+            ScrollView settings = currentScroll;
+            settings.post(() -> settings.scrollTo(0, settingsScroll));
+        }
+    }
+
+    @android.annotation.SuppressLint("GestureBackNavigation") // Fallback for devices that deliver the legacy Back event.
+    @Override public void onBackPressed() {
+        if (showingAbout) closeAbout.run();
+        else super.onBackPressed();
+    }
+
+    private void about() {
+        Button back = action("Back to Settings", false, closeAbout);
+        page.addView(back, new LinearLayout.LayoutParams(-2, -2));
+        gap(page, 16);
+        label(page, "About", 36, ink, true);
+        gap(page, 8);
+        label(page, "5G Guard · " + getPackageInfoVersion(), 16, muted, false);
+        gap(page, 20);
+        LinearLayout documents = card();
+        settingsRow(documents, "Privacy policy", () -> document("Privacy policy", "privacy.txt"));
+        settingsRow(documents, "Terms and conditions", () -> document("Terms and conditions", "terms.txt"));
+        settingsRow(documents, "Open-source details", this::openSource);
+    }
+
+    private void settingsRow(LinearLayout group, String title, Runnable callback) {
+        Button row = action(title, false, callback);
+        row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        row.setPaddingRelative(dp(14), dp(10), dp(14), dp(10));
+        var chevron = getDrawable(R.drawable.ic_chevron).mutate();
+        chevron.setTint(muted);
+        row.setCompoundDrawablePadding(dp(12));
+        row.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, chevron, null);
+        group.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private String getPackageInfoVersion() {
+        try {
+            var info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return info.versionName + " (" + info.getLongVersionCode() + ")";
+        } catch (PackageManager.NameNotFoundException error) { return ""; }
+    }
+
+    private String readDocument(String file) {
+        try (var reader = new java.io.InputStreamReader(getAssets().open(file), java.nio.charset.StandardCharsets.UTF_8)) {
+            StringBuilder text = new StringBuilder();
+            char[] buffer = new char[1024];
+            int count;
+            while ((count = reader.read(buffer)) != -1) text.append(buffer, 0, count);
+            return text.toString();
+        } catch (java.io.IOException error) { return "This document is unavailable."; }
+    }
+
+    private void document(String title, String file) {
+        new AlertDialog.Builder(this).setTitle(title).setMessage(readDocument(file))
+                .setPositiveButton("Done", null).show();
+    }
+
+    private void openSource() {
+        new AlertDialog.Builder(this).setTitle("Open-source details")
+                .setMessage("5G Guard project code uses the MIT License. Repository access depends on the host and your account.")
+                .setPositiveButton("MIT license", (d, w) -> document("MIT License", "license.txt"))
+                .setNeutralButton("GitHub", (d, w) -> openLink("https://github.com/sahaya-savari/5g-guard"))
+                .setNegativeButton("GitLab", (d, w) -> openLink("https://gitlab.com/sahaya-savari/5g-guard")).show();
+    }
+
+    private void openLink(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
+        catch (ActivityNotFoundException error) {
+            Toast.makeText(this, "No browser is available.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

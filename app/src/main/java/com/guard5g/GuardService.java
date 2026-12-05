@@ -19,6 +19,7 @@ public final class GuardService extends Service {
     private final Policy policy = new Policy();
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
     private final Runnable tick = this::evaluate;
+    private final Runnable budgetTick = this::checkBudget;
     private String radio = "Checking";
     private boolean onCall;
     private int subscription = -1;
@@ -28,6 +29,8 @@ public final class GuardService extends Service {
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback networkListener;
     private NotificationManager notifications;
+    private String checkIn;
+    private boolean chosen4g;
     private boolean powerReceiverRegistered;
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { evaluate(); }
@@ -81,10 +84,12 @@ public final class GuardService extends Service {
             notifications = getSystemService(NotificationManager.class);
             notifications.createNotificationChannel(new NotificationChannel("status", "Monitoring status", NotificationManager.IMPORTANCE_LOW));
             notifications.createNotificationChannel(new NotificationChannel("drops", "4G fallback alerts", NotificationManager.IMPORTANCE_HIGH));
+            notifications.createNotificationChannel(new NotificationChannel("budget", "Mobile data budget", NotificationManager.IMPORTANCE_DEFAULT));
             try {
                 startForeground(1, notification("status", "Starting monitoring", true));
                 running = true;
                 startObservers();
+                handler.post(budgetTick);
             } catch (RuntimeException error) {
                 status = "Monitoring could not start";
                 publish();
@@ -93,11 +98,23 @@ public final class GuardService extends Service {
             }
         }
         if (!running) { stopSelf(); return START_NOT_STICKY; }
+        if ("choose4g".equals(action) || "keepAlerts".equals(action)) {
+            if (checkIn == null || !checkIn.equals(intent.getDataString()) || !"4G".equals(radio)) {
+                return START_NOT_STICKY;
+            }
+            checkIn = null;
+            chosen4g = "choose4g".equals(action);
+            if (chosen4g) saveEvent("User confirmed intentional 4G");
+            notifications.cancel(2);
+        }
         if (PAUSE.equals(action)) {
             settings(this).edit().putLong("pauseUntil", intent.getLongExtra("until", System.currentTimeMillis() + 3600000)).apply();
             notifications.cancel(2);
         } else if (RESUME.equals(action)) {
             settings(this).edit().remove("pauseUntil").apply();
+        } else if (REFRESH.equals(action)) {
+            handler.removeCallbacks(budgetTick);
+            handler.post(budgetTick);
         }
         evaluate();
         return START_NOT_STICKY;
@@ -128,6 +145,9 @@ public final class GuardService extends Service {
         listener = null;
         subscription = id;
         policy.reset();
+        chosen4g = false;
+        if (checkIn != null) notifications.cancel(2);
+        checkIn = null;
         radio = SubscriptionManager.isValidSubscriptionId(id) ? "Checking" : "No active data SIM";
         onCall = false;
         if (SubscriptionManager.isValidSubscriptionId(id)) {
@@ -151,32 +171,54 @@ public final class GuardService extends Service {
         long until = pauseUntil(this);
         boolean paused = until > wall;
         NetworkCapabilities route = connectivity.getNetworkCapabilities(connectivity.getActiveNetwork());
-        boolean wifi = route != null && route.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                && route.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-        boolean mobile = route != null && route.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
+        boolean wifi = route != null && route.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        boolean vpn = route != null && route.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+        boolean validated = route != null && route.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        boolean captive = route != null && route.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
+        boolean cellular = route != null && route.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
+        boolean mobile = cellular && validated && !vpn;
         boolean allowed = checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
         SharedPreferences prefs = settings(this);
         boolean powerPause = prefs.getBoolean("battery", false) && getSystemService(PowerManager.class).isPowerSaveMode();
         boolean callPause = prefs.getBoolean("call", true) && onCall;
         boolean eligible = allowed && mobile && !paused && !powerPause && !callPause;
         String event = policy.update(radio, eligible, now);
+        if (!eligible) {
+            chosen4g = false;
+            if (checkIn != null) notifications.cancel(2);
+            checkIn = null;
+        }
         if (event != null) {
-            disk.execute(() -> {
-                try { History.get(this).add(event); }
-                catch (android.database.sqlite.SQLiteException error) {
-                    android.util.Log.w("GuardService", "Could not record network event", error);
-                }
-            });
+            saveEvent(event);
             int hour = LocalTime.now().getHour();
             boolean quiet = prefs.getBoolean("quiet", false) && (hour >= 22 || hour < 7);
-            if (!quiet && (event.equals("Switched to 4G") ||
-                    (event.startsWith("Recovered") && prefs.getBoolean("recovery", false)))) {
-                notifications.notify(2, notification("drops", event, false));
+            if (event.startsWith("Recovered")) {
+                if (checkIn != null) notifications.cancel(2);
+                checkIn = null;
+                if (!quiet && !chosen4g && prefs.getBoolean("recovery", false)) {
+                    notifications.notify(2, notification("drops", event, false));
+                }
+                chosen4g = false;
+            } else if (!quiet && event.equals("Switched to 4G")) {
+                if (prefs.getBoolean("checkIn", true)) {
+                    checkIn = "guard://incident/" + java.util.UUID.randomUUID();
+                    Notification.Builder prompt = new Notification.Builder(this, "drops")
+                            .setSmallIcon(R.drawable.ic_signal)
+                            .setContentTitle("You’re on 4G")
+                            .setContentText("Did you switch on purpose?")
+                            .setAutoCancel(true)
+                            .addAction(new Notification.Action.Builder(null, "I chose 4G", incidentAction("choose4g")).build())
+                            .addAction(new Notification.Action.Builder(null, "Keep alerts on", incidentAction("keepAlerts")).build());
+                    notifications.notify(2, prompt.build());
+                } else {
+                    notifications.notify(2, notification("drops", event, false));
+                }
             }
         }
-        String network = wifi ? "Wi-Fi" : route == null ? "Offline" :
-                mobile ? radio + (radio.equals("5G") ? " reported" : "") : "Other connection";
-        String mode = !allowed ? "Phone permission needed" : paused || callPause || powerPause ? "Alerts paused" :
+        String network = route == null ? "Offline" : captive ? "Sign-in required" :
+                vpn ? "VPN connected" : !validated ? "Internet not verified" :
+                wifi ? "Wi-Fi" : mobile ? radio + (radio.equals("5G") ? " reported" : "") : "Other connection";
+        String mode = !allowed ? "Phone permission needed" : chosen4g ? "Intentional 4G" : paused || callPause || powerPause ? "Alerts paused" :
                 !mobile ? "Waiting for mobile data" : !notifications.areNotificationsEnabled() ||
                 notifications.getNotificationChannel("drops").getImportance() == NotificationManager.IMPORTANCE_NONE
                 ? "Notifications disabled" : "Monitoring";
@@ -188,6 +230,47 @@ public final class GuardService extends Service {
         }
         if (policy.deadline() > 0) handler.postDelayed(tick, Math.max(1, policy.deadline() - now));
         if (paused && until != Long.MAX_VALUE && until - wall <= 3600000) handler.postDelayed(tick, until - wall);
+    }
+
+    private void saveEvent(String event) {
+        disk.execute(() -> {
+            try { History.get(this).add(event); }
+            catch (android.database.sqlite.SQLiteException error) {
+                android.util.Log.w("GuardService", "Could not record network event", error);
+            }
+        });
+    }
+
+    private void checkBudget() {
+        if (!running) return;
+        var prefs = settings(this);
+        long limit = prefs.getLong("budgetMb", 0);
+        if (limit <= 0) return;
+        int day = prefs.getBoolean("budgetDaily", true) ? 0 : prefs.getInt("resetDay", 1);
+        handler.postDelayed(budgetTick, 15 * 60000L);
+        disk.execute(() -> {
+            var reading = Usage.read(this, day, false);
+            if (reading.mobile() == null) return;
+            long bytes = limit * 1000000L;
+            int level = reading.mobile() >= bytes ? 100 : reading.mobile() >= bytes * 4 / 5 ? 80 : 0;
+            if (level == 0) return;
+            handler.post(() -> {
+                if (!running || prefs.getLong("budgetMb", 0) != limit ||
+                        (prefs.getBoolean("budgetDaily", true) ? 0 : prefs.getInt("resetDay", 1)) != day ||
+                        !Usage.allowed(this) || !notifications.areNotificationsEnabled() ||
+                        notifications.getNotificationChannel("budget").getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+                String cycle = day + "/" + reading.from();
+                int delivered = cycle.equals(prefs.getString("budgetCycle", "")) ? prefs.getInt("budgetLevel", 0) : 0;
+                if (level <= delivered) return;
+                notifications.notify(3, notification("budget", "Mobile data budget: " + level + "% reached", false));
+                prefs.edit().putString("budgetCycle", cycle).putInt("budgetLevel", level).apply();
+            });
+        });
+    }
+
+    private PendingIntent incidentAction(String action) {
+        Intent intent = new Intent(this, GuardService.class).setAction(action).setData(Uri.parse(checkIn));
+        return PendingIntent.getService(this, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 
     private Notification notification(String channel, String title, boolean ongoing) {
@@ -215,6 +298,7 @@ public final class GuardService extends Service {
         if (activeListener != null) base.unregisterTelephonyCallback(activeListener);
         if (networkListener != null) connectivity.unregisterNetworkCallback(networkListener);
         if (powerReceiverRegistered) unregisterReceiver(powerReceiver);
+        if (notifications != null) notifications.cancel(2);
         stopForeground(STOP_FOREGROUND_REMOVE);
         if (!status.equals("Monitoring could not start")) status = "Monitoring is off";
         publish();

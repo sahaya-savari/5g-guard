@@ -1,0 +1,12 @@
+5G Guard privacy policy
+Effective 6 December 2026
+
+5G Guard has no account, advertising, payment, or analytics features. Connection changes, alert preferences, and data budgets are stored on your device. Connection history shows events from the last 30 days. You can clear it or export it using Android’s file picker.
+
+Phone access lets the app observe the active data SIM, reported network changes, and supported call state. Notifications deliver ongoing status and reminders. The foreground service keeps monitoring active after you leave the app.
+
+Optional Usage Access lets the app read Android’s device-level mobile and Wi-Fi byte totals. The app uses mobile totals to check budgets while monitoring. The totals are kept on the device and may aggregate multiple SIMs. You can revoke access in Android settings.
+
+When you choose Run check, the app sends three HTTPS requests to connectivitycheck.gstatic.com. The endpoint sees ordinary request metadata such as your IP address. The app sends no history or budget information with the requests.
+
+Support and privacy contact: https://github.com/sahaya-savari

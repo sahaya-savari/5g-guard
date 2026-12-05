@@ -1,0 +1,10 @@
+5G Guard terms and conditions
+Effective 6 December 2026
+
+5G Guard is a free Android utility. It reports network information made available by Android. The phone, carrier, and operating system determine which readings and preferences are available.
+
+A budget is a reminder based on Android usage statistics. Usage data and warnings may be delayed. Check your carrier’s records for billing information. Your phone's system settings control any hard data limit or preferred network mode.
+
+The app and its software are provided as is. The MIT License governs reuse of the project code. Use the Open-source details screen to read the license.
+
+Support: https://github.com/sahaya-savari

@@ -8,7 +8,7 @@ Custom graphite 5G lettering and two burnt-orange framing corners on warm ivory 
 - `splash/`: transparent dark/light launch marks; integrate with native launch-screen configuration during scaffolding.
 - `preview/brand-sheet.png`: size comparison.
 
-Regenerate with `python tools/generate_assets.py` (Pillow required). Vector and raster geometry are defined in that script. The launcher, adaptive, monochrome and splash variants share the same vector geometry. The earlier ImageGen exploration is retained as reference in `brand/launcher-artwork.png`.
+Regenerate with `python tools/generate_assets.py` (Pillow required). The launcher, adaptive, monochrome and splash variants share the vector geometry defined in that script.
 
 Use the supplied warm ivory background with the graphite and burnt-orange mark. Do not pre-round launcher artwork; platform masks supply the silhouette. Keep adaptive foreground at its supplied padding and validate circular, squircle, and other masks after integration. Android monochrome and notification artwork use white alpha shapes, not a colored square. Notification artwork is a source: generate/test density-specific small-icon resources before shipping.
 

@@ -16,6 +16,14 @@ The debug APK is under `app/build/outputs/apk/debug/`. The release bundle requir
 
 ## Verification
 
+The About update makes Settings → About a single row below On-device history. On the Android 15 phone, the standalone page opened all three offline documents, and both Back paths restored the previous Settings position.
+
+Version 0.3.0 adds Network mode, Data usage, data budgets, and offline About documents. The API 37 debug APK and unsigned release bundle built and lint passed. Four date-boundary checks covered daily reset, a short month with a day-31 reset, and year rollover. On the Android 15 phone, the in-place upgrade opened the SIM settings screen and Usage Access, and all three About documents opened. After Usage Access was enabled, Today and Billing cycle both loaded Android usage summaries. A temporary 500 MB budget was saved, displayed, and removed. The ongoing monitor was restarted. The data-limit shortcut reached Android’s chooser on this device. Hard cutoff behavior, automatic budget alert delivery, counter accuracy against Android Settings, and a real 5G fallback still need verification.
+
+Version 0.2.0 built debug and unsigned release APKs and a release AAB. Lint and policy checks passed. On the Android 15 physical phone, an in-place upgrade opened successfully. The connection check returned three successful requests. Monitor start, pause and resume, Activity, Settings, and the cancel action in the clear-history dialog passed. Android confirmed the foreground service remained running. The tile was added and clicked on the Android 17 emulator, where the app was the resumed activity.
+
+The real 5G-to-4G notification action journey, saved CSV contents, phone tile behavior, dual SIM, and battery measurements remain pending. Release artifacts need production signing.
+
 The API 37 debug APK and unsigned release bundle built successfully. Android Lint passed with advisory warnings. The current Android Gradle plugin reports that API 37 exceeds its tested SDK range. The finished debug APK installed and opened on an Android 17 emulator. Standalone policy checks cover startup on 4G, sustained drop timing, duplicate suppression, brief recovery, and rearming after suppression.
 
 After tapping Start monitoring, Android reported the service running in the foreground with its ongoing notification. The emulator's system UI interrupted automated input and hierarchy inspection, so the rest of the pause, resume, and navigation journey remains unverified.
