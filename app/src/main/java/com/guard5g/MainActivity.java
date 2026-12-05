@@ -18,12 +18,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
 public final class MainActivity extends Activity {
+    private static final long COLD_SPLASH_MS = 3000;
+    private static boolean splashShown;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExecutorService diagnostics = Executors.newSingleThreadExecutor();
     private LinearLayout page;
     private int tab, generation;
     private boolean showingAbout;
     private ScrollView currentScroll;
+    private int renderedScreen = -1;
     private int settingsScroll;
     private final Runnable closeAbout = () -> setAbout(false);
     private android.window.OnBackInvokedCallback aboutBack;
@@ -39,6 +42,16 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!splashShown && state == null && Intent.ACTION_MAIN.equals(getIntent().getAction())
+                && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            long deadline = SystemClock.uptimeMillis() + COLD_SPLASH_MS;
+            getSplashScreen().setOnExitAnimationListener(splash -> {
+                long remaining = deadline - SystemClock.uptimeMillis();
+                if (remaining > 0) splash.postDelayed(splash::remove, remaining);
+                else splash.remove();
+            });
+        }
+        splashShown = true;
         if (state != null) {
             tab = state.getInt("tab");
             showingAbout = state.getBoolean("about");
@@ -68,6 +81,9 @@ public final class MainActivity extends Activity {
 
     private void render() {
         generation++;
+        int screen = showingAbout ? 3 : tab;
+        int previousScroll = renderedScreen == screen && currentScroll != null ? currentScroll.getScrollY() : 0;
+        renderedScreen = screen;
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         paper = Color.parseColor(dark ? "#171815" : "#F3EEE4");
         surface = Color.parseColor(dark ? "#252720" : "#FFFAF1");
@@ -111,6 +127,7 @@ public final class MainActivity extends Activity {
         content.addView(page, new FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels, dp(640)),
                 -2, Gravity.CENTER_HORIZONTAL));
         scroll.addView(content);
+        if (previousScroll > 0) scroll.post(() -> scroll.scrollTo(0, previousScroll));
         label(page, "5G GUARD", 13, accent, true);
         gap(page, 16);
         if (showingAbout) {
@@ -124,22 +141,33 @@ public final class MainActivity extends Activity {
         divider(root);
         LinearLayout nav = new LinearLayout(this);
         nav.setBackgroundColor(surface);
-        nav.setPadding(dp(8), dp(6), dp(8), dp(6));
+        nav.setPadding(dp(12), dp(5), dp(12), dp(5));
         root.addView(nav);
         String[] names = {"Home", "Activity", "Settings"};
+        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_activity, R.drawable.ic_nav_settings};
         for (int index = 0; index < names.length; index++) {
             int destination = index;
             boolean active = index == tab;
-            TextView item = new TextView(this);
-            item.setText(names[index]);
+            Button item = action(names[index], false, () -> {
+                if (tab != destination) { tab = destination; render(); }
+            });
+            item.setTextSize(12);
             item.setGravity(Gravity.CENTER);
-            item.setTextSize(14);
-            item.setMinHeight(dp(48));
+            item.setPadding(dp(4), dp(6), dp(4), dp(6));
+            item.setMinimumWidth(0);
+            item.setMinWidth(0);
             item.setTextColor(active ? accent : muted);
             item.setTypeface(Typeface.create(active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
             item.setSelected(active);
-            item.setOnClickListener(ignored -> { tab = destination; render(); });
-            nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+            var icon = getDrawable(icons[index]).mutate();
+            icon.setTint(active ? accent : muted);
+            item.setCompoundDrawablesRelativeWithIntrinsicBounds(null, icon, null, null);
+            item.setCompoundDrawablePadding(dp(3));
+            item.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(hairline), background(active ? paper : surface), null));
+            var slot = new LinearLayout.LayoutParams(0, -2, 1);
+            slot.setMargins(dp(3), 0, dp(3), 0);
+            nav.addView(item, slot);
         }
     }
 
@@ -195,7 +223,6 @@ public final class MainActivity extends Activity {
         gap(page, 10);
         page.addView(badges, new LinearLayout.LayoutParams(-1, -2));
         gap(page, 6);
-        label(page, "Free utility · No payments · Data stays on this device", 13, muted, false);
     }
 
     private void updateHome() {
@@ -460,8 +487,6 @@ public final class MainActivity extends Activity {
 
     private void settings() {
         label(page, "Settings", 34, ink, true).setAccessibilityHeading(true);
-        gap(page, 6);
-        label(page, "Control alerts, automatic pauses, and on-device data.", 15, muted, false);
         gap(page, 18);
 
         var prefs = GuardService.settings(this);
@@ -492,7 +517,7 @@ public final class MainActivity extends Activity {
 
         gap(page, 16);
         LinearLayout dataCard = card();
-        label(dataCard, "Notifications & history", 18, ink, true).setAccessibilityHeading(true);
+        label(dataCard, "Notifications", 18, ink, true).setAccessibilityHeading(true);
         gap(dataCard, 6);
         settingsRow(dataCard, "Test notification", "Check alert sound and visibility", () -> {
             if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
@@ -505,10 +530,13 @@ public final class MainActivity extends Activity {
         settingsRow(dataCard, "Notification settings", "Manage channels and sounds in Android",
                 () -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
-        divider(dataCard);
-        settingsRow(dataCard, "Export activity", "Preview fields and save as CSV", this::previewExport);
-        divider(dataCard);
-        settingsRow(dataCard, "Clear activity", "Remove saved events and keep preferences", () -> new AlertDialog.Builder(this)
+        gap(page, 16);
+        LinearLayout historyCard = card();
+        label(historyCard, "On-device history", 18, ink, true).setAccessibilityHeading(true);
+        gap(historyCard, 6);
+        settingsRow(historyCard, "Export activity", "Preview fields and save as CSV", this::previewExport);
+        divider(historyCard);
+        settingsRow(historyCard, "Clear activity", "Remove saved events and keep preferences", () -> new AlertDialog.Builder(this)
                 .setTitle("Clear activity history?").setMessage("Your alert preferences will be kept.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Clear", (dialog, which) -> io.execute(() -> {
                     String message;
@@ -522,13 +550,13 @@ public final class MainActivity extends Activity {
         LinearLayout updatesCard = card();
         label(updatesCard, "Updates", 18, ink, true).setAccessibilityHeading(true);
         gap(updatesCard, 6);
-        settingsRow(updatesCard, "Check for updates", "Verify signed APK checksum and install", this::checkForUpdates);
+        settingsRow(updatesCard, "Check for updates", "Look for a newer version", this::checkForUpdates);
         divider(updatesCard);
         settingsRow(updatesCard, "Release history", "View published versions on GitHub", () -> openLink(AppUpdates.REPO + "/releases"));
 
         gap(page, 16);
         LinearLayout aboutCard = card();
-        settingsRow(aboutCard, "About", "5G Guard " + getPackageInfoVersion() + " · Free, no ads, no tracking", () -> setAbout(true));
+        settingsRow(aboutCard, "About", "Version " + getPackageInfoVersion() + " · Privacy, license and project", () -> setAbout(true));
     }
 
     private void alertTiming() {
@@ -631,7 +659,7 @@ public final class MainActivity extends Activity {
         label(page, "About", 36, ink, true).setAccessibilityHeading(true);
         gap(page, 8);
         label(page, "5G Guard · " + getPackageInfoVersion(), 16, muted, false);
-        label(page, "Free utility · No ads · No payments · No tracking", 14, muted, false);
+        label(page, "Free, with no ads, payments, or tracking. Activity stays on this device.", 14, muted, false);
         gap(page, 20);
         LinearLayout documents = card();
         settingsRow(documents, "Privacy policy", () -> document("Privacy policy", "privacy.txt"));
