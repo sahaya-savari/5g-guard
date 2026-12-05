@@ -31,7 +31,7 @@ public final class MainActivity extends Activity {
     private java.util.concurrent.Future<?> updateTask;
     private boolean updating;
     private static final int EXPORT_HISTORY = 30;
-    private int paper, surface, ink, muted, accent, onAccent;
+    private int paper, surface, ink, muted, accent, onAccent, hairline;
     private TextView connectionCaption, connectionName, connectionStatus;
     private LinearLayout monitorIntro, pauseControls;
     private Button monitorButton, pauseButton;
@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
         muted = Color.parseColor(dark ? "#C0BCB0" : "#575950");
         accent = Color.parseColor(dark ? "#FFAC91" : "#AD351C");
         onAccent = Color.parseColor(dark ? "#2B0C04" : "#FFFFFF");
+        hairline = Color.parseColor(dark ? "#24F4EFE5" : "#1821231F");
         LinearLayout root = column();
         root.setBackgroundColor(paper);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -120,6 +121,7 @@ public final class MainActivity extends Activity {
         else if (tab == 1) activity();
         else settings();
 
+        divider(root);
         LinearLayout nav = new LinearLayout(this);
         nav.setBackgroundColor(surface);
         nav.setPadding(dp(8), dp(6), dp(8), dp(6));
@@ -127,8 +129,16 @@ public final class MainActivity extends Activity {
         String[] names = {"Home", "Activity", "Settings"};
         for (int index = 0; index < names.length; index++) {
             int destination = index;
-            TextView item = action(names[index], index == tab, () -> { tab = destination; render(); });
-            item.setSelected(index == tab);
+            boolean active = index == tab;
+            TextView item = new TextView(this);
+            item.setText(names[index]);
+            item.setGravity(Gravity.CENTER);
+            item.setTextSize(14);
+            item.setMinHeight(dp(48));
+            item.setTextColor(active ? accent : muted);
+            item.setTypeface(Typeface.create(active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+            item.setSelected(active);
+            item.setOnClickListener(ignored -> { tab = destination; render(); });
             nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
     }
@@ -263,15 +273,33 @@ public final class MainActivity extends Activity {
     }
 
     private void activity() {
-        label(page, "Activity", 36, ink, true).setAccessibilityHeading(true);
-        gap(page, 12);
-        label(page, "Recent changes recorded while monitoring. History stays on this device.", 16, muted, false);
-        gap(page, 12);
-        button(page, "Data usage", false, this::usageMenu);
-        settingsRow(page, "Export activity", this::previewExport);
-        gap(page, 20);
+        label(page, "Activity", 34, ink, true).setAccessibilityHeading(true);
+        gap(page, 6);
+        label(page, "On-device connection summary, usage, and history.", 15, muted, false);
+        gap(page, 18);
+        LinearLayout summaryCard = card();
+        label(summaryCard, "Today", 18, ink, true).setAccessibilityHeading(true);
+        gap(summaryCard, 12);
+        LinearLayout todayBody = column();
+        summaryCard.addView(todayBody);
+        label(todayBody, "Loading today’s summary…", 14, muted, false);
+
+        gap(page, 16);
+        LinearLayout toolsCard = card();
+        label(toolsCard, "Tools & export", 18, ink, true).setAccessibilityHeading(true);
+        gap(toolsCard, 6);
+        settingsRow(toolsCard, "Data usage", "Mobile & Wi-Fi totals, daily or monthly budget", this::usageMenu);
+        divider(toolsCard);
+        settingsRow(toolsCard, "Export activity", "Preview fields and save as CSV", this::previewExport);
+
+        gap(page, 16);
+        LinearLayout eventsCard = card();
+        label(eventsCard, "Recent changes", 18, ink, true).setAccessibilityHeading(true);
+        gap(eventsCard, 4);
+        label(eventsCard, "Last 30 days · up to 200 events", 13, muted, false);
+        gap(eventsCard, 10);
         LinearLayout results = column();
-        page.addView(results);
+        eventsCard.addView(results);
         int revision = generation;
         io.execute(() -> {
             try {
@@ -281,31 +309,58 @@ public final class MainActivity extends Activity {
                 var summary = History.get(this).summary(today, now);
                 runOnUiThread(() -> {
                     if (revision != generation || isDestroyed()) return;
-                    label(results, "Today", 20, ink, true).setAccessibilityHeading(true);
-                    label(results, "Observed: " + duration(summary.observed()) + "\nMonitoring gaps: "
-                            + duration(summary.gaps()), 16, ink, false);
-                    for (String type : ActivityData.CONNECTIONS) {
-                        label(results, type + " · " + duration(summary.durations().get(type)), 15, muted, false);
+                    todayBody.removeAllViews();
+                    LinearLayout overview = new LinearLayout(this);
+                    overview.addView(statTile("Observed", duration(summary.observed())), new LinearLayout.LayoutParams(0, -2, 1));
+                    View spacer = new Space(this);
+                    overview.addView(spacer, new LinearLayout.LayoutParams(dp(8), 1));
+                    overview.addView(statTile("Monitoring gaps", duration(summary.gaps())), new LinearLayout.LayoutParams(0, -2, 1));
+                    todayBody.addView(overview, new LinearLayout.LayoutParams(-1, -2));
+                    gap(todayBody, 8);
+                    for (int rowStart = 0; rowStart < ActivityData.CONNECTIONS.size(); rowStart += 2) {
+                        LinearLayout row = new LinearLayout(this);
+                        String left = ActivityData.CONNECTIONS.get(rowStart);
+                        row.addView(statTile(left, duration(summary.durations().get(left))), new LinearLayout.LayoutParams(0, -2, 1));
+                        row.addView(new Space(this), new LinearLayout.LayoutParams(dp(8), 1));
+                        String right = ActivityData.CONNECTIONS.get(rowStart + 1);
+                        row.addView(statTile(right, duration(summary.durations().get(right))), new LinearLayout.LayoutParams(0, -2, 1));
+                        todayBody.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                        if (rowStart + 2 < ActivityData.CONNECTIONS.size()) gap(todayBody, 8);
                     }
-                    gap(results, 16);
-                    if (entries.isEmpty()) label(results, "Connection changes will appear here.", 17, muted, false);
-                    for (History.Entry event : entries) {
+                    if (entries.isEmpty()) label(results, "Connection changes will appear here.", 15, muted, false);
+                    for (int i = 0; i < entries.size(); i++) {
+                        History.Entry event = entries.get(i);
+                        if (i > 0) divider(results);
                         LinearLayout item = column();
-                        item.setPadding(0, dp(12), 0, dp(12));
-                        label(item, event.title(), 18, ink, true);
+                        item.setPadding(0, dp(10), 0, dp(10));
+                        label(item, event.title(), 16, ink, true);
                         String detail = DateFormat.getDateTimeInstance().format(new Date(event.time()));
                         if (event.end() != null) detail += " · " + duration(event.end() - event.time());
                         if (event.suppression() != null) detail += "\n" + event.suppression();
-                        label(item, detail, 14, muted, false);
+                        label(item, detail, 13, muted, false);
                         results.addView(item);
                     }
                 });
             } catch (RuntimeException error) {
                 runOnUiThread(() -> {
-                    if (revision == generation && !isDestroyed()) label(results, "History is temporarily unavailable.", 17, muted, false);
+                    if (revision == generation && !isDestroyed()) {
+                        todayBody.removeAllViews();
+                        label(todayBody, "Summary unavailable.", 14, muted, false);
+                        label(results, "History is temporarily unavailable.", 15, muted, false);
+                    }
                 });
             }
         });
+    }
+
+    private LinearLayout statTile(String caption, String value) {
+        LinearLayout tile = column();
+        tile.setBackground(background(paper));
+        tile.setPadding(dp(12), dp(10), dp(12), dp(10));
+        label(tile, caption, 12, muted, false);
+        gap(tile, 2);
+        label(tile, value, 16, ink, true);
+        return tile;
     }
 
     private String duration(long millis) {
@@ -404,34 +459,52 @@ public final class MainActivity extends Activity {
     }
 
     private void settings() {
-        label(page, "Settings", 36, ink, true).setAccessibilityHeading(true);
+        label(page, "Settings", 34, ink, true).setAccessibilityHeading(true);
+        gap(page, 6);
+        label(page, "Control alerts, automatic pauses, and on-device data.", 15, muted, false);
         gap(page, 18);
-        LinearLayout controls = card();
-        label(controls, "Alerts", 20, ink, true).setAccessibilityHeading(true);
-        toggle(controls, "Ask if I chose 4G", "checkIn", true);
-        toggle(controls, "Pause during calls on the data SIM", "call", true);
-        toggle(controls, "Pause in Battery Saver", "battery", false);
-        toggle(controls, "Alert when 5G returns", "recovery", false);
-        toggle(controls, "Quiet hours from 10 PM to 7 AM", "quiet", false);
+
         var prefs = GuardService.settings(this);
-        settingsRow(controls, "Alert timing", this::alertTiming);
-        label(controls, "Drop: " + prefs.getInt("dropSeconds", 5) + " s · Recovery: "
-                + prefs.getInt("recoverySeconds", 10) + " s", 13, muted, false);
-        settingsRow(controls, "Test notification", () -> {
+        LinearLayout alertsCard = card();
+        label(alertsCard, "Alerts", 18, ink, true).setAccessibilityHeading(true);
+        gap(alertsCard, 6);
+        toggle(alertsCard, "Ask if I chose 4G", "One-time check-in when 4G persists", "checkIn", true);
+        divider(alertsCard);
+        toggle(alertsCard, "Alert when 5G returns", "Notify once reported 5G stabilizes", "recovery", false);
+        divider(alertsCard);
+        settingsRow(alertsCard, "Alert timing",
+                "Drop: " + prefs.getInt("dropSeconds", 5) + " s · Recovery: " + prefs.getInt("recoverySeconds", 10) + " s",
+                this::alertTiming);
+
+        gap(page, 16);
+        LinearLayout pauseCard = card();
+        label(pauseCard, "Automatic pause", 18, ink, true).setAccessibilityHeading(true);
+        gap(pauseCard, 6);
+        toggle(pauseCard, "Pause during calls on the data SIM", "Mute alerts while a phone call is active", "call", true);
+        divider(pauseCard);
+        toggle(pauseCard, "Pause in Battery Saver", "Mute alerts when Battery Saver is enabled", "battery", false);
+        divider(pauseCard);
+        toggle(pauseCard, "Quiet hours from 10 PM to 7 AM", "Log eligible changes silently overnight", "quiet", false);
+
+        gap(page, 16);
+        LinearLayout dataCard = card();
+        label(dataCard, "Notifications & history", 18, ink, true).setAccessibilityHeading(true);
+        gap(dataCard, 6);
+        settingsRow(dataCard, "Test notification", "Check alert sound and visibility", () -> {
             if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
                 Toast.makeText(this, "Enable notifications in Android settings first.", Toast.LENGTH_LONG).show();
                 return;
             }
             send("testAlert", 0);
         });
-        settingsRow(controls, "Notification settings", () -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
-        gap(page, 16);
-        LinearLayout privacy = card();
-        label(privacy, "On-device history", 20, ink, true).setAccessibilityHeading(true);
-        label(privacy, "Activity displays up to 200 events from the last 30 days.", 16, muted, false);
-        settingsRow(privacy, "Export activity", this::previewExport);
-        settingsRow(privacy, "Clear activity", () -> new AlertDialog.Builder(this)
+        divider(dataCard);
+        settingsRow(dataCard, "Notification settings", "Manage channels and sounds in Android",
+                () -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
+        divider(dataCard);
+        settingsRow(dataCard, "Export activity", "Preview fields and save as CSV", this::previewExport);
+        divider(dataCard);
+        settingsRow(dataCard, "Clear activity", "Remove saved events and keep preferences", () -> new AlertDialog.Builder(this)
                 .setTitle("Clear activity history?").setMessage("Your alert preferences will be kept.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Clear", (dialog, which) -> io.execute(() -> {
                     String message;
@@ -440,10 +513,10 @@ public final class MainActivity extends Activity {
                     String result = message;
                     runOnUiThread(() -> Toast.makeText(this, result, Toast.LENGTH_SHORT).show());
                 })).show());
+
         gap(page, 16);
         LinearLayout aboutCard = card();
-        settingsRow(aboutCard, "About", () -> setAbout(true));
-        label(aboutCard, "5G Guard " + getPackageInfoVersion() + " · Free & open source", 13, muted, false);
+        settingsRow(aboutCard, "About", "5G Guard " + getPackageInfoVersion() + " · Free, no ads, no tracking", () -> setAbout(true));
     }
 
     private void alertTiming() {
@@ -658,13 +731,38 @@ public final class MainActivity extends Activity {
     }
 
     private void settingsRow(LinearLayout group, String title, Runnable callback) {
-        Button row = action(title, false, callback);
-        row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        row.setPaddingRelative(dp(14), dp(10), dp(14), dp(10));
-        var chevron = getDrawable(R.drawable.ic_chevron).mutate();
-        chevron.setTint(muted);
-        row.setCompoundDrawablePadding(dp(12));
-        row.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, chevron, null);
+        settingsRow(group, title, null, callback);
+    }
+
+    private void settingsRow(LinearLayout group, String title, String subtitle, Runnable callback) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        row.setPaddingRelative(dp(4), dp(12), dp(4), dp(12));
+        android.util.TypedValue out = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out, true);
+        row.setBackgroundResource(out.resourceId);
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(ignored -> callback.run());
+
+        LinearLayout textCol = column();
+        label(textCol, title, 16, ink, false);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            gap(textCol, 2);
+            label(textCol, subtitle, 13, muted, false);
+        }
+        row.addView(textCol, new LinearLayout.LayoutParams(0, -2, 1));
+
+        ImageView chevron = new ImageView(this);
+        var drawable = getDrawable(R.drawable.ic_chevron).mutate();
+        drawable.setTint(muted);
+        chevron.setImageDrawable(drawable);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+        iconParams.setMarginStart(dp(12));
+        row.addView(chevron, iconParams);
         group.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -727,18 +825,32 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void toggle(LinearLayout group, String title, String key, boolean initial) {
+    private void toggle(LinearLayout group, String title, String subtitle, String key, boolean initial) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        row.setPaddingRelative(dp(4), dp(10), dp(4), dp(10));
+        LinearLayout textCol = column();
+        label(textCol, title, 16, ink, false);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            gap(textCol, 2);
+            label(textCol, subtitle, 13, muted, false);
+        }
+        row.addView(textCol, new LinearLayout.LayoutParams(0, -2, 1));
         Switch control = new Switch(this);
-        control.setText(title);
-        control.setTextSize(16);
-        control.setTextColor(ink);
-        control.setMinHeight(dp(56));
         control.setChecked(GuardService.settings(this).getBoolean(key, initial));
+        control.setContentDescription(title);
+        control.setMinHeight(dp(48));
         control.setOnCheckedChangeListener((view, checked) -> {
             GuardService.settings(this).edit().putBoolean(key, checked).apply();
             if (GuardService.running) send(GuardService.REFRESH, 0);
         });
-        group.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        row.setOnClickListener(ignored -> control.toggle());
+        LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(-2, -2);
+        switchParams.setMarginStart(dp(12));
+        row.addView(control, switchParams);
+        group.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
     private void pauseOptions() {
         String[] options = {"30 minutes", "1 hour", "4 hours", "I chose 4G · until I resume"};
@@ -789,10 +901,18 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout card() {
         LinearLayout card = column();
-        card.setBackground(background(surface));
-        card.setPadding(dp(20), dp(20), dp(20), dp(20));
+        GradientDrawable bg = background(surface);
+        bg.setStroke(dp(1), hairline);
+        card.setBackground(bg);
+        card.setPadding(dp(18), dp(18), dp(18), dp(18));
         page.addView(card, new LinearLayout.LayoutParams(-1, -2));
         return card;
+    }
+
+    private void divider(LinearLayout parent) {
+        View line = new View(this);
+        line.setBackgroundColor(hairline);
+        parent.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
     }
     private TextView label(LinearLayout parent, String text, int size, int color, boolean bold) {
         TextView view = new TextView(this);
