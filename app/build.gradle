@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' version '9.1.0' }
+android {
+ namespace 'com.guard5g'
+ def sdk = providers.gradleProperty('guardSdk').getOrElse('37').toInteger()
+ compileSdk = sdk
+ compileOptions {
+  sourceCompatibility JavaVersion.VERSION_17
+  targetCompatibility JavaVersion.VERSION_17
+ }
+ defaultConfig {
+  applicationId 'com.guard5g'
+  minSdk 31
+  targetSdk = sdk
+  versionCode 1
+  versionName '0.1.0'
+ }
+}

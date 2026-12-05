@@ -1,0 +1,34 @@
+{
+  "brand": {
+    "navy": "#101D32",
+    "mint": "#52E0BF"
+  },
+  "light": {
+    "background": "#F5F7FA",
+    "surface": "#FFFFFF",
+    "text": "#101D32",
+    "secondaryText": "#526176",
+    "action": "#126B58"
+  },
+  "dark": {
+    "background": "#0B1423",
+    "surface": "#152238",
+    "text": "#F3F7FC",
+    "secondaryText": "#B0BED0",
+    "action": "#52E0BF"
+  },
+  "status": {
+    "warning": "#A45108",
+    "error": "#B42335"
+  },
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48
+  ],
+  "touchTarget": 48
+}
