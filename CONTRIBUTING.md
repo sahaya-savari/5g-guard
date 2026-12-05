@@ -11,7 +11,7 @@ Thank you for helping improve **5G Guard**. The official app is free, open-sourc
 
 ## Building Locally
 
-1. Install **JDK 17** (Android Studio JBR works) and **Android SDK 37** (`platforms;android-37.0`).
+1. Install **JDK 17 or a compatible Android Studio JBR**, Android SDK 37 (`platforms;android-37.0`), and Build Tools 36.0.0.
 2. Run unit tests, build, and lint:
    ```bash
    ./gradlew test lintDebug assembleDebug

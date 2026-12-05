@@ -25,16 +25,34 @@ keyAlias=...
 keyPassword=...
 ```
 
-Build and compute SHA-256 checksums on Windows PowerShell:
+Run the unsigned preflight without production credentials:
 
 ```powershell
 $env:JAVA_HOME='C:/Program Files/Android/Android Studio/jbr'
 $env:ANDROID_HOME="$env:LOCALAPPDATA/Android/sdk"
-./gradlew.bat test --rerun-tasks assembleRelease bundleRelease lintDebug
-Get-FileHash app/build/outputs/apk/release/*.apk, app/build/outputs/bundle/release/app-release.aab -Algorithm SHA256 | Format-List
+./gradlew.bat test --rerun-tasks assembleDebug assembleRelease bundleRelease lintDebug
 ```
 
+Once signing credentials are configured, build and verify the exact distribution files in PowerShell:
+
+```powershell
+./gradlew.bat -PrequireReleaseSigning=true assembleRelease bundleRelease
+if ($LASTEXITCODE -ne 0) { throw 'Signed release build failed' }
+$apk = 'app/build/outputs/apk/release/app-release.apk'
+$aab = 'app/build/outputs/bundle/release/app-release.aab'
+$apksigner = Join-Path $env:ANDROID_HOME 'build-tools/36.0.0/apksigner.bat'
+& $apksigner verify --verbose --print-certs $apk
+if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
+& "$env:JAVA_HOME/bin/jarsigner.exe" -verify $aab
+if ($LASTEXITCODE -ne 0) { throw 'AAB signature verification failed' }
+Get-FileHash -LiteralPath $apk,$aab -Algorithm SHA256 | Format-List
+```
+
+Compare the APK certificate fingerprint to the approved distribution key and retain both hashes alongside the source commit and version. After downloading a release artifact, compute its SHA-256 again and compare it with the published value. For GitHub distribution, publish the verified APK as `5g-guard.apk` only after testing an upgrade from a previous version signed with the same key. Play uses its own distribution and signing workflow.
+
 ## Verification
+
+The 0.5.0 preflight completed with 17 passing unit tests, debug and unsigned release APKs, an unsigned AAB, and zero lint errors. A clean Android 15 install and later verification build opened successfully. Home, Activity, Settings, and About were scrolled at 200% font scale in portrait and landscape, with zero app crashes observed in the verification window. The accessibility probe confirmed Home headings, control labels, and initial TalkBack focus. A full spoken traversal still requires manual verification.
 
 The About update makes Settings → About a single row below On-device history. On the Android 15 phone, the standalone page opened all three offline documents, and both Back paths restored the previous Settings position.
 

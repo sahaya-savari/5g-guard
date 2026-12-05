@@ -1,4 +1,4 @@
-plugins { id 'com.android.application' version '9.1.0' }
+plugins { id 'com.android.application' version '9.1.1' }
 dependencies {
  testImplementation 'junit:junit:4.13.2'
  testImplementation 'org.xerial:sqlite-jdbc:3.49.1.0'
@@ -18,10 +18,19 @@ android {
  def storePass = System.getenv('GUARD_KEYSTORE_PASSWORD') ?: ksProps.getProperty('storePassword')
  def keyAliasValue = System.getenv('GUARD_KEY_ALIAS') ?: ksProps.getProperty('keyAlias')
  def keyPass = System.getenv('GUARD_KEY_PASSWORD') ?: ksProps.getProperty('keyPassword')
+ def signingValues = [storePath, storePass, keyAliasValue, keyPass]
+ def signingComplete = signingValues.every { it }
+ def signingRequested = providers.gradleProperty('requireReleaseSigning').map { it.toBoolean() }.getOrElse(false)
+ if ((signingRequested || signingValues.any { it }) && !signingComplete) {
+  throw new GradleException('Release signing requires the keystore path, store password, key alias and key password.')
+ }
+ if (signingComplete && !rootProject.file(storePath).isFile()) {
+  throw new GradleException('The configured release keystore does not exist.')
+ }
  signingConfigs {
-  if (storePath && storePass && keyAliasValue && keyPass) {
+  if (signingComplete) {
    release {
-    storeFile file(storePath)
+    storeFile rootProject.file(storePath)
     storePassword storePass
     keyAlias keyAliasValue
     keyPassword keyPass

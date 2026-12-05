@@ -5,7 +5,6 @@
 Version: 1.0  
 Date: 5 December 2026  
 Status: Planning baseline; implementation and device validation have not started.  
-Workspace: `D:\5g app`  
 Working name: 5G Guard; confirm name availability before publishing.
 
 ## 1. Product purpose

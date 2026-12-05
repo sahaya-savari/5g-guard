@@ -2,18 +2,19 @@
 
 ## Supported Versions
 
-Only the latest release of **5G Guard** on `main` receives security fixes.
+Security fixes are applied to `main` and carried into the next official release.
 
 ## Reporting a Vulnerability
 
 If you discover a security issue (for example, in the self-update verification, `UpdateApkProvider`, SQLite storage, or intent handling):
 
 1. **Do not** open a public GitHub issue with exploit details.
-2. Report it privately through **GitHub Security Advisories** on `https://github.com/sahaya-savari/5g-guard/security` (or contact the maintainer via GitHub profile `@sahaya-savari`).
+2. Use [private vulnerability reporting](https://github.com/sahaya-savari/5g-guard/security/advisories/new) if available. Otherwise request a private channel from the [maintainer](https://github.com/sahaya-savari) before sharing reproduction details.
 3. Include:
    - App version and Android version
    - Steps to reproduce
    - Expected vs. actual behavior
+   - Redacted evidence only. Remove subscriber identifiers, phone numbers, IP addresses, local paths, and device logs unrelated to the report.
 
 ## Security Guarantees
 

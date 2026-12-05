@@ -28,6 +28,6 @@ All notable changes to **5G Guard** are documented here.
 - Added user-triggered HTTPS `ConnectionCheck` and Quick Settings `GuardTile`.
 - Adopted MIT License and cleaned up project documentation.
 
-## [0.1.0] - 2026-12-06
+## [0.1.0] - 2026-12-05
 
 - Initial native Android 17 (API 37, minSdk 31) Java build with `GuardService`, `Policy`, `History`, and Home, Activity, and Settings tabs.
