@@ -28,6 +28,8 @@ public final class MainActivity extends Activity {
     private final Runnable closeAbout = () -> setAbout(false);
     private android.window.OnBackInvokedCallback aboutBack;
     private ConnectionCheck currentCheck;
+    private java.util.concurrent.Future<?> updateTask;
+    private boolean updating;
     private static final int EXPORT_HISTORY = 30;
     private int paper, surface, ink, muted, accent, onAccent;
     private TextView connectionCaption, connectionName, connectionStatus;
@@ -91,6 +93,13 @@ public final class MainActivity extends Activity {
         }
         root.requestApplyInsets();
 
+        if (showingAbout) {
+            LinearLayout header = column();
+            header.setPadding(dp(24), dp(16), dp(24), dp(4));
+            Button back = action("Back to Settings", false, closeAbout);
+            header.addView(back, new LinearLayout.LayoutParams(-2, -2));
+            root.addView(header, 0);
+        }
         ScrollView scroll = new ScrollView(this);
         currentScroll = scroll;
         scroll.setFillViewport(true);
@@ -126,6 +135,7 @@ public final class MainActivity extends Activity {
 
     private void home() {
         label(page, "Connection", 36, ink, true).setAccessibilityHeading(true);
+        addTrustBadges();
         gap(page, 20);
         LinearLayout card = card();
         connectionCaption = label(card, "", 12, accent, true);
@@ -154,6 +164,28 @@ public final class MainActivity extends Activity {
         button(page, "Check connection", false, this::showConnectionCheck);
         gap(page, 8);
         button(page, "Network mode", false, this::networkMode);
+    }
+
+    private void addTrustBadges() {
+        LinearLayout badges = new LinearLayout(this);
+        badges.setBaselineAligned(false);
+        int padding = dp(8);
+        for (String name : new String[]{"No ads", "No tracking", "Open source"}) {
+            TextView badge = new TextView(this);
+            badge.setText(name);
+            badge.setTextSize(12);
+            badge.setTextColor(ink);
+            badge.setGravity(Gravity.CENTER);
+            badge.setPadding(padding, padding, padding, padding);
+            badge.setBackground(background(surface));
+            LinearLayout.LayoutParams item = new LinearLayout.LayoutParams(0, -2, 1);
+            item.setMargins(dp(3), 0, dp(3), 0);
+            badges.addView(badge, item);
+        }
+        gap(page, 10);
+        page.addView(badges, new LinearLayout.LayoutParams(-1, -2));
+        gap(page, 6);
+        label(page, "Free utility · No payments · Data stays on this device", 13, muted, false);
     }
 
     private void updateHome() {
@@ -334,7 +366,7 @@ public final class MainActivity extends Activity {
         EditText amount = new EditText(this);
         amount.setHint("Mobile budget in MB");
         amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        if (prefs.contains("budgetMb")) amount.setText(Long.toString(prefs.getLong("budgetMb", 0)));
+        if (prefs.contains("budgetMb")) amount.setText(String.format(java.util.Locale.getDefault(), "%d", prefs.getLong("budgetMb", 0)));
         form.addView(amount);
         Switch daily = new Switch(this);
         daily.setText("Reset daily");
@@ -344,7 +376,7 @@ public final class MainActivity extends Activity {
         EditText day = new EditText(this);
         day.setHint("Monthly reset day (1–31)");
         day.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        day.setText(Integer.toString(prefs.getInt("resetDay", 1)));
+        day.setText(String.format(java.util.Locale.getDefault(), "%d", prefs.getInt("resetDay", 1)));
         day.setEnabled(!daily.isChecked());
         daily.setOnCheckedChangeListener((view, enabled) -> day.setEnabled(!enabled));
         form.addView(day);
@@ -381,7 +413,10 @@ public final class MainActivity extends Activity {
         toggle(controls, "Pause in Battery Saver", "battery", false);
         toggle(controls, "Alert when 5G returns", "recovery", false);
         toggle(controls, "Quiet hours from 10 PM to 7 AM", "quiet", false);
+        var prefs = GuardService.settings(this);
         settingsRow(controls, "Alert timing", this::alertTiming);
+        label(controls, "Drop: " + prefs.getInt("dropSeconds", 5) + " s · Recovery: "
+                + prefs.getInt("recoverySeconds", 10) + " s", 13, muted, false);
         settingsRow(controls, "Test notification", () -> {
             if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
                 Toast.makeText(this, "Enable notifications in Android settings first.", Toast.LENGTH_LONG).show();
@@ -406,7 +441,9 @@ public final class MainActivity extends Activity {
                     runOnUiThread(() -> Toast.makeText(this, result, Toast.LENGTH_SHORT).show());
                 })).show());
         gap(page, 16);
-        settingsRow(page, "About", () -> setAbout(true));
+        LinearLayout aboutCard = card();
+        settingsRow(aboutCard, "About", () -> setAbout(true));
+        label(aboutCard, "5G Guard " + getPackageInfoVersion() + " · Free & open source", 13, muted, false);
     }
 
     private void alertTiming() {
@@ -430,8 +467,9 @@ public final class MainActivity extends Activity {
             prefs.edit().putInt(key, seconds[index]).apply();
             if (GuardService.running) send("refreshTiming", 0);
             dialog.dismiss();
+            render();
             alertTiming();
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton("Cancel", (d, w) -> alertTiming()).show();
     }
 
     private void previewExport() {
@@ -462,7 +500,7 @@ public final class MainActivity extends Activity {
                 getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                         android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, aboutBack);
             } else {
-                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(aboutBack);
+                if (aboutBack != null) getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(aboutBack);
                 aboutBack = null;
             }
         }
@@ -475,17 +513,148 @@ public final class MainActivity extends Activity {
     }
 
     private void about() {
-        Button back = action("Back to Settings", false, closeAbout);
-        page.addView(back, new LinearLayout.LayoutParams(-2, -2));
-        gap(page, 16);
         label(page, "About", 36, ink, true).setAccessibilityHeading(true);
         gap(page, 8);
         label(page, "5G Guard · " + getPackageInfoVersion(), 16, muted, false);
+        label(page, "Free utility · No ads · No payments · No tracking", 14, muted, false);
         gap(page, 20);
         LinearLayout documents = card();
         settingsRow(documents, "Privacy policy", () -> document("Privacy policy", "privacy.txt"));
         settingsRow(documents, "Terms and conditions", () -> document("Terms and conditions", "terms.txt"));
         settingsRow(documents, "Open-source details", this::openSource);
+        gap(page, 16);
+        LinearLayout project = card();
+        label(project, "Project", 20, ink, true).setAccessibilityHeading(true);
+        label(project, "Sahaya Savari F · Maintainer", 16, muted, false);
+        settingsRow(project, "Maintainer profile", () -> openLink("https://github.com/sahaya-savari"));
+        settingsRow(project, "GitHub repository", () -> openLink(AppUpdates.REPO));
+        settingsRow(project, "Report an issue", () -> openLink(AppUpdates.REPO + "/issues"));
+        settingsRow(project, "Contribute", this::contribute);
+        gap(page, 16);
+        LinearLayout releases = card();
+        label(releases, "Updates", 20, ink, true).setAccessibilityHeading(true);
+        settingsRow(releases, "Check for updates", this::checkForUpdates);
+        settingsRow(releases, "Release history", () -> openLink(AppUpdates.REPO + "/releases"));
+    }
+
+    private void contribute() {
+        new AlertDialog.Builder(this).setTitle("Contribute")
+                .setMessage("You can report a device issue, suggest an improvement, or submit a pull request. Include your app and Android versions in bug reports. Remove personal information from logs or screenshots. Project code uses the MIT License.")
+                .setPositiveButton("GitHub issues", (d, w) -> openLink(AppUpdates.REPO + "/issues"))
+                .setNeutralButton("Pull requests", (d, w) -> openLink(AppUpdates.REPO + "/pulls"))
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void checkForUpdates() {
+        if (updating) return;
+        updating = true;
+        AlertDialog progress = new AlertDialog.Builder(this).setTitle("Checking for updates")
+                .setMessage("Looking for a signed APK on GitHub.").setNegativeButton("Close", null).create();
+        progress.setOnDismissListener(dialog -> {
+            if (updating) {
+                updating = false;
+                if (updateTask != null) updateTask.cancel(true);
+            }
+        });
+        progress.show();
+        updateTask = io.submit(() -> {
+            try {
+                var installed = getPackageManager().getPackageInfo(getPackageName(), 0);
+                var ready = AppUpdates.staged(this);
+                boolean prepared = ready.isFile() && AppUpdates.matchesInstalled(this, ready);
+                var release = prepared ? null : AppUpdates.latest();
+                runOnUiThread(() -> {
+                    updating = false;
+                    if (isDestroyed() || !progress.isShowing()) return;
+                    progress.dismiss();
+                    if (prepared) showInstall();
+                    else if (release == null) updateMessage("No APK available", "A public signed APK is not available for this update channel.");
+                    else if (!AppUpdates.newer(release.tag(), installed.versionName)) {
+                        updateMessage("Up to date", "Installed version: " + installed.versionName);
+                    } else {
+                        String size = android.text.format.Formatter.formatFileSize(this, release.bytes());
+                        new AlertDialog.Builder(this).setTitle("Update " + release.tag())
+                                .setMessage("Download " + size + " from GitHub. Android will ask before installing.")
+                                .setPositiveButton("Download", (d, w) -> downloadUpdate(release))
+                                .setNegativeButton("Cancel", null).show();
+                    }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    updating = false;
+                    if (isDestroyed() || !progress.isShowing()) return;
+                    progress.dismiss();
+                    updateMessage("Couldn’t check for updates", "Check your connection and try again.");
+                });
+            }
+        });
+    }
+
+    private void downloadUpdate(AppUpdates.Release release) {
+        if (updating) return;
+        updating = true;
+        AlertDialog progress = new AlertDialog.Builder(this).setTitle("Downloading update")
+                .setMessage("Checking the published checksum and signing certificate.").setNegativeButton("Close", null).create();
+        progress.setOnDismissListener(dialog -> {
+            if (updating) {
+                updating = false;
+                if (updateTask != null) updateTask.cancel(true);
+            }
+        });
+        progress.show();
+        updateTask = io.submit(() -> {
+            try {
+                AppUpdates.download(this, release);
+                runOnUiThread(() -> {
+                    updating = false;
+                    if (isDestroyed() || !progress.isShowing()) return;
+                    progress.dismiss();
+                    showInstall();
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    updating = false;
+                    if (isDestroyed() || !progress.isShowing()) return;
+                    progress.dismiss();
+                    updateMessage("Couldn’t prepare the update", "Retry the download or check Releases for a compatible APK.");
+                });
+            }
+        });
+    }
+
+    private void showInstall() {
+        new AlertDialog.Builder(this).setTitle("Update ready")
+                .setMessage("Close active monitoring before installing. Android will ask you to confirm the update.")
+                .setPositiveButton("Open installer", (d, w) -> openInstaller())
+                .setNegativeButton("Later", null).show();
+    }
+
+    private void openInstaller() {
+        try {
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                new AlertDialog.Builder(this).setTitle("Allow installs from 5G Guard")
+                        .setMessage("Grant access in Android Settings. Then return to Updates and tap Check for updates to install the prepared APK.")
+                        .setPositiveButton("Open Android Settings", (d, w) -> {
+                            try {
+                                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        android.net.Uri.parse("package:" + getPackageName())));
+                            } catch (ActivityNotFoundException error) {
+                                updateMessage("Install setting unavailable", "Open Releases to view the APK.");
+                            }
+                        }).setNegativeButton("Cancel", null).show();
+                return;
+            }
+            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateApkProvider.APK_URI, UpdateApkProvider.MIME)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException | SecurityException error) {
+            updateMessage("Installer unavailable", "Open Releases to view the APK.");
+        }
+    }
+
+    private void updateMessage(String title, String message) {
+        new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+                .setNeutralButton("Open Releases", (d, w) -> openLink(AppUpdates.REPO + "/releases"))
+                .setPositiveButton("Done", null).show();
     }
 
     private void settingsRow(LinearLayout group, String title, Runnable callback) {

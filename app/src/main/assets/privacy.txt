@@ -10,3 +10,5 @@ Optional Usage Access lets the app read Android’s device-level mobile and Wi-F
 When you choose Run check, the app sends three HTTPS requests to connectivitycheck.gstatic.com. The endpoint sees ordinary request metadata such as your IP address. The app sends no history or budget information with the requests.
 
 Support and privacy contact: https://github.com/sahaya-savari
+
+When you request an update check, 5G Guard contacts GitHub for release metadata. Choosing Download fetches the APK from GitHub. Those services see ordinary connection metadata. No connection history is sent. Android asks before installing the update.

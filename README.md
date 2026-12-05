@@ -12,3 +12,9 @@
 Open the project in Android Studio with SDK 37 installed, or use the commands in [Native Android delivery](NATIVE_ANDROID.md). The [redesign plan](OPEN_SOURCE_REDESIGN_PLAN.md) tracks the production release work and device checks.
 
 Project code is available under the [MIT License](LICENSE). Third-party components retain their own terms.
+
+### Android app updates
+
+Settings → About → Check for updates reads the latest stable GitHub Release when requested. The download channel expects a public release tagged `vMAJOR.MINOR.PATCH`, a standalone asset named `5g-guard.apk`, and GitHub's SHA-256 asset digest. The APK version code must increase and the APK must use the same application ID and signing certificate as the installed copy. A private repository or a release without a compatible asset shows an unavailable-update state.
+
+To validate a distribution release, install the previous APK signed by that channel. Download the next signed APK through the built-in checker, confirm it in Android's installer, and check that preferences and history survive the upgrade. Keep production signing material outside the repository.
