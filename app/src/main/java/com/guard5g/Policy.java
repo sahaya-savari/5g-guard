@@ -60,5 +60,11 @@ final class Policy {
         return "Switched to 4G";
     }
 
+    static boolean isQuiet(int minuteOfDay, int startMinute, int endMinute) {
+        if (startMinute == endMinute) return false;
+        if (startMinute < endMinute) return minuteOfDay >= startMinute && minuteOfDay < endMinute;
+        return minuteOfDay >= startMinute || minuteOfDay < endMinute;
+    }
+
     void changedRadio() { deadline = 0; }
 }

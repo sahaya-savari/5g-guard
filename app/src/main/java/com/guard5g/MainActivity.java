@@ -484,7 +484,11 @@ public final class MainActivity extends Activity {
         divider(pauseCard);
         toggle(pauseCard, "Pause in Battery Saver", "Mute alerts when Battery Saver is enabled", "battery", false);
         divider(pauseCard);
-        toggle(pauseCard, "Quiet hours from 10 PM to 7 AM", "Log eligible changes silently overnight", "quiet", false);
+        toggle(pauseCard, "Quiet hours", "Log eligible changes silently during this window", "quiet", false);
+        divider(pauseCard);
+        int quietStart = prefs.getInt("quietStart", 22 * 60);
+        int quietEnd = prefs.getInt("quietEnd", 7 * 60);
+        settingsRow(pauseCard, "Quiet hours schedule", formatTime(quietStart) + " – " + formatTime(quietEnd), this::quietSchedule);
 
         gap(page, 16);
         LinearLayout dataCard = card();
@@ -535,6 +539,36 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Drop delay", (d, w) -> pickDelay("dropSeconds", "Drop delay", 5))
                 .setNeutralButton("Recovery delay", (d, w) -> pickDelay("recoverySeconds", "Recovery delay", 10))
                 .setNegativeButton("Done", null).show();
+    }
+
+    private void quietSchedule() {
+        var prefs = GuardService.settings(this);
+        int start = prefs.getInt("quietStart", 22 * 60);
+        int end = prefs.getInt("quietEnd", 7 * 60);
+        new AlertDialog.Builder(this).setTitle("Quiet hours schedule")
+                .setMessage("From: " + formatTime(start) + "\nTo: " + formatTime(end)
+                        + "\n\nEligible changes during this window are logged silently when Quiet hours is on.")
+                .setPositiveButton("From time", (d, w) -> pickQuietTime("quietStart", start))
+                .setNeutralButton("To time", (d, w) -> pickQuietTime("quietEnd", end))
+                .setNegativeButton("Done", null).show();
+    }
+
+    private void pickQuietTime(String key, int currentMinutes) {
+        var picker = new TimePickerDialog(this, (view, hour, minute) -> {
+            GuardService.settings(this).edit().putInt(key, hour * 60 + minute).apply();
+            if (GuardService.running) send(GuardService.REFRESH, 0);
+            render();
+            quietSchedule();
+        }, currentMinutes / 60, currentMinutes % 60, android.text.format.DateFormat.is24HourFormat(this));
+        picker.setOnCancelListener(d -> quietSchedule());
+        picker.show();
+    }
+
+    private String formatTime(int minutes) {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.set(java.util.Calendar.HOUR_OF_DAY, minutes / 60);
+        cal.set(java.util.Calendar.MINUTE, minutes % 60);
+        return android.text.format.DateFormat.getTimeFormat(this).format(cal.getTime());
     }
 
     private void pickDelay(String key, String title, int fallback) {

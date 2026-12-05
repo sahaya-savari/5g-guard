@@ -235,8 +235,10 @@ public final class GuardService extends Service {
             if (checkIn != null) clearCheckIn();
         }
         if (event != null) {
-            int hour = LocalTime.now().getHour();
-            boolean quiet = prefs.getBoolean("quiet", false) && (hour >= 22 || hour < 7);
+            LocalTime nowTime = LocalTime.now();
+            int minuteOfDay = nowTime.getHour() * 60 + nowTime.getMinute();
+            boolean quiet = prefs.getBoolean("quiet", false)
+                    && Policy.isQuiet(minuteOfDay, prefs.getInt("quietStart", 22 * 60), prefs.getInt("quietEnd", 7 * 60));
             if (event.startsWith("Recovered")) {
                 endIncident(wall, null);
                 if (checkIn != null) clearCheckIn();

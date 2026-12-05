@@ -59,6 +59,21 @@ public class PolicyTest {
         assertTrue(policy.hasOpenIncident());
     }
 
+    @Test public void quietHoursSupportsOvernightDaytimeAndBoundaries() {
+        // Overnight 22:00 - 07:00
+        assertTrue(Policy.isQuiet(22 * 60, 22 * 60, 7 * 60));
+        assertTrue(Policy.isQuiet(23 * 60 + 59, 22 * 60, 7 * 60));
+        assertTrue(Policy.isQuiet(0, 22 * 60, 7 * 60));
+        assertFalse(Policy.isQuiet(7 * 60, 22 * 60, 7 * 60));
+        assertFalse(Policy.isQuiet(12 * 60, 22 * 60, 7 * 60));
+        // Daytime 09:30 - 17:15
+        assertTrue(Policy.isQuiet(9 * 60 + 30, 9 * 60 + 30, 17 * 60 + 15));
+        assertTrue(Policy.isQuiet(13 * 60, 9 * 60 + 30, 17 * 60 + 15));
+        assertFalse(Policy.isQuiet(17 * 60 + 15, 9 * 60 + 30, 17 * 60 + 15));
+        // Equal start and end disables window
+        assertFalse(Policy.isQuiet(10 * 60, 10 * 60, 10 * 60));
+    }
+
     private Policy armedPolicy() {
         Policy policy = new Policy();
         policy.update("5G", true, 0);
