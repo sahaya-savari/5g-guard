@@ -1,20 +1,45 @@
 # 5G Guard
 
-5G Guard is a native Android utility that tells you when Android reports a sustained switch from 5G to 4G. The official app has no ads, paid features, accounts, or tracking. Monitoring and history stay on the device. An optional connection check sends three HTTPS HEAD requests to Google's connectivity check endpoint after you confirm. The endpoint receives normal request metadata such as your IP address.
+<img src="assets/launcher/app-icon-1024.png" width="88" height="88" alt="5G Guard app icon">
 
-- Android 12 or later. Build target Android 17.
-- Pause or resume from the app or notification.
-- Review, export, or clear local connection history.
-- Open monitoring controls from the optional Quick Settings tile.
-- View Android-reported mobile and Wi-Fi totals with optional Usage Access. Set a budget for warnings and open Android's settings for supported hard limits.
-- Open offline privacy, terms, and license documents from Settings → About.
+5G Guard is a native Android utility that alerts you when your phone reports a sustained switch from 5G to 4G. The official app is free and has no ads, payments, accounts, or tracking SDKs.
 
-Open the project in Android Studio with SDK 37 installed, or use the commands in [Native Android delivery](NATIVE_ANDROID.md). The [redesign plan](OPEN_SOURCE_REDESIGN_PLAN.md) tracks the production release work and device checks.
+**Android 12+ · Java 17 · Android 17 build target · MIT**
 
-Project code is available under the [MIT License](LICENSE). Third-party components retain their own terms.
+## What you can do
 
-### Android app updates
+| Screen | Tools |
+| --- | --- |
+| **Home** | See your reported connection, start or stop monitoring, pause alerts, check connection quality, or open Android’s network preferences. |
+| **Activity** | Review connection incidents, observed time, and monitoring gaps. Export your history as CSV or use optional Usage Access to view Android’s data totals and set a mobile budget. |
+| **Settings** | Adjust alert delays, set quiet hours, send a test notification, manage history, check for updates, and read privacy, terms, and license documents offline. |
 
-Settings → About → Check for updates reads the latest stable GitHub Release when requested. The download channel expects a public release tagged `vMAJOR.MINOR.PATCH`, a standalone asset named `5g-guard.apk`, and GitHub's SHA-256 asset digest. The APK version code must increase and the APK must use the same application ID and signing certificate as the installed copy. A private repository or a release without a compatible asset shows an unavailable-update state.
+Choose **I chose 4G** on a check-in to quiet that incident, or snooze alerts for up to four hours. The optional Quick Settings tile opens the monitoring controls.
 
-To validate a distribution release, install the previous APK signed by that channel. Download the next signed APK through the built-in checker, confirm it in Android's installer, and check that preferences and history survive the upgrade. Keep production signing material outside the repository.
+## Install and update
+
+Requires Android 12 or later. Check [GitHub Releases](https://github.com/sahaya-savari/5g-guard/releases) for a compatible signed APK, or build a debug APK locally. If a signed release is unavailable, use the build instructions below.
+
+The direct APK build checks GitHub when you tap **Settings → Check for updates**. It verifies the APK’s published digest, package ID, version code, and signing certificate before opening Android’s installer. The installer asks for confirmation. See [release signing and verification](NATIVE_ANDROID.md#release-signing--checksums) for the release asset format, signing, and upgrade checks.
+
+## Privacy and Android limits
+
+- Monitoring and history are stored on your device. The app makes diagnostic requests only when you run a connection check. That check sends up to three HTTPS HEAD requests to Google’s connectivity check endpoint, which sees normal connection metadata such as your IP address.
+- Data usage summaries use optional Android Usage Access. Totals may be delayed or combine SIMs. Budget warnings are reminders, and Android controls any supported hard data limit.
+- Radio labels reflect what Android reports. Network settings and background monitoring behavior vary by device and carrier.
+
+## Build from source
+
+Install JDK 17 or a compatible Android Studio JBR, Android SDK 37, and Build Tools 36.0.0. Open the project in Android Studio or run:
+
+```sh
+./gradlew test lintDebug assembleDebug
+```
+
+On Windows, use `gradlew.bat`. Find the debug APK at `app/build/outputs/apk/debug/app-debug.apk`. [Native Android delivery](NATIVE_ANDROID.md) covers Windows setup, signing, and checksums.
+
+## Contribute
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md), report a bug or device compatibility result through [GitHub Issues](https://github.com/sahaya-savari/5g-guard/issues), and check the [changelog](CHANGELOG.md) for release changes. Use the [security policy](SECURITY.md) for private vulnerability reports.
+
+Maintained by [Sahaya Savari F](https://github.com/sahaya-savari). Project code is licensed under [MIT](LICENSE). Third-party components retain their own terms.
