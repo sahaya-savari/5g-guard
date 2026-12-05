@@ -11,11 +11,35 @@ android {
   sourceCompatibility JavaVersion.VERSION_17
   targetCompatibility JavaVersion.VERSION_17
  }
+ def ksProps = new Properties()
+ def ksFile = rootProject.file('keystore.properties')
+ if (ksFile.isFile()) ksFile.withInputStream { ksProps.load(it) }
+ def storePath = System.getenv('GUARD_KEYSTORE_PATH') ?: ksProps.getProperty('storeFile')
+ def storePass = System.getenv('GUARD_KEYSTORE_PASSWORD') ?: ksProps.getProperty('storePassword')
+ def keyAliasValue = System.getenv('GUARD_KEY_ALIAS') ?: ksProps.getProperty('keyAlias')
+ def keyPass = System.getenv('GUARD_KEY_PASSWORD') ?: ksProps.getProperty('keyPassword')
+ signingConfigs {
+  if (storePath && storePass && keyAliasValue && keyPass) {
+   release {
+    storeFile file(storePath)
+    storePassword storePass
+    keyAlias keyAliasValue
+    keyPassword keyPass
+   }
+  }
+ }
  defaultConfig {
   applicationId 'com.guard5g'
   minSdk 31
   targetSdk = sdk
   versionCode 5
   versionName '0.5.0'
+ }
+ buildTypes {
+  release {
+   if (signingConfigs.findByName('release') != null) {
+    signingConfig signingConfigs.release
+   }
+  }
  }
 }

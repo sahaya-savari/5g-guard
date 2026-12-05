@@ -14,6 +14,26 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA/Android/sdk"
 
 The debug APK is under `app/build/outputs/apk/debug/`. The release bundle requires production signing before distribution. The foreground service declaration needs review before Play submission.
 
+## Release Signing & Checksums
+
+Keep keystores and passwords **outside Git** (`.gitignore` excludes `*.jks`, `*.keystore`, and `keystore.properties`). Supply signing credentials either via environment variables (`GUARD_KEYSTORE_PATH`, `GUARD_KEYSTORE_PASSWORD`, `GUARD_KEY_ALIAS`, `GUARD_KEY_PASSWORD`) or an untracked `keystore.properties` file in the repository root:
+
+```properties
+storeFile=C:/path/to/release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Build and compute SHA-256 checksums on Windows PowerShell:
+
+```powershell
+$env:JAVA_HOME='C:/Program Files/Android/Android Studio/jbr'
+$env:ANDROID_HOME="$env:LOCALAPPDATA/Android/sdk"
+./gradlew.bat test --rerun-tasks assembleRelease bundleRelease lintDebug
+Get-FileHash app/build/outputs/apk/release/*.apk, app/build/outputs/bundle/release/app-release.aab -Algorithm SHA256 | Format-List
+```
+
 ## Verification
 
 The About update makes Settings → About a single row below On-device history. On the Android 15 phone, the standalone page opened all three offline documents, and both Back paths restored the previous Settings position.
