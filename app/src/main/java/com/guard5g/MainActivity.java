@@ -515,6 +515,14 @@ public final class MainActivity extends Activity {
                 })).show());
 
         gap(page, 16);
+        LinearLayout updatesCard = card();
+        label(updatesCard, "Updates", 18, ink, true).setAccessibilityHeading(true);
+        gap(updatesCard, 6);
+        settingsRow(updatesCard, "Check for updates", "Verify signed APK checksum and install", this::checkForUpdates);
+        divider(updatesCard);
+        settingsRow(updatesCard, "Release history", "View published versions on GitHub", () -> openLink(AppUpdates.REPO + "/releases"));
+
+        gap(page, 16);
         LinearLayout aboutCard = card();
         settingsRow(aboutCard, "About", "5G Guard " + getPackageInfoVersion() + " · Free, no ads, no tracking", () -> setAbout(true));
     }
@@ -593,21 +601,22 @@ public final class MainActivity extends Activity {
         gap(page, 20);
         LinearLayout documents = card();
         settingsRow(documents, "Privacy policy", () -> document("Privacy policy", "privacy.txt"));
+        divider(documents);
         settingsRow(documents, "Terms and conditions", () -> document("Terms and conditions", "terms.txt"));
+        divider(documents);
         settingsRow(documents, "Open-source details", this::openSource);
         gap(page, 16);
         LinearLayout project = card();
         label(project, "Project", 20, ink, true).setAccessibilityHeading(true);
         label(project, "Sahaya Savari F · Maintainer", 16, muted, false);
+        gap(project, 6);
         settingsRow(project, "Maintainer profile", () -> openLink("https://github.com/sahaya-savari"));
+        divider(project);
         settingsRow(project, "GitHub repository", () -> openLink(AppUpdates.REPO));
+        divider(project);
         settingsRow(project, "Report an issue", () -> openLink(AppUpdates.REPO + "/issues"));
+        divider(project);
         settingsRow(project, "Contribute", this::contribute);
-        gap(page, 16);
-        LinearLayout releases = card();
-        label(releases, "Updates", 20, ink, true).setAccessibilityHeading(true);
-        settingsRow(releases, "Check for updates", this::checkForUpdates);
-        settingsRow(releases, "Release history", () -> openLink(AppUpdates.REPO + "/releases"));
     }
 
     private void contribute() {
