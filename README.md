@@ -22,7 +22,7 @@ Available readings and network modes depend on your phone, carrier, and Android 
 
 ## Installation
 
-The signed [5G Guard v1.0.0 release](https://github.com/sahaya-savari/5g-guard/releases/tag/v1.0.0) includes the Android APK, app bundle, and SHA-256 checksums. Downloads require access to the GitHub repository. You can also build a debug APK with the steps below.
+The signed [5G Guard v1.0.0 release](https://github.com/sahaya-savari/5g-guard/releases/tag/v1.0.0) includes the Android APK, app bundle, and SHA-256 checksums. You can also build a debug APK with the steps below.
 
 On supported direct APK builds, **Settings > Check for updates** checks GitHub Releases. Automatic checks require publicly reachable release metadata and assets. The app verifies the downloaded APK's SHA-256 digest, package ID, version code, and signing certificate before opening Android's installer for confirmation. [Release signing and verification](docs/NATIVE_ANDROID.md#release-signing--checksums)
 
