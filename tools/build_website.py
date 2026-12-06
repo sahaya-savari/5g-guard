@@ -14,10 +14,14 @@ BASE = "https://sahaya-savari.github.io/5g-guard/"
 PAGES = {
     "index.html": "",
     "download/index.html": "download/",
-    "privacy.html": "privacy.html",
-    "terms.html": "terms.html",
+    "features/index.html": "features/",
+    "demo/index.html": "demo/",
+    "faq/index.html": "faq/",
+    "privacy/index.html": "privacy/",
+    "terms/index.html": "terms/",
+    "license/index.html": "license/",
 }
-FILES = {*PAGES, "styles.css", "demo.js", "sitemap.xml",
+FILES = {*PAGES, "styles.css", "demo.js", "clean-url.js", "sitemap.xml", "privacy.html", "terms.html",
          "assets/app-icon.png", "assets/mit-license.txt"}
 
 
@@ -67,6 +71,8 @@ def validate():
             target = unquote(resolved.path.lstrip("/"))
             if resolved.path.endswith("/"):
                 target += "index.html"
+            elif target + "/index.html" in PAGES:
+                target += "/index.html"
             if target not in FILES or (resolved.fragment and (target not in pages or resolved.fragment not in pages[target].ids)):
                 raise ValueError(f"Broken site link: {name}: {reference}")
 
