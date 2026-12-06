@@ -62,7 +62,7 @@ This is the proposed Android 1.0 scope. It builds on the native prototype and ex
 
 ## Open-source and privacy commitments
 
-- Use MIT for project code. Review contributor rights and dependency licenses before public distribution. Document icon, screenshot, documentation, and font rights separately. [Project license](LICENSE)
+- Use MIT for project code. Review contributor rights and dependency licenses before public distribution. Document icon, screenshot, documentation, and font rights separately. [Project license](../../LICENSE)
 - Prepare a public-facing README, LICENSE, dependency notices where applicable, CONTRIBUTING, SECURITY, changelog, and templates for bugs and device compatibility. Explain how to build with stock Android tools and how to run checks.
 - Review tracked files and Git history for secrets, private logs, personal paths or identifiers, and artwork provenance before changing repository visibility. Use GitHub as the proposed canonical repository and GitLab as its mirror. Publication follows the owner's explicit authorization for public visibility.
 - Publish source tags with versioned release notes and signed artifacts or checksums. Record source commit, toolchain versions, build instructions, and signing ownership. Document how to verify that a build corresponds to a tag. Claim reproducibility only after independent builds verify it.

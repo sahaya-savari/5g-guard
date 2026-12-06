@@ -16,7 +16,7 @@ Thank you for helping improve **5G Guard**. The official app is free, open-sourc
    ```bash
    ./gradlew test lintDebug assembleDebug
    ```
-3. On Windows PowerShell, see [NATIVE_ANDROID.md](NATIVE_ANDROID.md) for `JAVA_HOME` and `ANDROID_HOME` setup.
+3. On Windows PowerShell, see [NATIVE_ANDROID.md](docs/NATIVE_ANDROID.md) for `JAVA_HOME` and `ANDROID_HOME` setup.
 
 ## Pull Requests
 

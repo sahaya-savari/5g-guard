@@ -1,6 +1,6 @@
 # 5G Guard — Complete Product Requirements and Delivery Plan
 
-**Native Android revision.** The active implementation uses native Android Java, platform views, and one Android SQLite owner. The Flutter bridge and iOS phases below remain historical planning context. See [Native Android delivery](NATIVE_ANDROID.md) for current scope, SDK choices, and verification.
+**Native Android revision.** The active implementation uses native Android Java, platform views, and one Android SQLite owner. The Flutter bridge and iOS phases below remain historical planning context. See [Native Android delivery](../NATIVE_ANDROID.md) for current scope, SDK choices, and verification.
 
 Version: 1.0  
 Date: 5 December 2026  

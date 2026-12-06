@@ -20,7 +20,7 @@ Choose **I chose 4G** on a check-in to quiet that incident, or snooze alerts for
 
 Requires Android 12 or later. Check [GitHub Releases](https://github.com/sahaya-savari/5g-guard/releases) for a compatible signed APK, or build a debug APK locally. If a signed release is unavailable, use the build instructions below.
 
-The direct APK build checks GitHub when you tap **Settings → Check for updates**. It verifies the APK’s published digest, package ID, version code, and signing certificate before opening Android’s installer. The installer asks for confirmation. See [release signing and verification](NATIVE_ANDROID.md#release-signing--checksums) for the release asset format, signing, and upgrade checks.
+The direct APK build checks GitHub when you tap **Settings → Check for updates**. It verifies the APK’s published digest, package ID, version code, and signing certificate before opening Android’s installer. The installer asks for confirmation. See [release signing and verification](docs/NATIVE_ANDROID.md#release-signing--checksums) for the release asset format, signing, and upgrade checks.
 
 ## Privacy and Android limits
 
@@ -36,7 +36,15 @@ Install JDK 17 or a compatible Android Studio JBR, Android SDK 37, and Build Too
 ./gradlew test lintDebug assembleDebug
 ```
 
-On Windows, use `gradlew.bat`. Find the debug APK at `app/build/outputs/apk/debug/app-debug.apk`. [Native Android delivery](NATIVE_ANDROID.md) covers Windows setup, signing, and checksums.
+On Windows, use `gradlew.bat`. Find the debug APK at `app/build/outputs/apk/debug/app-debug.apk`. [Native Android delivery](docs/NATIVE_ANDROID.md) covers Windows setup, signing, and checksums.
+
+## Project structure
+
+- [app/](app/) contains Android source, resources, and tests.
+- [website/](website/) contains the static showcase and legal pages.
+- [assets/](assets/) contains editable artwork and generated brand assets.
+- [tools/](tools/) contains website build and artwork generation scripts.
+- [docs/](docs/) contains the Android delivery guide and project plans.
 
 ## Contribute
 
