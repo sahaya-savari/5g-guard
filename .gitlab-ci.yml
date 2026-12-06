@@ -47,7 +47,7 @@ release:
       fi
       echo "$GUARD_KEYSTORE_BASE64" | base64 -d > /tmp/release.jks
       export GUARD_KEYSTORE_PATH=/tmp/release.jks
-      ./gradlew test lintDebug assembleRelease bundleRelease --no-daemon --console=plain
+      ./gradlew -PrequireReleaseSigning=true test lintDebug assembleRelease bundleRelease --no-daemon --console=plain
       rm -f /tmp/release.jks
       mkdir -p dist
       cp app/build/outputs/apk/release/app-release.apk dist/5g-guard.apk

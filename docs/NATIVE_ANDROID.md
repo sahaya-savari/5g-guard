@@ -52,13 +52,17 @@ Compare the APK certificate fingerprint to the approved distribution key and ret
 
 ## Automated Tag Releases (GitHub & GitLab)
 
-Both `.github/workflows/release.yml` and `.gitlab-ci.yml` automate testing, linting, signing, checksum generation (`SHA256SUMS.txt`), and release publishing whenever a `v*` tag is pushed.
+Both `.github/workflows/release.yml` and `.gitlab-ci.yml` automate testing, linting, signing (`-PrequireReleaseSigning=true`), checksum generation (`SHA256SUMS.txt`), and release publishing whenever a `v*` tag is pushed.
 
-Configure these four protected/masked secrets once in **GitHub Actions Secrets** and **GitLab CI/CD Variables**:
-- `GUARD_KEYSTORE_BASE64`: Base64-encoded release `.jks` file (`[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\path\to\release.jks'))`)
-- `GUARD_KEYSTORE_PASSWORD`: Keystore password
-- `GUARD_KEY_ALIAS`: Signing key alias
-- `GUARD_KEY_PASSWORD`: Signing key password
+Before tagging a new release, bump `versionCode` and `versionName` in `app/build.gradle` (and update `CHANGELOG.md`) on `main`, because the in-app updater requires both a higher `versionCode` and a newer semantic `versionName`.
+
+Configure these four secrets once in **GitHub → Settings → Secrets and variables → Actions** and **GitLab → Settings → CI/CD → Variables**:
+- `GUARD_KEYSTORE_BASE64`: Base64-encoded release `.jks` file (`[Convert]::ToBase64String([IO.File]::ReadAllBytes('path\to\your-release.jks'))`). In GitLab, mark this **Protected** (not Masked, because GitLab masking rejects base64 characters such as `+`, `/`, and `=`).
+- `GUARD_KEYSTORE_PASSWORD`: Keystore password (**Protected** + **Masked** in GitLab)
+- `GUARD_KEY_ALIAS`: Signing key alias (**Protected** + **Masked** in GitLab)
+- `GUARD_KEY_PASSWORD`: Signing key password (**Protected** + **Masked** in GitLab)
+
+In GitLab **Settings → Repository → Protected tags**, also protect `v*` so Protected CI/CD variables are available to tag pipelines.
 
 ## Verification
 

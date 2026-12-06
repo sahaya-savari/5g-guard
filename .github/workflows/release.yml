@@ -51,7 +51,7 @@ jobs:
           GUARD_KEY_ALIAS: ${{ secrets.GUARD_KEY_ALIAS }}
           GUARD_KEY_PASSWORD: ${{ secrets.GUARD_KEY_PASSWORD }}
         run: |
-          ./gradlew test lintDebug assembleRelease bundleRelease --no-daemon --console=plain
+          ./gradlew -PrequireReleaseSigning=true test lintDebug assembleRelease bundleRelease --no-daemon --console=plain
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/5g-guard.apk
           cp app/build/outputs/bundle/release/app-release.aab dist/5g-guard.aab
