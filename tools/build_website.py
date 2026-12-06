@@ -1,0 +1,97 @@
+"""Validate and stage only the static 5G Guard website files."""
+
+from html.parser import HTMLParser
+from pathlib import Path
+from shutil import copyfile
+from urllib.parse import unquote, urljoin, urlsplit
+import argparse
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "website"
+BASE = "https://sahaya-savari.github.io/5g-guard/"
+PAGES = {
+    "index.html": "",
+    "download/index.html": "download/",
+    "privacy.html": "privacy.html",
+    "terms.html": "terms.html",
+}
+FILES = {*PAGES, "styles.css", "demo.js", "sitemap.xml",
+         "assets/app-icon.png", "assets/mit-license.txt"}
+
+
+class Page(HTMLParser):
+    def __init__(self, source):
+        super().__init__()
+        self.ids = set()
+        self.references = []
+        self.canonicals = []
+        self.descriptions = []
+        self.feed(source)
+
+    def handle_starttag(self, tag, attributes):
+        attrs = dict(attributes)
+        if element_id := attrs.get("id"):
+            if element_id in self.ids:
+                raise ValueError(f"Duplicate ID: {element_id}")
+            self.ids.add(element_id)
+        if tag == "link" and attrs.get("rel") == "canonical":
+            self.canonicals.append(attrs.get("href"))
+        if tag == "meta" and attrs.get("name") == "description":
+            self.descriptions.append(attrs.get("content"))
+        self.references.extend(attrs[k] for k in ("href", "src") if attrs.get(k))
+
+
+def validate():
+    for path in FILES:
+        file = SOURCE / path
+        if not file.is_file() or not file.stat().st_size:
+            raise ValueError(f"Missing or empty site file: {path}")
+
+    pages = {name: Page((SOURCE / name).read_text(encoding="utf-8")) for name in PAGES}
+    expected_urls = {BASE + route for route in PAGES.values()}
+    descriptions = set()
+    for name, page in pages.items():
+        if page.canonicals != [BASE + PAGES[name]]:
+            raise ValueError(f"Incorrect canonical URL: {name}")
+        if len(page.descriptions) != 1 or not page.descriptions[0] or page.descriptions[0] in descriptions:
+            raise ValueError(f"Missing or duplicate description: {name}")
+        descriptions.add(page.descriptions[0])
+        for reference in page.references:
+            if urlsplit(reference).scheme or reference.startswith("//"):
+                continue
+            if reference.startswith("/"):
+                raise ValueError(f"Root-relative reference would break project hosting: {name}: {reference}")
+            resolved = urlsplit(urljoin("https://local.test/" + name, reference))
+            target = unquote(resolved.path.lstrip("/"))
+            if resolved.path.endswith("/"):
+                target += "index.html"
+            if target not in FILES or (resolved.fragment and (target not in pages or resolved.fragment not in pages[target].ids)):
+                raise ValueError(f"Broken site link: {name}: {reference}")
+
+    sitemap = ET.parse(SOURCE / "sitemap.xml").getroot()
+    if {node.text for node in sitemap.findall(".//{*}loc")} != expected_urls:
+        raise ValueError("Sitemap URLs do not match the page canonicals")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", default="build/website-dist")
+    args = parser.parse_args()
+    output = (ROOT / args.out).resolve()
+    if output == SOURCE or ROOT not in output.parents:
+        raise ValueError("Output must be a separate directory inside the repository")
+    validate()
+    if output.exists() and any(file.is_file() and file.relative_to(output).as_posix() not in FILES
+                               for file in output.rglob("*")):
+        raise ValueError("Output contains unrelated files. Choose a clean directory.")
+    for relative in sorted(FILES):
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(SOURCE / relative, target)
+    print(f"Production site ready: {len(PAGES)} pages, {len(FILES)} files, {output.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()
