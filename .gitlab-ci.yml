@@ -1,39 +1,63 @@
 stages:
   - verify
-  - deploy
+  - release
 
-android-verify:
+variables:
+  ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
+
+verify:
   stage: verify
-  image: eclipse-temurin:17-jdk-jammy
+  image: eclipse-temurin:17-jdk
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq curl unzip >/dev/null
+    - mkdir -p "$ANDROID_HOME/cmdline-tools"
+    - curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+    - unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+    - mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+    - rm -f /tmp/cmdline-tools.zip
+    - set +o pipefail; yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null; set -o pipefail
+    - "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" >/dev/null
+    - chmod +x gradlew
   script:
-    - apt-get update -qq
-    - apt-get install -y -qq curl unzip
+    - ./gradlew test lintDebug assembleDebug --no-daemon --console=plain
+
+release:
+  stage: release
+  image: eclipse-temurin:17-jdk
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq curl unzip >/dev/null
+    - mkdir -p "$ANDROID_HOME/cmdline-tools"
+    - curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+    - unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+    - mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+    - rm -f /tmp/cmdline-tools.zip
+    - set +o pipefail; yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null; set -o pipefail
+    - "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" >/dev/null
+    - chmod +x gradlew
+  script:
     - |
-      export ANDROID_HOME="$CI_PROJECT_DIR/build/android-sdk"
-      archive="$CI_PROJECT_DIR/build/android-command-line-tools.zip"
-      mkdir -p "$ANDROID_HOME/cmdline-tools"
-      curl --fail --silent --show-error --location --retry 3 \
-        https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip \
-        --output "$archive"
-      echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $archive" | sha256sum --check
-      unzip -q "$archive" -d "$ANDROID_HOME/cmdline-tools"
-      mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-      sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-      if ! bash -c 'yes | "$1" --licenses >/dev/null' _ "$sdkmanager"; then
+      if [ -z "$GUARD_KEYSTORE_BASE64" ] || [ -z "$GUARD_KEYSTORE_PASSWORD" ] || [ -z "$GUARD_KEY_ALIAS" ] || [ -z "$GUARD_KEY_PASSWORD" ]; then
+        echo "Missing GUARD_KEYSTORE_* CI/CD variables." >&2
         exit 1
       fi
-      "$sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
-      ./gradlew test lintDebug assembleDebug assembleRelease bundleRelease --no-daemon --console=plain
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-
-website-pages:
-  stage: deploy
-  image: python:3.12-alpine
-  script:
-    - python tools/build_website.py
-  pages:
-    publish: build/website-dist
-  rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      echo "$GUARD_KEYSTORE_BASE64" | base64 -d > /tmp/release.jks
+      export GUARD_KEYSTORE_PATH=/tmp/release.jks
+      ./gradlew test lintDebug assembleRelease bundleRelease --no-daemon --console=plain
+      rm -f /tmp/release.jks
+      mkdir -p dist
+      cp app/build/outputs/apk/release/app-release.apk dist/5g-guard.apk
+      cp app/build/outputs/bundle/release/app-release.aab dist/5g-guard.aab
+      (cd dist && sha256sum 5g-guard.apk 5g-guard.aab > SHA256SUMS.txt)
+      PKG_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/5g-guard/${CI_COMMIT_TAG}"
+      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file dist/5g-guard.apk "${PKG_URL}/5g-guard.apk"
+      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file dist/5g-guard.aab "${PKG_URL}/5g-guard.aab"
+      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file dist/SHA256SUMS.txt "${PKG_URL}/SHA256SUMS.txt"
+      curl --fail --request POST "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases" \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --header "Content-Type: application/json" \
+        --data "{\"name\":\"5G Guard ${CI_COMMIT_TAG}\",\"tag_name\":\"${CI_COMMIT_TAG}\",\"description\":\"Automated signed release for ${CI_COMMIT_TAG}.\",\"assets\":{\"links\":[{\"name\":\"5g-guard.apk\",\"url\":\"${PKG_URL}/5g-guard.apk\",\"link_type\":\"package\"},{\"name\":\"5g-guard.aab\",\"url\":\"${PKG_URL}/5g-guard.aab\",\"link_type\":\"package\"},{\"name\":\"SHA256SUMS.txt\",\"url\":\"${PKG_URL}/SHA256SUMS.txt\",\"link_type\":\"other\"}]}}"

@@ -50,6 +50,16 @@ Get-FileHash -LiteralPath $apk,$aab -Algorithm SHA256 | Format-List
 
 Compare the APK certificate fingerprint to the approved distribution key and retain both hashes alongside the source commit and version. Test a clean install of the signed APK on a phone. When a previous build signed with the same key exists, also test an in-place upgrade and verify that local history and settings are retained. For GitHub distribution, publish the verified APK as `5g-guard.apk` and verify the SHA-256 of the downloaded file. The in-app updater uses the GitHub Releases API without credentials, so its release metadata and download must be publicly reachable. Play uses its own distribution and signing workflow.
 
+## Automated Tag Releases (GitHub & GitLab)
+
+Both `.github/workflows/release.yml` and `.gitlab-ci.yml` automate testing, linting, signing, checksum generation (`SHA256SUMS.txt`), and release publishing whenever a `v*` tag is pushed.
+
+Configure these four protected/masked secrets once in **GitHub Actions Secrets** and **GitLab CI/CD Variables**:
+- `GUARD_KEYSTORE_BASE64`: Base64-encoded release `.jks` file (`[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\path\to\release.jks'))`)
+- `GUARD_KEYSTORE_PASSWORD`: Keystore password
+- `GUARD_KEY_ALIAS`: Signing key alias
+- `GUARD_KEY_PASSWORD`: Signing key password
+
 ## Verification
 
 The 0.5.0 preflight completed with 17 passing unit tests, debug and unsigned release APKs, an unsigned AAB, and zero lint errors. A clean Android 15 install and later verification build opened successfully. Home, Activity, Settings, and About were scrolled at 200% font scale in portrait and landscape, with zero app crashes observed in the verification window. The accessibility probe confirmed Home headings, control labels, and initial TalkBack focus. A full spoken traversal still requires manual verification.
