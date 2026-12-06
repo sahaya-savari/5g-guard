@@ -19,6 +19,7 @@ PAGES = {
     "privacy/index.html": "privacy/",
     "terms/index.html": "terms/",
     "license/index.html": "license/",
+    "project/index.html": "project/",
 }
 FILES = {*PAGES, "styles.css", "clean-url.js", "sitemap.xml", "privacy.html", "terms.html",
          "assets/app-icon.png", "assets/mit-license.txt"}
