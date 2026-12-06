@@ -29,17 +29,16 @@
   </script>
   <link rel="icon" href="assets/app-icon.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
-  <script src="demo.js" defer></script>
 </head>
 <body>
   <header class="site-header shell">
     <a href="./" class="wordmark"><img src="./assets/app-icon.png" alt="" width="38" height="38">5G Guard</a>
     <nav class="primary-nav" aria-label="Main navigation">
       <a href="features">Features</a>
-      <a href="demo">Demo</a>
       <a href="faq">FAQ</a>
+      <a href="privacy">Privacy</a>
+      <a href="download" class="nav-download">Download</a>
     </nav>
-    <a class="nav-download" href="./download">Download <span aria-hidden="true">&#8599;</span></a>
   </header>
 
   <main id="top">
@@ -50,43 +49,19 @@
         <p class="intro">Get a heads-up when your phone reports a sustained switch to 4G. See what changed, check your connection, and quiet alerts when the switch was your choice.</p>
         <div class="actions">
           <a class="button primary" href="download">Get 5G Guard <span aria-hidden="true">↗</span></a>
-          <a class="button secondary" href="demo">Try the demo <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="features">Explore features <span aria-hidden="true">→</span></a>
         </div>
       </div>
 
-      <div class="stage" id="demo">
-        <div class="stage-center">
-          <div class="stage-orbit" aria-hidden="true"></div>
-          <div class="phone" aria-label="Simulated 5G Guard screen">
-            <span class="device-keys" aria-hidden="true"></span>
-            <div class="phone-screen">
-            <div class="phone-status"><span>9:41</span><span aria-hidden="true" class="camera"></span><span aria-hidden="true" class="bars"><i></i><i></i><i></i><i></i></span></div>
-            <p class="phone-brand">5G GUARD</p>
-            <h2>Connection</h2>
-            <div class="phone-badges" aria-hidden="true"><span>No ads</span><span>No tracking</span><span>Open source</span></div>
-            <div class="phone-card" id="connection-card">
-              <span class="phone-label">CURRENT CONNECTION</span>
-              <strong id="connection">5G</strong>
-              <span id="monitor-status" role="status">Reported by Android · Monitoring</span>
-            </div>
-            <span class="phone-monitor" aria-hidden="true">Stop monitoring</span>
-            <span class="phone-action" aria-hidden="true">Pause alerts</span>
-            <p class="phone-tools">Connection tools</p>
-            <span class="phone-action" aria-hidden="true">Check connection</span>
-            <span class="phone-action" aria-hidden="true">Network mode</span>
-            <div class="phone-nav" aria-hidden="true"><span>⌂<small>Home</small></span><span>⌁<small>Activity</small></span><span>☷<small>Settings</small></span></div>
-            <div class="phone-alert" id="check-in" hidden>
-              <strong>Did you choose 4G?</strong>
-              <button type="button" id="confirm">I chose 4G</button>
-            </div>
-            </div>
-          </div>
-        </div>
-        <div class="demo-controls">
-          <div><p class="eyebrow">Interactive demo</p><p id="demo-help">Try a 5G-to-4G switch to see the check-in.</p></div>
-          <button type="button" class="simulate" id="simulate">Simulate 4G switch <span aria-hidden="true">→</span></button>
-        </div>
-      </div>
+      <aside class="hero-overview" aria-labelledby="overview-title">
+        <img src="assets/app-icon.png" alt="" width="56" height="56">
+        <h2 id="overview-title">Connection tools</h2>
+        <dl>
+          <div><dt>5G fallback alerts</dt><dd>Get notified when Android reports a sustained switch to 4G.</dd></div>
+          <div><dt>Activity history</dt><dd>Review time on 5G, 4G, and Wi-Fi and export your activity as CSV.</dd></div>
+          <div><dt>Mobile data budgets</dt><dd>Set a budget and get reminders based on Android’s usage readings.</dd></div>
+        </dl>
+      </aside>
     </section>
 
     <section class="promises shell" aria-label="App commitments">
@@ -144,7 +119,6 @@
         <nav class="footer-group" aria-label="Product">
           <h2>Product</h2>
           <a href="features">Features</a>
-          <a href="demo">Interactive demo</a>
           <a href="download">Getting started</a>
           <a href="faq">FAQ</a>
           <a href="download">Download</a>

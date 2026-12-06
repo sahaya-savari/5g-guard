@@ -15,13 +15,12 @@ PAGES = {
     "index.html": "",
     "download/index.html": "download/",
     "features/index.html": "features/",
-    "demo/index.html": "demo/",
     "faq/index.html": "faq/",
     "privacy/index.html": "privacy/",
     "terms/index.html": "terms/",
     "license/index.html": "license/",
 }
-FILES = {*PAGES, "styles.css", "demo.js", "clean-url.js", "sitemap.xml", "privacy.html", "terms.html",
+FILES = {*PAGES, "styles.css", "clean-url.js", "sitemap.xml", "privacy.html", "terms.html",
          "assets/app-icon.png", "assets/mit-license.txt"}
 
 
