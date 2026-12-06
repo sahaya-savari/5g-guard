@@ -1,0 +1,14 @@
+stages:
+  - deploy
+
+website-pages:
+  stage: deploy
+  image: alpine:3.22
+  script:
+    - test -s website/index.html
+    - test -s website/privacy.html
+    - test -s website/terms.html
+  pages:
+    publish: website
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3eee4">
+  <meta name="description" content="5G Guard is a free Android utility for 5G-to-4G alerts, connection checks, and on-device history.">
+  <title>5G Guard - Know when your network switches</title>
+  <link rel="icon" href="assets/app-icon.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="demo.js" defer></script>
+</head>
+<body>
+  <header class="site-header shell">
+    <a href="#top" class="wordmark"><img src="assets/app-icon.png" alt="" width="38" height="38">5G Guard</a>
+    <nav aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#demo">Demo</a>
+      <a href="#faq">FAQ</a>
+      <a class="nav-source" href="https://github.com/sahaya-savari/5g-guard">Source <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero shell" aria-labelledby="headline">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="signal-dot"></span> Free Android utility <span class="rule"></span> Android 12+</p>
+        <h1 id="headline">Know when<br>5G <em>drops.</em></h1>
+        <p class="intro">Get a heads-up when your phone reports a sustained switch to 4G. See what changed, check your connection, and quiet alerts when the switch was your choice.</p>
+        <div class="actions">
+          <a class="button primary" href="#demo">Try the demo <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="https://github.com/sahaya-savari/5g-guard/releases">View releases <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+
+      <div class="stage" id="demo">
+        <div class="stage-center">
+          <div class="stage-orbit" aria-hidden="true"></div>
+          <div class="phone" aria-label="Simulated 5G Guard screen">
+            <span class="device-keys" aria-hidden="true"></span>
+            <div class="phone-screen">
+            <div class="phone-status"><span>9:41</span><span aria-hidden="true" class="camera"></span><span aria-hidden="true" class="bars"><i></i><i></i><i></i><i></i></span></div>
+            <p class="phone-brand">5G GUARD</p>
+            <h2>Connection</h2>
+            <div class="phone-badges" aria-hidden="true"><span>No ads</span><span>No tracking</span><span>Open source</span></div>
+            <div class="phone-card" id="connection-card">
+              <span class="phone-label">CURRENT CONNECTION</span>
+              <strong id="connection">5G</strong>
+              <span id="monitor-status" role="status">Reported by Android · Monitoring</span>
+            </div>
+            <span class="phone-monitor" aria-hidden="true">Stop monitoring</span>
+            <span class="phone-action" aria-hidden="true">Pause alerts</span>
+            <p class="phone-tools">Connection tools</p>
+            <span class="phone-action" aria-hidden="true">Check connection</span>
+            <span class="phone-action" aria-hidden="true">Network mode</span>
+            <div class="phone-nav" aria-hidden="true"><span>⌂<small>Home</small></span><span>⌁<small>Activity</small></span><span>☷<small>Settings</small></span></div>
+            <div class="phone-alert" id="check-in" hidden>
+              <strong>Did you choose 4G?</strong>
+              <button type="button" id="confirm">I chose 4G</button>
+            </div>
+            </div>
+          </div>
+        </div>
+        <div class="demo-controls">
+          <div><p class="eyebrow">Interactive demo</p><p id="demo-help">Try a 5G-to-4G switch to see the check-in.</p></div>
+          <button type="button" class="simulate" id="simulate">Simulate 4G switch <span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="promises shell" aria-label="App commitments">
+      <span>No ads</span><span>No tracking</span><span>MIT licensed</span>
+    </section>
+
+    <section class="features shell" id="features" aria-labelledby="features-title">
+      <div class="section-heading">
+        <p class="eyebrow">WHAT IT DOES</p>
+        <h2 id="features-title">Your connection,<br>in plain sight.</h2>
+      </div>
+      <div class="feature-list">
+        <article><span aria-hidden="true">01</span><div><h3>One alert when it matters</h3><p>Set the delay before an alert, pause during calls, or choose quiet hours. Confirm an intentional switch directly from the notification.</p></div></article>
+        <article><span aria-hidden="true">02</span><div><h3>A history you can read</h3><p>Review observed time on 5G, 4G, and Wi-Fi. Activity shows gaps in monitoring and lets you export events as CSV.</p></div></article>
+        <article><span aria-hidden="true">03</span><div><h3>Tools for mobile data</h3><p>Run a small connection check, open Android’s network settings, or opt in to usage readings and budget warnings.</p></div></article>
+      </div>
+    </section>
+
+    <section class="guide shell" id="getting-started" aria-labelledby="guide-title">
+      <div class="section-heading">
+        <p class="eyebrow">GETTING STARTED</p>
+        <h2 id="guide-title">Ready in three steps.</h2>
+      </div>
+      <ol class="guide-steps">
+        <li><h3>Install on Android</h3><p>5G Guard requires Android 12 or later. Check Releases for a signed APK or build from source using the repository instructions.</p></li>
+        <li><h3>Start monitoring</h3><p>Open Home and tap Start monitoring. Allow phone access for the network reading and notifications if you want alerts.</p></li>
+        <li><h3>Set your alert preferences</h3><p>Choose a drop delay, set quiet hours, or pause alerts when you plan to use 4G.</p></li>
+      </ol>
+      <a class="text-link" href="https://github.com/sahaya-savari/5g-guard/releases">View releases <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <section class="closing shell" aria-labelledby="privacy-title">
+      <div><p class="eyebrow">YOUR DEVICE</p><h2 id="privacy-title">History stays with you.</h2></div>
+      <div><p>Monitoring and connection history stay on your phone. Connection checks and update checks contact their respective services when you request them. Radio labels reflect what Android reports.</p>
+      <a class="text-link" href="privacy.html">Read the privacy policy <span aria-hidden="true">→</span></a></div>
+    </section>
+    <section class="faq shell" id="faq" aria-labelledby="faq-title">
+      <div class="section-heading"><p class="eyebrow">FAQ</p><h2 id="faq-title">Before you install.</h2></div>
+      <div class="faq-list">
+        <details><summary>Can 5G Guard force my phone to stay on 5G?</summary><p>Network mode opens Android’s SIM settings. The modes you can choose depend on your phone and carrier.</p></details>
+        <details><summary>Will it alert me if I switch to 4G on purpose?</summary><p>If a switch meets your configured delay, you can confirm it from the one-time check-in. Choose “I chose 4G” to quiet that incident until 5G returns and stabilizes.</p></details>
+        <details><summary>Does a data budget stop mobile data?</summary><p>App budgets send reminders based on Android’s reported usage. Set a hard limit in Android’s own settings if your phone supports it.</p></details>
+        <details><summary>Does monitoring require a server or an account?</summary><p>Monitoring and history run on your phone. User-initiated connection checks and update checks make network requests. See the <a href="privacy.html">Privacy Policy</a> for details.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="wordmark" href="index.html"><img src="assets/app-icon.png" alt="" width="36" height="36">5G Guard</a>
+          <p>Get a heads-up when your phone reports a sustained switch from 5G to 4G.</p>
+        </div>
+        <nav class="footer-group" aria-label="Product">
+          <h2>Product</h2>
+          <a href="index.html#features">Features</a>
+          <a href="index.html#demo">Interactive demo</a>
+          <a href="index.html#getting-started">Getting started</a>
+          <a href="index.html#faq">FAQ</a>
+          <a href="https://github.com/sahaya-savari/5g-guard/releases">Releases <span aria-hidden="true">&#8599;</span></a>
+        </nav>
+        <nav class="footer-group" aria-label="Project">
+          <h2>Project</h2>
+          <a href="https://github.com/sahaya-savari/5g-guard">GitHub <span aria-hidden="true">&#8599;</span></a>
+          <a href="https://gitlab.com/sahaya-savari/5g-guard">GitLab <span aria-hidden="true">&#8599;</span></a>
+          <a href="https://github.com/sahaya-savari/5g-guard/issues">Report an issue <span aria-hidden="true">&#8599;</span></a>
+        </nav>
+        <nav class="footer-group" aria-label="About and legal">
+          <h2>About &amp; legal</h2>
+          <a href="privacy.html">Privacy Policy</a>
+          <a href="terms.html">Terms and Conditions</a>
+          <a href="assets/mit-license.txt">MIT License</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>&copy; 2026 <a href="https://github.com/sahaya-savari">Sahaya Savari F</a></p>
+        <p class="footer-status"><span aria-hidden="true"></span>No ads &middot; No tracking</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
