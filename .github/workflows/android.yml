@@ -36,5 +36,5 @@ jobs:
           set -o pipefail
           "$sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
 
-      - name: Run unit tests, lint, and debug build
-        run: ./gradlew test lintDebug assembleDebug --no-daemon --console=plain
+      - name: Run unit tests, lint, and Android builds
+        run: ./gradlew test lintDebug assembleDebug assembleRelease bundleRelease --no-daemon --console=plain

@@ -74,6 +74,32 @@ public class PolicyTest {
         assertFalse(Policy.isQuiet(10 * 60, 10 * 60, 10 * 60));
     }
 
+    @Test public void defaultTimingRearmsAfterAnInterruptedRecovery() {
+        Policy policy = new Policy();
+        assertNull(policy.update("4G", true, 0));
+        assertEquals(0L, policy.deadline());
+        policy.changedRadio();
+        assertNull(policy.update("5G", true, 1000));
+        assertNull(policy.update("5G", true, 11000));
+        policy.changedRadio();
+        assertNull(policy.update("4G", true, 12000));
+        assertNull(policy.update("4G", true, 16999));
+        assertEquals("Switched to 4G", policy.update("4G", true, 17000));
+        assertNull(policy.update("4G", true, 18000));
+        policy.changedRadio();
+        assertNull(policy.update("5G", true, 19000));
+        policy.changedRadio();
+        assertNull(policy.update("4G", true, 20000));
+        policy.changedRadio();
+        assertNull(policy.update("5G", true, 21000));
+        assertEquals("Recovered to reported 5G", policy.update("5G", true, 31000));
+        policy.changedRadio();
+        assertNull(policy.update("4G", true, 32000));
+        assertNull(policy.update("4G", false, 36000));
+        assertNull(policy.update("4G", true, 37000));
+        assertEquals(0L, policy.deadline());
+    }
+
     private Policy armedPolicy() {
         Policy policy = new Policy();
         policy.update("5G", true, 0);

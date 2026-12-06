@@ -2,6 +2,11 @@
 
 All notable changes to **5G Guard** are documented here.
 
+## [1.0.0] - Unreleased
+
+- Prepared the first stable Android build with version code 6.
+- Added Android build checks for GitLab and release APK and bundle checks to GitHub CI.
+
 ## [0.5.0] - 2026-12-06
 
 - Added verified GitHub Releases update checker (`Check for updates` and `Release history`) with SHA-256 digest and signing-certificate verification.

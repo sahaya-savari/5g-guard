@@ -48,7 +48,7 @@ if ($LASTEXITCODE -ne 0) { throw 'AAB signature verification failed' }
 Get-FileHash -LiteralPath $apk,$aab -Algorithm SHA256 | Format-List
 ```
 
-Compare the APK certificate fingerprint to the approved distribution key and retain both hashes alongside the source commit and version. After downloading a release artifact, compute its SHA-256 again and compare it with the published value. For GitHub distribution, publish the verified APK as `5g-guard.apk` only after testing an upgrade from a previous version signed with the same key. Play uses its own distribution and signing workflow.
+Compare the APK certificate fingerprint to the approved distribution key and retain both hashes alongside the source commit and version. Test a clean install of the signed APK on a phone. When a previous build signed with the same key exists, also test an in-place upgrade and verify that local history and settings are retained. For GitHub distribution, publish the verified APK as `5g-guard.apk` and verify the SHA-256 of the downloaded file. The in-app updater uses the GitHub Releases API without credentials, so its release metadata and download must be publicly reachable. Play uses its own distribution and signing workflow.
 
 ## Verification
 
