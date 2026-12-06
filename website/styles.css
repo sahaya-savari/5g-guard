@@ -120,7 +120,7 @@ h1 em { color: var(--accent); font-weight: 500; }
 }
 @media (max-width: 480px) {
   .site-header { grid-template-columns: 1fr auto; grid-template-rows: auto auto; row-gap: 4px; padding-top: 12px; }
-  .site-header .primary-nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; gap: 6px 16px; flex-wrap: wrap; }
+  .site-header .primary-nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; gap: 6px clamp(8px, 3vw, 16px); flex-wrap: wrap; }
   .download-card { grid-template-columns: 1fr; gap: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
