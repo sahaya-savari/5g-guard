@@ -14,7 +14,7 @@ public final class DialogHelper {
     private DialogHelper() { }
 
     public static void showQuickSettingsHelp(Context context) {
-        new AlertDialog.Builder(context)
+        UiComponents.dialogBuilder(context)
                 .setTitle(R.string.qs_help_title)
                 .setMessage(R.string.qs_help_body)
                 .setPositiveButton(R.string.action_done, null)
@@ -22,7 +22,7 @@ public final class DialogHelper {
     }
 
     public static void showPermissionGuide(Context context) {
-        new AlertDialog.Builder(context)
+        UiComponents.dialogBuilder(context)
                 .setTitle(R.string.perm_guide_title)
                 .setMessage(R.string.perm_guide_body)
                 .setPositiveButton(R.string.action_done, null)
@@ -30,7 +30,7 @@ public final class DialogHelper {
     }
 
     public static void showStreamingGuide(Context context, Runnable openCalculator) {
-        new AlertDialog.Builder(context)
+        UiComponents.dialogBuilder(context)
                 .setTitle(R.string.streaming_guide_title)
                 .setMessage(R.string.streaming_guide_body)
                 .setPositiveButton(R.string.action_estimate_data, (d, w) -> openCalculator.run())
@@ -54,7 +54,7 @@ public final class DialogHelper {
         TextView result = UiComponents.text(context, context.getString(R.string.calculate_to_update), 14, muted, false);
         box.addView(result);
 
-        AlertDialog dialog = new AlertDialog.Builder(context)
+        AlertDialog dialog = UiComponents.dialogBuilder(context)
                 .setTitle(R.string.calc_title)
                 .setView(box)
                 .setPositiveButton(R.string.calc_action, null)

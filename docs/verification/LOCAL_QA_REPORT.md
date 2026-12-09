@@ -26,11 +26,11 @@ Captured and visually inspected 8 PNG screenshots in `docs/verification/emulator
 
 ## 3. Signed Release Candidate Artifacts
 
-- **APK (`app/build/outputs/apk/release/app-release.apk`)**: `2,813,798` bytes
-  - SHA-256: `4B4CD88EC3873678991BDB22309D9FD9A5DC9E1A36AADAE0E1CF73F4326E539F`
+- **APK (`app/build/outputs/apk/release/app-release.apk`)**: `2,852,214` bytes
+  - SHA-256: `A111C25B533037CE37A6D488247D6D511ECFF091B0070AA7B93D041B9125D096`
   - `apksigner verify`: `Verifies` (APK Signature Scheme v2, `CN=5G Guard Release`, cert SHA-256 `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`)
-- **AAB (`app/build/outputs/bundle/release/app-release.aab`)**: `1,114,149` bytes
-  - SHA-256: `CFD3BEC40839E282B895D0741E98CE59334268FAA1811E628E35D583A3C6CAAE`
+- **AAB (`app/build/outputs/bundle/release/app-release.aab`)**: `1,124,284` bytes
+  - SHA-256: `E3B12363DC2441E62F60DEB0133ED810F3E700AF68EE00EC9D58FB9F567CF092`
   - `jarsigner -verify`: `jar verified.`
 
 ## 4. Evidence Matrices

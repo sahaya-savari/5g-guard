@@ -1,0 +1,5 @@
+<resources>
+    <string name="scroll_options_hint">Swipe left or right for more options</string>
+    <string name="language_title">Language</string>
+    <string name="language_summary">English, Tamil, Hindi - some explanatory content remains in English</string>
+</resources>

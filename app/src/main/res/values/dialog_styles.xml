@@ -1,0 +1,14 @@
+<resources>
+    <style name="GuardDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/guard_accent</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowMinWidthMajor">94%</item>
+        <item name="android:windowMinWidthMinor">94%</item>
+    </style>
+    <style name="GuardDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/guard_accent</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowMinWidthMajor">94%</item>
+        <item name="android:windowMinWidthMinor">94%</item>
+    </style>
+</resources>

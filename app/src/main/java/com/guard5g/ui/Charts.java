@@ -97,19 +97,25 @@ public final class Charts {
 
                 textPaint.setTextAlign(Paint.Align.CENTER);
                 textPaint.setColor(inkColor);
-                textPaint.setTextSize(size * 0.19f);
-                textPaint.setFakeBoldText(true);
+                textPaint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                        24, getResources().getDisplayMetrics()));
+                textPaint.setTypeface(UiComponents.typeface(true, true));
                 float cx = getWidth() / 2f;
                 float cy = getHeight() / 2f;
                 canvas.drawText(centerTop, cx, cy + size * 0.04f, textPaint);
 
                 textPaint.setColor(mutedColor);
-                textPaint.setTextSize(size * 0.09f);
-                textPaint.setFakeBoldText(false);
+                textPaint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                        12, getResources().getDisplayMetrics()));
+                textPaint.setTypeface(UiComponents.typeface(false, false));
                 canvas.drawText(centerSub, cx, cy + size * 0.16f, textPaint);
             }
         };
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sizePx, sizePx);
+        float fontScale = context.getResources().getConfiguration().fontScale;
+        int available = context.getResources().getDisplayMetrics().widthPixels
+                - Math.round(64 * context.getResources().getDisplayMetrics().density);
+        int adaptiveSize = Math.max(sizePx, Math.min(available, Math.round(sizePx * fontScale)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(adaptiveSize, adaptiveSize);
         lp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         view.setLayoutParams(lp);
         view.setContentDescription(accessibilitySummary);

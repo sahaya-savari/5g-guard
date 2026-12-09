@@ -1,0 +1,27 @@
+<resources>
+    <string-array name="health_titles">
+        <item>Healthy</item><item>Monitoring stopped</item><item>Monitoring interrupted</item><item>Alerts paused</item>
+        <item>Phone permission required</item><item>Notifications disabled</item><item>Fallback alert channel disabled</item>
+        <item>Waiting for mobile data</item><item>Readings unavailable</item><item>Readings stale</item>
+        <item>Battery restrictions detected</item><item>Telephony hardware unavailable</item>
+    </string-array>
+    <string-array name="health_details">
+        <item>Monitoring active on mobile data with fresh Android telephony callbacks.</item>
+        <item>Start monitoring to watch for sustained 5G-to-4G switches.</item>
+        <item>Monitoring was active before a reboot, update, or system stop.</item>
+        <item>Observations continue locally, but fallback notifications are snoozed.</item>
+        <item>Grant Phone permission so 5G Guard can read Android-reported 5G and 4G states.</item>
+        <item>Android notifications are turned off for 5G Guard, so fallback alerts cannot appear.</item>
+        <item>The 4G fallback alerts notification channel is muted or blocked.</item>
+        <item>Wi-Fi, VPN, or an offline state is active. 5G fallback alerts arm on validated mobile data.</item>
+        <item>Waiting for Android telephony callbacks on the active data SIM.</item>
+        <item>No recent telephony callback was received. Signal values may be outdated.</item>
+        <item>Android reports background restrictions that may stop or delay monitoring.</item>
+        <item>This device does not report cellular telephony support.</item>
+    </string-array>
+    <string-array name="health_actions">
+        <item></item><item>Start monitoring</item><item>Resume monitoring</item><item>Resume alerts</item>
+        <item>Grant permission</item><item>Enable notifications</item><item>Open channel settings</item>
+        <item></item><item>Refresh</item><item>Refresh</item><item>Battery settings</item><item></item>
+    </string-array>
+</resources>

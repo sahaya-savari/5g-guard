@@ -49,6 +49,12 @@ android {
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
  }
  buildTypes {
+  debug {
+   // Optional isolated install for controlled UI fixtures on a personal phone.
+   if (providers.gradleProperty('guardQa').getOrElse('false').toBoolean()) {
+    applicationIdSuffix '.qa'
+   }
+  }
   release {
    if (signingConfigs.findByName('release') != null) {
     signingConfig signingConfigs.release

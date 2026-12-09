@@ -1,0 +1,5 @@
+<resources>
+    <string name="scroll_options_hint">மேலும் விருப்பங்களுக்கு இடது அல்லது வலது பக்கம் ஸ்வைப் செய்யவும்</string>
+    <string name="language_title">மொழி</string>
+    <string name="language_summary">ஆங்கிலம், தமிழ், இந்தி - சில விளக்கங்கள் ஆங்கிலத்தில் உள்ளன</string>
+</resources>

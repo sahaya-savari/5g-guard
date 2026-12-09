@@ -39,22 +39,22 @@ public final class NetworkModeGuide {
                         + "Depending on your phone, carrier, VoNR support, and coverage, incoming calls, outgoing calls, SMS, mobile connectivity, or access to emergency services may be affected.\n\n"
                         + "Use this setting only when you understand how to restore your previous network mode. "
                         + "5G Guard does not automatically change or guarantee your network mode.")
-                .setPositiveButton("Continue to guide", (d, w) -> showTutorial(context, palette, openRecommendedSettings))
-                .setNeutralButton("Recommended settings", (d, w) -> openRecommendedSettings.run())
-                .setNegativeButton("Cancel", null), palette);
+                .setPositiveButton(context.getString(R.string.polish_074), (d, w) -> showTutorial(context, palette, openRecommendedSettings))
+                .setNeutralButton(context.getString(R.string.polish_073), (d, w) -> openRecommendedSettings.run())
+                .setNegativeButton(context.getString(R.string.polish_054), null), palette);
     }
 
     public static void showRestoreGuide(Context context, Runnable openRecommendedSettings) {
-        new AlertDialog.Builder(context)
-                .setTitle("Restore normal network mode")
+        UiComponents.dialogBuilder(context)
+                .setTitle(context.getString(R.string.polish_076))
                 .setMessage("If calls, SMS, or mobile data stop working after testing NR Only or LTE Only:\n\n"
                         + "1. Open Android's SIM & mobile network settings and choose the recommended automatic mode (e.g. 5G/4G/3G/2G Auto).\n"
                         + "2. Or re-open the Testing menu (*#*#4636#*#*) -> Phone information -> Set Preferred Network Type -> select your original automatic mode.\n"
                         + "3. If you selected the wrong SIM slot (Phone 0 vs Phone 1), switch to the other Phone information entry and restore it.\n"
                         + "4. Toggle Airplane mode on for 5 seconds and off if the modem does not re-register.\n\n"
                         + "5G Guard cannot automatically reset preferred network modes on Android.")
-                .setPositiveButton("Open network settings", (d, w) -> openRecommendedSettings.run())
-                .setNegativeButton("Close", null)
+                .setPositiveButton(context.getString(R.string.polish_071), (d, w) -> openRecommendedSettings.run())
+                .setNegativeButton(context.getString(R.string.polish_053), null)
                 .show();
     }
 
@@ -93,20 +93,20 @@ public final class NetworkModeGuide {
             EditText input = new EditText(context);
             input.setHint("e.g. NR/LTE/GSM/WCDMA");
             input.setText(prefs.getString(KEY_USER_RECORDED_MODE, ""));
-            new AlertDialog.Builder(context)
-                    .setTitle("Record original network mode")
+            UiComponents.dialogBuilder(context)
+                    .setTitle(context.getString(R.string.polish_075))
                     .setMessage("User-entered reminder only. 5G Guard does not read or restore this automatically.")
                     .setView(input)
-                    .setPositiveButton("Save", (d, w) -> {
+                    .setPositiveButton(context.getString(R.string.polish_055), (d, w) -> {
                         String val = input.getText().toString().trim();
                         prefs.edit().putString(KEY_USER_RECORDED_MODE, val).apply();
                         noteView.setText(val.isEmpty() ? "No saved note yet" : "Saved note: " + val);
                     })
-                    .setNeutralButton("Clear", (d, w) -> {
+                    .setNeutralButton(context.getString(R.string.polish_057), (d, w) -> {
                         prefs.edit().remove(KEY_USER_RECORDED_MODE).apply();
                         noteView.setText(R.string.guide_no_saved_note);
                     })
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(context.getString(R.string.polish_054), null)
                     .show();
         });
         body.addView(editNoteBtn);
@@ -132,22 +132,23 @@ public final class NetworkModeGuide {
         body.addView(codeBox, codeLp);
 
         LinearLayout actionRow = new LinearLayout(context);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionRow.setOrientation(context.getResources().getConfiguration().fontScale > 1.3f
+                ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         Button copyBtn = new Button(context);
         copyBtn.setText(R.string.guide_copy_code);
         copyBtn.setAllCaps(false);
-        copyBtn.setSingleLine(true);
+        copyBtn.setSingleLine(false);
         copyBtn.setMinHeight(Math.round(48 * density));
         copyBtn.setOnClickListener(v -> copyCode(context, DIALER_CODE));
-        actionRow.addView(copyBtn, new LinearLayout.LayoutParams(0, -2, 1));
+        actionRow.addView(copyBtn, new LinearLayout.LayoutParams(actionRow.getOrientation() == LinearLayout.VERTICAL ? -1 : 0, -2, 1));
 
         Button dialBtn = new Button(context);
         dialBtn.setText(R.string.guide_open_dialer);
         dialBtn.setAllCaps(false);
-        dialBtn.setSingleLine(true);
+        dialBtn.setSingleLine(false);
         dialBtn.setMinHeight(Math.round(48 * density));
         dialBtn.setOnClickListener(v -> openDialerSafely(context));
-        actionRow.addView(dialBtn, new LinearLayout.LayoutParams(0, -2, 1));
+        actionRow.addView(dialBtn, new LinearLayout.LayoutParams(actionRow.getOrientation() == LinearLayout.VERTICAL ? -1 : 0, -2, 1));
         body.addView(actionRow);
 
         addStep(context, body, palette, 4, "Identify the correct SIM",
@@ -172,9 +173,9 @@ public final class NetworkModeGuide {
         UiComponents.showThemed(UiComponents.dialogBuilder(context, palette)
                 .setTitle("Safe Network-Mode Guide")
                 .setView(scroll)
-                .setPositiveButton("Network settings", (d, w) -> openRecommendedSettings.run())
-                .setNeutralButton("Restore guide", (d, w) -> showRestoreGuide(context, openRecommendedSettings))
-                .setNegativeButton("Close", null), palette);
+                .setPositiveButton(context.getString(R.string.polish_070), (d, w) -> openRecommendedSettings.run())
+                .setNeutralButton(context.getString(R.string.polish_072), (d, w) -> showRestoreGuide(context, openRecommendedSettings))
+                .setNegativeButton(context.getString(R.string.polish_053), null), palette);
     }
 
     private static void addStep(Context context, LinearLayout parent, ThemePalette palette,
@@ -189,7 +190,7 @@ public final class NetworkModeGuide {
         parent.addView(body);
 
         if (diagramLabel != null) {
-            TextView diagram = UiComponents.text(context, "[Illustration] " + diagramLabel, 13, palette.ink, false);
+            TextView diagram = UiComponents.text(context, diagramLabel, 13, palette.ink, false);
             android.graphics.drawable.GradientDrawable boxBg = new android.graphics.drawable.GradientDrawable();
             boxBg.setColor(palette.surface);
             boxBg.setCornerRadius(12 * density);
@@ -217,9 +218,9 @@ public final class NetworkModeGuide {
                 UiComponents.showThemed(UiComponents.dialogBuilder(context, palette)
                         .setTitle("OnePlus Phone info (redacted)")
                         .setView(fullScroll)
-                        .setPositiveButton("Close", null), palette);
+                        .setPositiveButton(context.getString(R.string.polish_053), null), palette);
             });
-            LinearLayout.LayoutParams imgLp = new LinearLayout.LayoutParams(-1, Math.round(220 * density));
+            LinearLayout.LayoutParams imgLp = new LinearLayout.LayoutParams(-1, -2);
             imgLp.topMargin = Math.round(6 * density);
             parent.addView(shot, imgLp);
 

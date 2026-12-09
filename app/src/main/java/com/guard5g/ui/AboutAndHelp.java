@@ -1,5 +1,7 @@
 package com.guard5g.ui;
 
+import com.guard5g.R;
+
 import android.app.AlertDialog;
 import android.content.Context;
 import android.widget.LinearLayout;
@@ -48,15 +50,15 @@ public final class AboutAndHelp {
             body.addView(q);
             body.addView(UiComponents.text(context, item[1], 14, palette.muted, false));
         }
-        new AlertDialog.Builder(context)
-                .setTitle("Help & FAQ")
+        UiComponents.dialogBuilder(context)
+                .setTitle(context.getString(R.string.polish_051))
                 .setView(scroll)
-                .setPositiveButton("Close", null)
+                .setPositiveButton(context.getString(R.string.polish_053), null)
                 .show();
     }
 
     public static void showContribute(Context context, java.util.function.Consumer<String> openUrl) {
-        new AlertDialog.Builder(context)
+        UiComponents.dialogBuilder(context)
                 .setTitle("Contribute to 5G Guard")
                 .setMessage("5G Guard is free, open-source (MIT), and maintained by Sahaya Savari F.\n\n"
                         + "Ways to contribute:\n"
@@ -68,31 +70,31 @@ public final class AboutAndHelp {
                         + "Links below open external GitHub/GitLab pages.")
                 .setPositiveButton("Contributing guide", (d, w) -> openUrl.accept(AppUpdates.REPO + "/blob/main/CONTRIBUTING.md"))
                 .setNeutralButton("Report a bug", (d, w) -> openUrl.accept(AppUpdates.REPO + "/issues/new/choose"))
-                .setNegativeButton("Close", null)
+                .setNegativeButton(context.getString(R.string.polish_053), null)
                 .show();
     }
 
     public static void showSponsor(Context context, java.util.function.Consumer<String> openUrl) {
         if (!SPONSORS_ACTIVE) {
-            new AlertDialog.Builder(context)
+            UiComponents.dialogBuilder(context)
                     .setTitle("Support 5G Guard")
                     .setMessage("Sponsorship is optional and currently pending profile verification.")
-                    .setPositiveButton("Close", null)
+                    .setPositiveButton(context.getString(R.string.polish_053), null)
                     .show();
             return;
         }
-        new AlertDialog.Builder(context)
+        UiComponents.dialogBuilder(context)
                 .setTitle("Support 5G Guard")
                 .setMessage("5G Guard is a free and open-source application developed and maintained by Sahaya Savari F.\n\n"
                         + "If you find the application useful, you can voluntarily support its continued development through GitHub Sponsors.\n\n"
                         + "Sponsorship is completely optional and does not unlock additional application features. Tapping Open opens GitHub in your browser.")
                 .setPositiveButton("Open GitHub Sponsors", (d, w) -> openUrl.accept(SPONSORS_URL))
-                .setNegativeButton("Close", null)
+                .setNegativeButton(context.getString(R.string.polish_053), null)
                 .show();
     }
 
     public static void showThirdPartyNotices(Context context) {
-        new AlertDialog.Builder(context)
+        UiComponents.dialogBuilder(context)
                 .setTitle("Open-source licenses & notices")
                 .setMessage("5G Guard\nCopyright (c) 2026 Sahaya Savari F\nLicense: MIT License\n\n"
                         + "Speed-test engine:\n5G Guard implements a clean-room MIT-licensed HTTPS client compatible with the LibreSpeed server protocol and optional public server directory (librespeed.org). No LGPL-3.0 code is included in the application.\n\n"
@@ -100,7 +102,7 @@ public final class AboutAndHelp {
                         + "- JUnit 4 (Eclipse Public License 1.0)\n"
                         + "- SQLite JDBC (Apache License 2.0)\n"
                         + "- AndroidX Test Runner / Core / JUnit (Apache License 2.0)")
-                .setPositiveButton("Close", null)
+                .setPositiveButton(context.getString(R.string.polish_053), null)
                 .show();
     }
 }

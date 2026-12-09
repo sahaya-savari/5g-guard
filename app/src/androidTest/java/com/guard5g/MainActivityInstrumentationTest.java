@@ -18,6 +18,58 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public final class MainActivityInstrumentationTest {
     @Test
+    public void incidentsDestinationSurvivesRenderingAndRecreation() {
+        Context context = ApplicationProvider.getApplicationContext();
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                try {
+                    var tab = MainActivity.class.getDeclaredField("tab"); tab.setAccessible(true); tab.setInt(activity, 1);
+                    var section = MainActivity.class.getDeclaredField("activitySection"); section.setAccessible(true); section.setInt(activity, 2);
+                    var render = MainActivity.class.getDeclaredMethod("render"); render.setAccessible(true); render.invoke(activity);
+                    assertEquals(1, tab.getInt(activity));
+                    assertEquals(2, section.getInt(activity));
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+            });
+            scenario.recreate();
+            scenario.onActivity(activity -> {
+                try {
+                    var tab = MainActivity.class.getDeclaredField("tab"); tab.setAccessible(true);
+                    var section = MainActivity.class.getDeclaredField("activitySection"); section.setAccessible(true);
+                    assertEquals(1, tab.getInt(activity)); assertEquals(2, section.getInt(activity));
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+            });
+        }
+    }
+
+    @Test
+    public void dialogCreatedBeforeShowKeepsValidationListenerAndUsesReadableWeights() {
+        Context context = ApplicationProvider.getApplicationContext();
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        final android.app.AlertDialog[] created = {null};
+        boolean[] shown = {false};
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                var palette = com.guard5g.ui.ThemePalette.resolve(activity, GuardPrefs.THEME_DARK, false);
+                var field = new android.widget.EditText(activity);
+                field.setText("123");
+                var dialog = com.guard5g.ui.UiComponents.dialogBuilder(activity, palette)
+                        .setTitle("Validation fixture").setView(field).setPositiveButton("Save", null).create();
+                dialog.setOnShowListener(ignored -> shown[0] = true);
+                created[0] = dialog;
+                dialog.show();
+                com.guard5g.ui.UiComponents.applyDialogTheme(dialog, palette);
+                assertEquals(palette.ink, field.getCurrentTextColor());
+                assertEquals(palette.accent, dialog.getButton(-1).getCurrentTextColor());
+                assertEquals(400, com.guard5g.ui.UiComponents.typeface(false, false).getWeight());
+                assertEquals(500, com.guard5g.ui.UiComponents.typeface(true, false).getWeight());
+                assertEquals(600, com.guard5g.ui.UiComponents.typeface(true, true).getWeight());
+            });
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scenario.onActivity(activity -> { assertTrue(shown[0]); created[0].dismiss(); });
+        }
+    }
+    @Test
     public void launchesMainActivityNavigatesAndVerifiesBackupAndDb() {
         Context context = ApplicationProvider.getApplicationContext();
         var prefs = GuardService.settings(context);
@@ -29,7 +81,7 @@ public final class MainActivityInstrumentationTest {
             scenario.onActivity(activity -> {
                 assertNotNull(activity);
                 assertNotNull(activity.getWindow());
-                assertEquals("com.guard5g", activity.getPackageName());
+                assertEquals(context.getPackageName(), activity.getPackageName());
             });
             scenario.recreate();
             scenario.onActivity(activity -> assertNotNull(activity.getWindow()));

@@ -3,6 +3,12 @@ package com.guard5g.ui;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Typeface;
+import android.graphics.fonts.Font;
+import android.view.View;
+import android.view.ViewGroup;
+import android.content.res.ColorStateList;
+import android.widget.EditText;
+import com.guard5g.preferences.GuardPrefs;
 import android.graphics.drawable.GradientDrawable;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -21,7 +27,22 @@ public final class UiComponents {
 
     public static Typeface typeface(boolean emphasized, boolean heading) {
         int weight = emphasized ? (heading ? 600 : 500) : 400;
-        return Typeface.create(Typeface.SANS_SERIF, weight, false);
+        return Typeface.create(FontHolder.BASE, weight, false);
+    }
+
+    // OEM sans-serif aliases can resolve to the user's unusually light display font.
+    // Use the platform Roboto file with Android's system fallback for Tamil/Hindi.
+    private static final class FontHolder {
+        static final Typeface BASE = load();
+        private static Typeface load() {
+            try {
+                Font font = new Font.Builder(new java.io.File("/system/fonts/Roboto-Regular.ttf")).build();
+                android.graphics.fonts.FontFamily family = new android.graphics.fonts.FontFamily.Builder(font).build();
+                return new Typeface.CustomFallbackBuilder(family).setSystemFallback("sans-serif").build();
+            } catch (java.io.IOException | RuntimeException error) {
+                return Typeface.create("sans-serif", Typeface.NORMAL);
+            }
+        }
     }
 
     public static TextView text(Context context, String text, int size, int color, boolean emphasized) {
@@ -34,16 +55,47 @@ public final class UiComponents {
     }
 
     public static AlertDialog.Builder dialogBuilder(Context context, ThemePalette palette) {
-        int themeRes = palette.dark
-                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
-        return new AlertDialog.Builder(context, themeRes);
+        return new GuardDialogBuilder(context, palette);
+    }
+
+    public static AlertDialog.Builder dialogBuilder(Context context) {
+        var prefs = GuardPrefs.get(context);
+        return dialogBuilder(context, ThemePalette.resolve(context,
+                prefs.getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM),
+                prefs.getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false)));
+    }
+
+    private static final class GuardDialogBuilder extends AlertDialog.Builder {
+        private final ThemePalette palette;
+        GuardDialogBuilder(Context context, ThemePalette palette) {
+            super(context, palette.dark ? R.style.GuardDialogDark : R.style.GuardDialogLight);
+            this.palette = palette;
+        }
+        @Override public AlertDialog create() {
+            AlertDialog dialog = super.create();
+            // Do not replace callers' OnShowListener (validation and cancellation rely on it).
+            View decor = dialog.getWindow().getDecorView();
+            decor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {
+                    view.post(() -> applyDialogTheme(dialog, palette));
+                }
+                @Override public void onViewDetachedFromWindow(View view) { }
+            });
+            return dialog;
+        }
+        @Override public AlertDialog show() {
+            AlertDialog dialog = create();
+            dialog.show();
+            return applyDialogTheme(dialog, palette);
+        }
     }
 
     public static AlertDialog applyDialogTheme(AlertDialog dialog, ThemePalette palette) {
         if (dialog == null) return null;
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(surface(dialog.getContext(), palette.surface));
+            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            styleDialogTree(dialog.getWindow().getDecorView(), palette);
         }
         int[] btnIds = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL};
         for (int id : btnIds) {
@@ -60,6 +112,50 @@ public final class UiComponents {
             msg.setTypeface(typeface(false, false));
         }
         return dialog;
+    }
+
+    private static void styleDialogTree(View view, ThemePalette palette) {
+        if (view instanceof TextView text) {
+            boolean title = "alertTitle".equals(resourceName(text));
+            text.setTypeface(typeface(text instanceof Button || title, title));
+            text.setTextColor(text instanceof Button ? palette.accent : palette.ink);
+            if (text.getId() == android.R.id.text1 || text instanceof android.widget.CheckedTextView) {
+                text.setSingleLine(false);
+                text.setMaxLines(Integer.MAX_VALUE);
+                int pad = Math.round(12 * view.getResources().getDisplayMetrics().density);
+                text.setPaddingRelative(text.getPaddingStart(), pad, text.getPaddingEnd(), pad);
+            }
+            if (text instanceof Button button) {
+                button.setAllCaps(false);
+                button.setSingleLine(false);
+                button.setMaxLines(4);
+                button.setMinHeight(Math.round(48 * view.getResources().getDisplayMetrics().density));
+            }
+            if (text instanceof EditText input) {
+                input.setHintTextColor(palette.muted);
+                input.setBackgroundTintList(ColorStateList.valueOf(palette.accent));
+                input.setMinHeight(Math.round(52 * view.getResources().getDisplayMetrics().density));
+                input.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+            }
+            if (text instanceof android.widget.CheckedTextView checked) {
+                checked.setCheckMarkTintList(ColorStateList.valueOf(palette.accent));
+            }
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) styleDialogTree(group.getChildAt(i), palette);
+        }
+        if (view instanceof android.widget.ListView list) {
+            list.setBackgroundColor(palette.surface);
+            list.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+                @Override public void onChildViewAdded(View parent, View child) { styleDialogTree(child, palette); }
+                @Override public void onChildViewRemoved(View parent, View child) { }
+            });
+        }
+    }
+
+    private static String resourceName(View view) {
+        try { return view.getResources().getResourceEntryName(view.getId()); }
+        catch (android.content.res.Resources.NotFoundException error) { return ""; }
     }
 
     public static AlertDialog showThemed(AlertDialog.Builder builder, ThemePalette palette) {
