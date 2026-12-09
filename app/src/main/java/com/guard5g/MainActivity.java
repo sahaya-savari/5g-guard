@@ -76,6 +76,7 @@ public final class MainActivity extends Activity {
     }
 
     private String activityFilter = "All activity";
+    private Integer activitySimFilter;
     private AppUsageRepository.TransportFilter usageTransport = AppUsageRepository.TransportFilter.COMBINED;
     private AppUsageRepository.SortOrder usageSort = AppUsageRepository.SortOrder.HIGHEST;
     private boolean usageShowSystem;
@@ -1023,13 +1024,36 @@ public final class MainActivity extends Activity {
                 long from = selectedPeriodStart(period);
                 long now = System.currentTimeMillis();
                 var historyDb = History.get(this);
-                var result = historyDb.summary(from, now);
-                var intervals = historyDb.observations(from, now);
+                var result = historyDb.summary(from, now, activitySimFilter);
+                var intervals = historyDb.observations(from, now, activitySimFilter);
+                var knownSims = historyDb.knownSims();
                 var entries = historyDb.recent();
+                if (activitySimFilter != null) {
+                    entries = entries.stream()
+                            .filter(e -> activitySimFilter.equals(e.subscription()))
+                            .collect(java.util.stream.Collectors.toList());
+                }
                 var analytics = StabilityAnalytics.compute(result, intervals, entries, from, now, java.time.ZoneId.systemDefault());
                 runOnUiThread(() -> {
                     if (revision != generation || isDestroyed()) return;
                     body.removeAllViews(); gap(body, 12);
+                    if (!knownSims.isEmpty()) {
+                        String simBtnLabel = activitySimFilter == null ? "SIM filter: All SIMs" : "SIM filter: ID " + activitySimFilter;
+                        for (var s : knownSims) if (activitySimFilter != null && s.subscriptionId() == activitySimFilter) simBtnLabel = "SIM filter: " + s.label();
+                        button(body, simBtnLabel, false, () -> {
+                            String[] simLabels = new String[knownSims.size() + 1];
+                            simLabels[0] = "All SIMs";
+                            for (int i = 0; i < knownSims.size(); i++) {
+                                simLabels[i + 1] = knownSims.get(i).label() + " (ID " + knownSims.get(i).subscriptionId() + ")";
+                            }
+                            new AlertDialog.Builder(this).setTitle("Filter observed radio history by SIM")
+                                    .setItems(simLabels, (d, w) -> {
+                                        activitySimFilter = w == 0 ? null : knownSims.get(w - 1).subscriptionId();
+                                        render();
+                                    }).show();
+                        });
+                        gap(body, 8);
+                    }
                     String share = result.observed() == 0 ? "Not enough observations"
                             : Math.round(analytics.fiveGSharePercent()) + "% of observed";
                     boolean horizontal = getResources().getConfiguration().fontScale <= 1.3f;

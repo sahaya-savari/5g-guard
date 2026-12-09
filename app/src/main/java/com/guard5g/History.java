@@ -9,7 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class History extends SQLiteOpenHelper {
-    private static final int DATABASE_VERSION = 8;
+    private static final int DATABASE_VERSION = 9;
+    public record SimInfo(int subscriptionId, String label, long updatedAt) {}
     public record Entry(long time, String title, Long end, String suppression, String eventType,
                  String oldState, String newState, Integer subscription, String source, String incidentId) {}
     public record SpeedTestEntry(long id, long time, String provider, String serverName, String serverUrl,
@@ -48,6 +49,10 @@ public final class History extends SQLiteOpenHelper {
     static final String[] V8 = {
             "CREATE TABLE speed_tests (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, provider TEXT NOT NULL, server_name TEXT NOT NULL, server_url TEXT NOT NULL, connection_type TEXT NOT NULL, carrier TEXT, mode TEXT NOT NULL, download_mbps REAL NOT NULL, upload_mbps REAL NOT NULL, latency_ms REAL NOT NULL, jitter_ms REAL NOT NULL, bytes_transferred INTEGER NOT NULL, duration_ms INTEGER NOT NULL)",
             "CREATE INDEX speed_tests_time_idx ON speed_tests(time)"
+    };
+    static final String[] V9 = {
+            "ALTER TABLE observations ADD COLUMN subscription_id INTEGER",
+            "CREATE TABLE sim_labels (subscription_id INTEGER PRIMARY KEY, label TEXT NOT NULL, updated_at INTEGER NOT NULL)"
     };
     private static final long DEFAULT_RETENTION_MS = 30L * 24 * 60 * 60 * 1000;
     private volatile long retentionMs = DEFAULT_RETENTION_MS;
@@ -97,6 +102,7 @@ public final class History extends SQLiteOpenHelper {
         if (oldVersion < 6 && newVersion >= 6) for (String statement : V6) statements.add(statement);
         if (oldVersion < 7 && newVersion >= 7) for (String statement : V7) statements.add(statement);
         if (oldVersion < 8 && newVersion >= 8) for (String statement : V8) statements.add(statement);
+        if (oldVersion < 9 && newVersion >= 9) for (String statement : V9) statements.add(statement);
         return statements;
     }
     synchronized void add(String title) {
@@ -195,18 +201,37 @@ public final class History extends SQLiteOpenHelper {
         getWritableDatabase().execSQL("UPDATE events SET suppression=? WHERE id=?", new Object[]{reason, id});
     }
 
+    public synchronized void upsertSimLabel(int subscriptionId, String label, long updatedAt) {
+        if (subscriptionId < 0 || label == null || label.isBlank()) return;
+        getWritableDatabase().execSQL(
+                "INSERT OR REPLACE INTO sim_labels (subscription_id,label,updated_at) VALUES (?,?,?)",
+                new Object[]{subscriptionId, label, updatedAt});
+    }
+
+    public synchronized List<SimInfo> knownSims() {
+        List<SimInfo> sims = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().rawQuery(
+                "SELECT subscription_id,label,updated_at FROM sim_labels ORDER BY updated_at DESC", null)) {
+            while (rows.moveToNext()) sims.add(new SimInfo(rows.getInt(0), rows.getString(1), rows.getLong(2)));
+        }
+        return sims;
+    }
+
     synchronized void observe(long start, long end, String connection) {
-        observe(start, end, connection, 0, true);
+        observe(start, end, connection, 0, true, null);
     }
     synchronized void observe(long start, long end, String connection, boolean recordGap) {
-        observe(start, end, connection, 0, recordGap);
+        observe(start, end, connection, 0, recordGap, null);
     }
     synchronized void observe(long start, long end, String connection, long clockOffset, boolean recordGap) {
+        observe(start, end, connection, clockOffset, recordGap, null);
+    }
+    synchronized void observe(long start, long end, String connection, long clockOffset, boolean recordGap, Integer subscriptionId) {
         if (end <= start) return;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            try (Cursor last = db.rawQuery("SELECT start,end,connection,clock_offset FROM observations ORDER BY end DESC LIMIT 1", null)) {
+            try (Cursor last = db.rawQuery("SELECT start,end,connection,clock_offset,subscription_id FROM observations ORDER BY end DESC LIMIT 1", null)) {
                 if (last.moveToFirst()) {
                     long lastEnd = last.getLong(1);
                     ActivityData.Interval interval = ActivityData.nonOverlappingInterval(start, end, connection, lastEnd);
@@ -216,7 +241,9 @@ public final class History extends SQLiteOpenHelper {
                     }
                     start = interval.start();
                     end = interval.end();
-                    if (lastEnd == start && connection.equals(last.getString(2)) && clockOffset == last.getLong(3)) {
+                    Integer lastSub = last.isNull(4) ? null : last.getInt(4);
+                    boolean sameSub = java.util.Objects.equals(lastSub, subscriptionId);
+                    if (lastEnd == start && connection.equals(last.getString(2)) && clockOffset == last.getLong(3) && sameSub) {
                         db.execSQL("UPDATE observations SET end=? WHERE start=?", new Object[]{end, last.getLong(0)});
                         db.setTransactionSuccessful();
                         return;
@@ -227,8 +254,14 @@ public final class History extends SQLiteOpenHelper {
                     }
                 }
             }
-            db.execSQL("INSERT OR REPLACE INTO observations (start,end,connection,clock_offset) VALUES (?,?,?,?)",
-                    new Object[]{start, end, connection, clockOffset});
+            ContentValues cv = new ContentValues();
+            cv.put("start", start);
+            cv.put("end", end);
+            cv.put("connection", connection);
+            cv.put("clock_offset", clockOffset);
+            if (subscriptionId == null || subscriptionId < 0) cv.putNull("subscription_id");
+            else cv.put("subscription_id", subscriptionId);
+            db.insertWithOnConflict("observations", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
             if (retentionMs != Long.MAX_VALUE) {
                 db.delete("observations", "end < ?", new String[]{Long.toString(end - retentionMs)});
                 db.delete("observation_gaps", "end < ?", new String[]{Long.toString(end - retentionMs)});
@@ -238,6 +271,10 @@ public final class History extends SQLiteOpenHelper {
     }
 
     public synchronized List<ActivityData.Interval> observations(long from, long until) {
+        return observations(from, until, null);
+    }
+
+    public synchronized List<ActivityData.Interval> observations(long from, long until, Integer subscriptionFilter) {
         List<ActivityData.Interval> intervals = new ArrayList<>();
         SQLiteDatabase db = getReadableDatabase();
         long minimumOffset = 0, maximumOffset = 0;
@@ -247,8 +284,13 @@ public final class History extends SQLiteOpenHelper {
                 maximumOffset = offsets.getLong(1);
             }
         }
-        try (Cursor rows = db.rawQuery("SELECT start,end,connection,clock_offset FROM observations WHERE end>? AND start<? ORDER BY start",
-                new String[]{Long.toString(from + minimumOffset), Long.toString(until + maximumOffset)})) {
+        String sql = subscriptionFilter == null
+                ? "SELECT start,end,connection,clock_offset FROM observations WHERE end>? AND start<? ORDER BY start"
+                : "SELECT start,end,connection,clock_offset FROM observations WHERE end>? AND start<? AND subscription_id=? ORDER BY start";
+        String[] args = subscriptionFilter == null
+                ? new String[]{Long.toString(from + minimumOffset), Long.toString(until + maximumOffset)}
+                : new String[]{Long.toString(from + minimumOffset), Long.toString(until + maximumOffset), Integer.toString(subscriptionFilter)};
+        try (Cursor rows = db.rawQuery(sql, args)) {
             while (rows.moveToNext()) intervals.add(ActivityData.observationInterval(
                     rows.getLong(0), rows.getLong(1), rows.getLong(3), rows.getString(2)));
         }
@@ -256,25 +298,19 @@ public final class History extends SQLiteOpenHelper {
     }
 
     public synchronized ActivityData.Summary summary(long from, long until) {
-        List<ActivityData.Interval> intervals = new ArrayList<>();
+        return summary(from, until, null);
+    }
+
+    public synchronized ActivityData.Summary summary(long from, long until, Integer subscriptionFilter) {
+        List<ActivityData.Interval> intervals = observations(from, until, subscriptionFilter);
         SQLiteDatabase db = getReadableDatabase();
-        long minimumOffset = 0, maximumOffset = 0;
-        try (Cursor offsets = db.rawQuery("SELECT MIN(clock_offset),MAX(clock_offset) FROM observations", null)) {
-            if (offsets.moveToFirst() && !offsets.isNull(0)) {
-                minimumOffset = offsets.getLong(0);
-                maximumOffset = offsets.getLong(1);
-            }
-        }
-        try (Cursor rows = db.rawQuery("SELECT start,end,connection,clock_offset FROM observations WHERE end>? AND start<? ORDER BY start",
-                new String[]{Long.toString(from + minimumOffset), Long.toString(until + maximumOffset)})) {
-            while (rows.moveToNext()) intervals.add(ActivityData.observationInterval(
-                    rows.getLong(0), rows.getLong(1), rows.getLong(3), rows.getString(2)));
-        }
         List<ActivityData.Gap> gaps = new ArrayList<>();
-        try (Cursor rows = db.rawQuery("SELECT start,end,clock_offset FROM observation_gaps", null)) {
-            while (rows.moveToNext()) gaps.add(new ActivityData.Gap(rows.getLong(0), rows.getLong(1), rows.getLong(2)));
+        if (subscriptionFilter == null) {
+            try (Cursor rows = db.rawQuery("SELECT start,end,clock_offset FROM observation_gaps", null)) {
+                while (rows.moveToNext()) gaps.add(new ActivityData.Gap(rows.getLong(0), rows.getLong(1), rows.getLong(2)));
+            }
+            gaps.sort(java.util.Comparator.comparingLong(ActivityData.Gap::start));
         }
-        gaps.sort(java.util.Comparator.comparingLong(ActivityData.Gap::start));
         return ActivityData.summarize(intervals, gaps, from, until);
     }
     public synchronized List<Entry> recent() {

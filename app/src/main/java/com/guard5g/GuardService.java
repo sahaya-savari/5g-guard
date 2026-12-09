@@ -306,6 +306,8 @@ public final class GuardService extends Service {
             } catch (SecurityException error) {
                 simLabel = "Data SIM";
             }
+            String resolvedLabel = simLabel;
+            persist(history -> history.upsertSimLabel(id, resolvedLabel, System.currentTimeMillis()));
             selected = base.createForSubscriptionId(id);
             listener = new RadioListener();
             try {
@@ -552,7 +554,8 @@ public final class GuardService extends Service {
                 if (!prior.equals(type) || elapsedDelta >= 30000 || clockChanged) {
                     long end = ActivityData.observationEnd(start, wall + intervalOffset, elapsedDelta);
                     boolean recordGap = !clockChanged && !suppressNextObservationGap;
-                    persist(history -> history.observe(start, end, prior, intervalOffset, recordGap));
+                    int obsSub = subscription;
+                    persist(history -> history.observe(start, end, prior, intervalOffset, recordGap, obsSub));
                     suppressNextObservationGap = false;
                     if (clockChanged) {
                         observationOffset = end - wall;

@@ -86,6 +86,12 @@ public class HistoryMigrationTest {
                 assertEquals(120.5, row.getDouble(1), 0.01);
                 assertEquals("Balanced", row.getString(2));
             }
+            for (String migration : History.migrations(8, 9)) sql.execute(migration);
+            sql.execute("INSERT INTO sim_labels (subscription_id,label,updated_at) VALUES (2,'Carrier B',5000)");
+            try (var row = sql.executeQuery("SELECT label FROM sim_labels WHERE subscription_id=2")) {
+                assertTrue(row.next());
+                assertEquals("Carrier B", row.getString(1));
+            }
         }
     }
 }
