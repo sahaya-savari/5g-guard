@@ -62,12 +62,12 @@ public final class EdgeCaseRegressionTest {
         String huge = "5GGUARD-BACKUP-V1|1|Mi4wLjA=|0\n" + "A".repeat(BackupManager.MAX_BACKUP_BYTES + 10);
         assertThrows(IllegalArgumentException.class, () -> BackupManager.parse(huge));
         assertThrows(IllegalArgumentException.class, () -> BackupManager.parse("5GGUARD-BACKUP-V1|1"));
-        assertThrows(IllegalArgumentException.class, () -> BackupManager.parse("5GGUARD-BACKUP-V1|2|Mi4wLjA=|0\n"));
+        assertThrows(IllegalArgumentException.class, () -> BackupManager.parse("5GGUARD-BACKUP-V1|99|Mi4wLjA=|0\n"));
     }
 
     @Test public void speedTestAndVisualizationsHandleEmptyAndDegenerateInputs() {
-        assertEquals(0.0, LibreSpeedHttpEngine.computeJitterMs(List.of()), 0.001);
-        assertEquals(0.0, LibreSpeedHttpEngine.computeJitterMs(List.of(15.0)), 0.001);
+        assertEquals(-1.0, LibreSpeedHttpEngine.computeJitterMs(List.of()), 0.001);
+        assertEquals(-1.0, LibreSpeedHttpEngine.computeJitterMs(List.of(15.0)), 0.001);
         assertThrows(IllegalArgumentException.class, () -> LibreSpeedHttpEngine.normalizeAndValidateServerUrl("ftp://bad.test"));
 
         var emptyAnalytics = StabilityAnalytics.compute(

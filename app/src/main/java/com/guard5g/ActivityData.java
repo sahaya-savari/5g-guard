@@ -6,8 +6,9 @@ import java.util.Map;
 
 public final class ActivityData {
     public static final List<String> CONNECTIONS = List.of("5G", "4G", "Other cellular", "Wi-Fi", "Offline", "Unknown");
-    public record Interval(long start, long end, String connection, long clockOffset) {
-        public Interval(long start, long end, String connection) { this(start, end, connection, 0); }
+    public record Interval(long start, long end, String connection, long clockOffset, Integer subscriptionId) {
+        public Interval(long start, long end, String connection) { this(start, end, connection, 0, null); }
+        public Interval(long start, long end, String connection, long clockOffset) { this(start, end, connection, clockOffset, null); }
     }
     public record Gap(long start, long end, long clockOffset) {
         public Gap(long start, long end) { this(start, end, 0); }
@@ -24,7 +25,11 @@ public final class ActivityData {
     }
 
     static Interval observationInterval(long timelineStart, long timelineEnd, long clockOffset, String connection) {
-        return new Interval(timelineStart, timelineEnd, connection, clockOffset);
+        return new Interval(timelineStart, timelineEnd, connection, clockOffset, null);
+    }
+
+    static Interval observationInterval(long timelineStart, long timelineEnd, long clockOffset, String connection, Integer subscriptionId) {
+        return new Interval(timelineStart, timelineEnd, connection, clockOffset, subscriptionId);
     }
 
     static long totalTrafficBytes(long received, long transmitted) {

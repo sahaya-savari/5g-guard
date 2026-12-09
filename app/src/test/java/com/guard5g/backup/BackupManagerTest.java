@@ -22,7 +22,7 @@ public final class BackupManagerTest {
         String serialized = BackupManager.serialize(original);
         var parsed = BackupManager.parse(serialized);
         var preview = BackupManager.preview(parsed);
-        assertEquals(1, preview.schemaVersion());
+        assertEquals(BackupManager.CURRENT_SCHEMA, preview.schemaVersion());
         assertEquals(2, preview.preferenceCount());
         assertEquals(1, preview.eventCount());
         assertEquals(1, preview.observationCount());

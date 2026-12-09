@@ -2,6 +2,7 @@ package com.guard5g.budget;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -15,10 +16,16 @@ public final class AppBudgetStore {
     public record AppBudget(
             int uid,
             String label,
+            String packageName,
+            boolean sharedUid,
             long dailyMb,
             long monthlyMb,
             int warnPercent
-    ) { }
+    ) {
+        public AppBudget(int uid, String label, long dailyMb, long monthlyMb, int warnPercent) {
+            this(uid, label, null, false, dailyMb, monthlyMb, warnPercent);
+        }
+    }
 
     private AppBudgetStore() { }
 
@@ -56,12 +63,51 @@ public final class AppBudgetStore {
         prefs(context).edit().clear().apply();
     }
 
+    public static boolean replaceAllSync(Context context, List<AppBudget> budgets) {
+        List<AppBudget> clean = new ArrayList<>();
+        if (budgets != null) {
+            for (AppBudget b : budgets) {
+                if (b.dailyMb() > 0 || b.monthlyMb() > 0) clean.add(b);
+            }
+        }
+        return prefs(context).edit().clear().putString(KEY_BUDGETS, toJson(clean)).commit();
+    }
+
+    public static boolean mergeSync(Context context, List<AppBudget> incoming) {
+        if (incoming == null || incoming.isEmpty()) return true;
+        List<AppBudget> all = new ArrayList<>(list(context));
+        for (AppBudget budget : incoming) {
+            if (budget.dailyMb() <= 0 && budget.monthlyMb() <= 0) continue;
+            all.removeIf(b -> b.uid() == budget.uid());
+            all.add(budget);
+        }
+        return prefs(context).edit().putString(KEY_BUDGETS, toJson(all)).commit();
+    }
+
+    /** Checks if the configured budget still belongs to the same package identity on this UID. */
+    public static boolean matchesCurrentUidIdentity(PackageManager pm, AppBudget budget) {
+        if (budget.packageName() == null || budget.packageName().isEmpty() || pm == null) return true;
+        String[] pkgs;
+        try {
+            pkgs = pm.getPackagesForUid(budget.uid());
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+        if (pkgs == null || pkgs.length == 0) return false;
+        for (String p : pkgs) {
+            if (budget.packageName().equals(p)) return true;
+        }
+        return false;
+    }
+
     public static int threshold(long usedBytes, long limitMb, int warnPercent) {
         if (limitMb <= 0 || usedBytes < 0) return 0;
-        long limitBytes = limitMb * 1_000_000L;
+        long maxSafeMb = Long.MAX_VALUE / 1_000_000L;
+        long limitBytes = limitMb >= maxSafeMb ? Long.MAX_VALUE : limitMb * 1_000_000L;
         if (usedBytes >= limitBytes) return 100;
         int pct = Math.max(1, Math.min(99, warnPercent <= 0 ? 80 : warnPercent));
-        return usedBytes >= (limitBytes * pct) / 100L ? pct : 0;
+        long warnBytes = (limitBytes / 100L) * pct + ((limitBytes % 100L) * pct) / 100L;
+        return usedBytes >= warnBytes ? pct : 0;
     }
 
     public static boolean shouldNotify(Context context, int uid, String kind, String cycle, int level) {
@@ -77,21 +123,43 @@ public final class AppBudgetStore {
 
     public static List<AppBudget> parseJson(String raw) {
         List<AppBudget> result = new ArrayList<>();
-        if (raw == null || raw.isEmpty()) return result;
+        if (raw == null || raw.isEmpty() || "[]".equals(raw)) return result;
         for (String line : raw.split("\n")) {
             if (line.isEmpty()) continue;
-            String[] parts = line.split("\\|", -1);
-            if (parts.length < 5) continue;
             try {
-                int uid = Integer.parseInt(parts[0]);
-                String label = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
-                long daily = Long.parseLong(parts[2]);
-                long monthly = Long.parseLong(parts[3]);
-                int warn = Integer.parseInt(parts[4]);
-                result.add(new AppBudget(uid, label, daily, monthly, warn));
+                result.add(parseLine(line));
             } catch (IllegalArgumentException ignored) { }
         }
         return result;
+    }
+
+    public static List<AppBudget> parseStrict(String raw) {
+        List<AppBudget> result = new ArrayList<>();
+        if (raw == null || raw.isEmpty() || "[]".equals(raw)) return result;
+        for (String line : raw.split("\n")) {
+            if (line.isEmpty()) continue;
+            result.add(parseLine(line));
+        }
+        return result;
+    }
+
+    private static AppBudget parseLine(String line) {
+        String[] parts = line.split("\\|", -1);
+        if (parts.length < 5) throw new IllegalArgumentException("Malformed app budget entry.");
+        int uid = Integer.parseInt(parts[0]);
+        if (uid < 0) throw new IllegalArgumentException("Invalid app budget UID.");
+        String label = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+        long daily = Long.parseLong(parts[2]);
+        long monthly = Long.parseLong(parts[3]);
+        int warn = Integer.parseInt(parts[4]);
+        if (daily < 0 || monthly < 0 || warn < 1 || warn > 99) {
+            throw new IllegalArgumentException("Invalid app budget limits or warning percent.");
+        }
+        String pkg = parts.length >= 6 && !parts[5].isEmpty()
+                ? new String(Base64.getUrlDecoder().decode(parts[5]), StandardCharsets.UTF_8)
+                : null;
+        boolean shared = parts.length >= 7 && Boolean.parseBoolean(parts[6]);
+        return new AppBudget(uid, label, pkg, shared, daily, monthly, warn);
     }
 
     public static String toJson(List<AppBudget> budgets) {
@@ -100,11 +168,15 @@ public final class AppBudgetStore {
             if (sb.length() > 0) sb.append('\n');
             String encodedLabel = Base64.getUrlEncoder().encodeToString(
                     (b.label() == null ? "" : b.label()).getBytes(StandardCharsets.UTF_8));
+            String encodedPkg = b.packageName() == null ? "" : Base64.getUrlEncoder().encodeToString(
+                    b.packageName().getBytes(StandardCharsets.UTF_8));
             sb.append(b.uid()).append('|')
                     .append(encodedLabel).append('|')
                     .append(b.dailyMb()).append('|')
                     .append(b.monthlyMb()).append('|')
-                    .append(b.warnPercent());
+                    .append(b.warnPercent()).append('|')
+                    .append(encodedPkg).append('|')
+                    .append(b.sharedUid());
         }
         return sb.toString();
     }

@@ -2,21 +2,63 @@ package com.guard5g.backup;
 
 import com.guard5g.ActivityData;
 import com.guard5g.History;
+import com.guard5g.budget.AppBudgetStore;
+import com.guard5g.preferences.GuardPrefs;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Versioned, validated local backup serializer and parser.
- * Uses pure-Java Base64-escaped records with a strict size limit and schema check.
+ * Uses pure-Java Base64-escaped records with a strict size limit, schema check,
+ * and pre-commit full validation.
  */
 public final class BackupManager {
-    public static final int CURRENT_SCHEMA = 1;
+    public static final int CURRENT_SCHEMA = 2;
     public static final int MAX_BACKUP_BYTES = 8 * 1024 * 1024;
     private static final String HEADER = "5GGUARD-BACKUP-V1";
+
+    private static final Set<String> BOOLEAN_PREFS = Set.of(
+            GuardPrefs.KEY_ONBOARDING_DONE,
+            GuardPrefs.KEY_CHECK_IN,
+            GuardPrefs.KEY_RECOVERY_ALERT,
+            GuardPrefs.KEY_OUTAGE_ALERT,
+            GuardPrefs.KEY_ROAMING_ALERT,
+            GuardPrefs.KEY_QUIET,
+            GuardPrefs.KEY_CALL_PAUSE,
+            GuardPrefs.KEY_BATTERY_PAUSE,
+            GuardPrefs.KEY_DYNAMIC_COLOR,
+            GuardPrefs.KEY_REDUCED_MOTION,
+            GuardPrefs.KEY_WEEKLY_SUMMARY,
+            "budgetDaily"
+    );
+
+    private static final Set<String> INT_PREFS = Set.of(
+            GuardPrefs.KEY_DROP_SECONDS,
+            GuardPrefs.KEY_RECOVERY_SECONDS,
+            GuardPrefs.KEY_REMINDER_MINUTES,
+            GuardPrefs.KEY_QUIET_START,
+            GuardPrefs.KEY_QUIET_END,
+            GuardPrefs.KEY_THEME_MODE,
+            GuardPrefs.KEY_RETENTION_DAYS,
+            GuardPrefs.KEY_RESET_DAY
+    );
+
+    private static final Set<String> LONG_PREFS = Set.of(
+            GuardPrefs.KEY_BUDGET_DAILY_MB,
+            GuardPrefs.KEY_BUDGET_MONTHLY_MB,
+            "budgetMb"
+    );
+
+    private static final Set<String> STRING_PREFS = Set.of(
+            GuardPrefs.KEY_ALERT_PROFILE,
+            GuardPrefs.KEY_SPEED_TEST_SERVER_URL,
+            GuardPrefs.KEY_SPEED_TEST_SERVER_NAME
+    );
 
     public record BackupData(
             int schemaVersion,
@@ -26,8 +68,25 @@ public final class BackupManager {
             String appBudgetsRaw,
             List<History.Entry> events,
             List<ActivityData.Interval> observations,
-            List<ActivityData.Gap> gaps
-    ) { }
+            List<ActivityData.Gap> gaps,
+            List<History.SpeedTestEntry> speedTests,
+            List<History.SimInfo> simLabels,
+            History.ClockState clockState
+    ) {
+        public BackupData(
+                int schemaVersion,
+                String appVersion,
+                long exportedAtWall,
+                Map<String, String> preferences,
+                String appBudgetsRaw,
+                List<History.Entry> events,
+                List<ActivityData.Interval> observations,
+                List<ActivityData.Gap> gaps
+        ) {
+            this(schemaVersion, appVersion, exportedAtWall, preferences, appBudgetsRaw,
+                    events, observations, gaps, List.of(), List.of(), null);
+        }
+    }
 
     public record Preview(
             int schemaVersion,
@@ -36,10 +95,25 @@ public final class BackupManager {
             int preferenceCount,
             int eventCount,
             int observationCount,
-            int gapCount
+            int gapCount,
+            int speedTestCount,
+            int simLabelCount
+    ) { }
+
+    public record ValidatedRestore(
+            Map<String, Object> typedPreferences,
+            List<AppBudgetStore.AppBudget> appBudgets,
+            BackupData data
     ) { }
 
     private BackupManager() { }
+
+    public static boolean isAllowedPreferenceKey(String rawKey) {
+        return BOOLEAN_PREFS.contains(rawKey)
+                || INT_PREFS.contains(rawKey)
+                || LONG_PREFS.contains(rawKey)
+                || STRING_PREFS.contains(rawKey);
+    }
 
     public static String serialize(BackupData data) {
         StringBuilder sb = new StringBuilder();
@@ -62,17 +136,51 @@ public final class BackupManager {
                     .append(b64(e.newState())).append('|')
                     .append(e.subscription() == null ? "" : e.subscription()).append('|')
                     .append(b64(e.source())).append('|')
-                    .append(b64(e.incidentId())).append('\n');
+                    .append(b64(e.incidentId())).append('|')
+                    .append(e.clockOffset()).append('\n');
         }
         for (ActivityData.Interval iv : data.observations()) {
             sb.append("O|").append(iv.start()).append('|').append(iv.end()).append('|')
-                    .append(b64(iv.connection())).append('|').append(iv.clockOffset()).append('\n');
+                    .append(b64(iv.connection())).append('|').append(iv.clockOffset()).append('|')
+                    .append(iv.subscriptionId() == null ? "" : iv.subscriptionId()).append('\n');
         }
         for (ActivityData.Gap g : data.gaps()) {
             sb.append("G|").append(g.start()).append('|').append(g.end()).append('|')
                     .append(g.clockOffset()).append('\n');
         }
-        return sb.toString();
+        if (data.speedTests() != null) {
+            for (History.SpeedTestEntry st : data.speedTests()) {
+                sb.append("T|").append(st.time()).append('|')
+                        .append(b64(st.provider())).append('|')
+                        .append(b64(st.serverName())).append('|')
+                        .append(b64(st.serverUrl())).append('|')
+                        .append(b64(st.connectionType())).append('|')
+                        .append(b64(st.carrier())).append('|')
+                        .append(b64(st.mode())).append('|')
+                        .append(st.downloadMbps()).append('|')
+                        .append(st.uploadMbps()).append('|')
+                        .append(st.latencyMs()).append('|')
+                        .append(st.jitterMs()).append('|')
+                        .append(st.bytesTransferred()).append('|')
+                        .append(st.durationMs()).append('\n');
+            }
+        }
+        if (data.simLabels() != null) {
+            for (History.SimInfo sim : data.simLabels()) {
+                sb.append("M|").append(sim.subscriptionId()).append('|')
+                        .append(b64(sim.label())).append('|')
+                        .append(sim.updatedAt()).append('\n');
+            }
+        }
+        if (data.clockState() != null) {
+            sb.append("C|").append(data.clockState().clockOffset()).append('|')
+                    .append(data.clockState().needsReconcile()).append('\n');
+        }
+        String result = sb.toString();
+        if (result.getBytes(StandardCharsets.UTF_8).length > MAX_BACKUP_BYTES) {
+            throw new IllegalArgumentException("Backup exceeds the 8 MB size limit; prune older history first.");
+        }
+        return result;
     }
 
     public static BackupData parse(String raw) {
@@ -92,12 +200,16 @@ public final class BackupManager {
         }
         String appVersion = unb64(head[2]);
         long exportedAt = Long.parseLong(head[3]);
+        if (exportedAt < 0L) throw new IllegalArgumentException("Invalid backup timestamp.");
 
         Map<String, String> prefs = new LinkedHashMap<>();
         String appBudgets = "";
         List<History.Entry> events = new ArrayList<>();
         List<ActivityData.Interval> observations = new ArrayList<>();
         List<ActivityData.Gap> gaps = new ArrayList<>();
+        List<History.SpeedTestEntry> speedTests = new ArrayList<>();
+        List<History.SimInfo> simLabels = new ArrayList<>();
+        History.ClockState clockState = null;
 
         for (int i = 1; i < lines.length; i++) {
             String line = lines[i].trim();
@@ -105,48 +217,170 @@ public final class BackupManager {
             String[] p = line.split("\\|", -1);
             switch (p[0]) {
                 case "P" -> {
-                    if (p.length >= 3) prefs.put(unb64(p[1]), unb64(p[2]));
+                    if (p.length < 3) throw new IllegalArgumentException("Malformed preference record.");
+                    prefs.put(unb64(p[1]), unb64(p[2]));
                 }
                 case "B" -> {
-                    if (p.length >= 2) appBudgets = unb64(p[1]);
+                    if (p.length < 2) throw new IllegalArgumentException("Malformed budget record.");
+                    appBudgets = unb64(p[1]);
                 }
                 case "E" -> {
-                    if (p.length >= 11) {
-                        events.add(new History.Entry(
-                                Long.parseLong(p[1]),
-                                unb64(p[2]),
-                                p[3].isEmpty() ? null : Long.parseLong(p[3]),
-                                unb64Nullable(p[4]),
-                                unb64Nullable(p[5]),
-                                unb64Nullable(p[6]),
-                                unb64Nullable(p[7]),
-                                p[8].isEmpty() ? null : Integer.parseInt(p[8]),
-                                unb64Nullable(p[9]),
-                                unb64Nullable(p[10])
-                        ));
+                    if (p.length < 11) throw new IllegalArgumentException("Malformed event record.");
+                    long t = Long.parseLong(p[1]);
+                    Long end = p[3].isEmpty() ? null : Long.parseLong(p[3]);
+                    if (t < 0 || (end != null && end < t)) {
+                        throw new IllegalArgumentException("Invalid event timestamp.");
                     }
+                    long clockOff = p.length >= 12 && !p[11].isEmpty() ? Long.parseLong(p[11]) : 0L;
+                    events.add(new History.Entry(
+                            t, unb64(p[2]), end,
+                            unb64Nullable(p[4]), unb64Nullable(p[5]),
+                            unb64Nullable(p[6]), unb64Nullable(p[7]),
+                            p[8].isEmpty() ? null : Integer.parseInt(p[8]),
+                            unb64Nullable(p[9]), unb64Nullable(p[10]), clockOff));
                 }
                 case "O" -> {
-                    if (p.length >= 5) {
-                        observations.add(new ActivityData.Interval(
-                                Long.parseLong(p[1]), Long.parseLong(p[2]), unb64(p[3]), Long.parseLong(p[4])));
+                    if (p.length < 5) throw new IllegalArgumentException("Malformed observation record.");
+                    long s = Long.parseLong(p[1]);
+                    long e = Long.parseLong(p[2]);
+                    String conn = unb64(p[3]);
+                    if (s < 0 || e <= s || conn.isEmpty()) {
+                        throw new IllegalArgumentException("Invalid observation record dimensions.");
                     }
+                    Integer sub = p.length >= 6 && !p[5].isEmpty() ? Integer.parseInt(p[5]) : null;
+                    observations.add(new ActivityData.Interval(s, e, conn, Long.parseLong(p[4]), sub));
                 }
                 case "G" -> {
-                    if (p.length >= 4) {
-                        gaps.add(new ActivityData.Gap(
-                                Long.parseLong(p[1]), Long.parseLong(p[2]), Long.parseLong(p[3])));
+                    if (p.length < 4) throw new IllegalArgumentException("Malformed gap record.");
+                    long s = Long.parseLong(p[1]);
+                    long e = Long.parseLong(p[2]);
+                    if (s < 0 || e < s) throw new IllegalArgumentException("Invalid gap record dimensions.");
+                    gaps.add(new ActivityData.Gap(s, e, Long.parseLong(p[3])));
+                }
+                case "T" -> {
+                    if (p.length < 14) throw new IllegalArgumentException("Malformed speed-test record.");
+                    long time = Long.parseLong(p[1]);
+                    double dl = Double.parseDouble(p[8]);
+                    double ul = Double.parseDouble(p[9]);
+                    double lat = Double.parseDouble(p[10]);
+                    double jit = Double.parseDouble(p[11]);
+                    long bytes = Long.parseLong(p[12]);
+                    long dur = Long.parseLong(p[13]);
+                    if (time < 0 || dl < 0 || ul < 0 || lat < 0 || bytes < 0 || dur < 0) {
+                        throw new IllegalArgumentException("Invalid speed-test measurement values.");
                     }
+                    speedTests.add(new History.SpeedTestEntry(
+                            0L, time, unb64(p[2]), unb64(p[3]), unb64(p[4]),
+                            unb64(p[5]), unb64Nullable(p[6]), unb64(p[7]),
+                            dl, ul, lat, jit, bytes, dur));
+                }
+                case "M" -> {
+                    if (p.length < 4) throw new IllegalArgumentException("Malformed SIM label record.");
+                    int subId = Integer.parseInt(p[1]);
+                    String lbl = unb64(p[2]);
+                    long upd = Long.parseLong(p[3]);
+                    if (subId < 0 || lbl.isEmpty() || upd < 0) {
+                        throw new IllegalArgumentException("Invalid SIM label record.");
+                    }
+                    simLabels.add(new History.SimInfo(subId, lbl, upd));
+                }
+                case "C" -> {
+                    if (p.length < 3) throw new IllegalArgumentException("Malformed clock-state record.");
+                    clockState = new History.ClockState(Long.parseLong(p[1]), parseStrictBoolean(p[2]));
                 }
                 default -> throw new IllegalArgumentException("Malformed record in backup file.");
             }
         }
-        return new BackupData(schema, appVersion, exportedAt, prefs, appBudgets, events, observations, gaps);
+        return new BackupData(schema, appVersion, exportedAt, prefs, appBudgets,
+                events, observations, gaps, speedTests, simLabels, clockState);
+    }
+
+    /** Validates every preference and app budget BEFORE modifying any live database or prefs. */
+    public static ValidatedRestore validateForRestore(BackupData data) {
+        if (data == null) throw new IllegalArgumentException("Backup data is missing.");
+        Map<String, Object> typedPrefs = new LinkedHashMap<>();
+        for (var entry : data.preferences().entrySet()) {
+            String typedKey = entry.getKey();
+            String val = entry.getValue();
+            if (typedKey == null || typedKey.length() < 3 || typedKey.charAt(1) != ':') {
+                throw new IllegalArgumentException("Invalid preference key format: " + typedKey);
+            }
+            char type = typedKey.charAt(0);
+            String key = typedKey.substring(2);
+            if (!isAllowedPreferenceKey(key)) {
+                throw new IllegalArgumentException("Unsupported or internal preference key in backup: " + key);
+            }
+            switch (type) {
+                case 'B' -> {
+                    if (!BOOLEAN_PREFS.contains(key)) {
+                        throw new IllegalArgumentException("Preference type mismatch for " + key);
+                    }
+                    typedPrefs.put(key, parseStrictBoolean(val));
+                }
+                case 'I' -> {
+                    if (!INT_PREFS.contains(key)) {
+                        throw new IllegalArgumentException("Preference type mismatch for " + key);
+                    }
+                    int iv = Integer.parseInt(val);
+                    validateIntRange(key, iv);
+                    typedPrefs.put(key, iv);
+                }
+                case 'L' -> {
+                    if (!LONG_PREFS.contains(key)) {
+                        throw new IllegalArgumentException("Preference type mismatch for " + key);
+                    }
+                    long lv = Long.parseLong(val);
+                    if (lv < 0L) throw new IllegalArgumentException("Negative long preference for " + key);
+                    typedPrefs.put(key, lv);
+                }
+                case 'S' -> {
+                    if (!STRING_PREFS.contains(key)) {
+                        throw new IllegalArgumentException("Preference type mismatch for " + key);
+                    }
+                    if (val == null) throw new IllegalArgumentException("Null string preference for " + key);
+                    typedPrefs.put(key, val);
+                }
+                default -> throw new IllegalArgumentException("Unknown preference type prefix: " + type);
+            }
+        }
+        List<AppBudgetStore.AppBudget> budgets = AppBudgetStore.parseStrict(data.appBudgetsRaw());
+        return new ValidatedRestore(typedPrefs, budgets, data);
+    }
+
+    private static boolean parseStrictBoolean(String val) {
+        if ("true".equals(val)) return true;
+        if ("false".equals(val)) return false;
+        throw new IllegalArgumentException("Invalid boolean value: " + val);
+    }
+
+    private static void validateIntRange(String key, int val) {
+        switch (key) {
+            case GuardPrefs.KEY_THEME_MODE -> {
+                if (val < 0 || val > 2) throw new IllegalArgumentException("Invalid theme mode: " + val);
+            }
+            case GuardPrefs.KEY_RESET_DAY -> {
+                if (val < 0 || val > 31) throw new IllegalArgumentException("Invalid reset day: " + val);
+            }
+            case GuardPrefs.KEY_QUIET_START, GuardPrefs.KEY_QUIET_END -> {
+                if (val < 0 || val > 1439) throw new IllegalArgumentException("Invalid quiet time minutes: " + val);
+            }
+            case GuardPrefs.KEY_RETENTION_DAYS -> {
+                if (val != GuardPrefs.RETENTION_UNLIMITED && val <= 0) {
+                    throw new IllegalArgumentException("Invalid retention days: " + val);
+                }
+            }
+            default -> {
+                if (val < 0) throw new IllegalArgumentException("Negative value for " + key);
+            }
+        }
     }
 
     public static Preview preview(BackupData data) {
+        int stCount = data.speedTests() == null ? 0 : data.speedTests().size();
+        int simCount = data.simLabels() == null ? 0 : data.simLabels().size();
         return new Preview(data.schemaVersion(), data.appVersion(), data.exportedAtWall(),
-                data.preferences().size(), data.events().size(), data.observations().size(), data.gaps().size());
+                data.preferences().size(), data.events().size(), data.observations().size(),
+                data.gaps().size(), stCount, simCount);
     }
 
     private static String b64(String value) {

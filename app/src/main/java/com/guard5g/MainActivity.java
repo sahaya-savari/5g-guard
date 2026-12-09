@@ -920,7 +920,7 @@ public final class MainActivity extends Activity {
         String msg = "Download: " + Formatters.formatSpeedMbps(r.downloadMbps())
                 + "\nUpload: " + Formatters.formatSpeedMbps(r.uploadMbps())
                 + "\nHTTP latency: " + String.format(java.util.Locale.getDefault(), "%.1f ms", r.latencyMs())
-                + "\nJitter: " + String.format(java.util.Locale.getDefault(), "%.1f ms", r.jitterMs())
+                + "\nJitter: " + (r.jitterMs() < 0 ? "Unavailable" : String.format(java.util.Locale.getDefault(), "%.1f ms", r.jitterMs()))
                 + "\nData consumed: " + Formatters.formatDecimalBytes(r.bytesTransferred())
                 + "\nDuration: " + Formatters.formatDuration(r.durationMs())
                 + "\nServer: " + r.serverName() + " (" + r.providerName() + ")"
@@ -1256,7 +1256,7 @@ public final class MainActivity extends Activity {
                             String detail = "Download: " + Formatters.formatSpeedMbps(t.downloadMbps())
                                     + "\nUpload: " + Formatters.formatSpeedMbps(t.uploadMbps())
                                     + "\nHTTP latency: " + String.format(java.util.Locale.getDefault(), "%.1f ms", t.latencyMs())
-                                    + "\nJitter: " + String.format(java.util.Locale.getDefault(), "%.1f ms", t.jitterMs())
+                                    + "\nJitter: " + (t.jitterMs() < 0 ? "Unavailable" : String.format(java.util.Locale.getDefault(), "%.1f ms", t.jitterMs()))
                                     + "\nData consumed: " + Formatters.formatDecimalBytes(t.bytesTransferred())
                                     + "\nDuration: " + Formatters.formatDuration(t.durationMs())
                                     + "\nServer: " + t.serverName() + " (" + t.serverUrl() + ")"
@@ -1289,7 +1289,7 @@ public final class MainActivity extends Activity {
                                     t.mode(), String.format(java.util.Locale.US, "%.2f", t.downloadMbps()),
                                     String.format(java.util.Locale.US, "%.2f", t.uploadMbps()),
                                     String.format(java.util.Locale.US, "%.1f", t.latencyMs()),
-                                    String.format(java.util.Locale.US, "%.1f", t.jitterMs()),
+                                    t.jitterMs() < 0 ? "Unavailable" : String.format(java.util.Locale.US, "%.1f", t.jitterMs()),
                                     Long.toString(t.bytesTransferred()), Long.toString(t.durationMs())));
                         }
                         pendingSpeedTestCsv = csv.toString();
@@ -1612,7 +1612,7 @@ public final class MainActivity extends Activity {
         String rangeLabel = dateLabels[usageDateFilter];
         io.execute(() -> {
             try {
-                var days = Usage.daysSince(this, from);
+                var days = Usage.daysInRange(this, from, until);
                 var totals = Usage.readRange(this, from, until);
                 var daily = Usage.read(this, 0, false);
                 var monthly = Usage.read(this, GuardService.settings(this).getInt("resetDay", 1), false);
@@ -1623,7 +1623,9 @@ public final class MainActivity extends Activity {
                     if (revision != generation || isDestroyed()) return;
                     body.removeAllViews(); gap(body, 12);
                     long combinedTotal = (totals.mobile() != null ? totals.mobile() : 0L) + (totals.wifi() != null ? totals.wifi() : 0L);
-                    body.addView(statTile(getString(R.string.polish_009), totals.mobile() == null && totals.wifi() == null ? "Unavailable" : bytes(combinedTotal))); gap(body, 8);
+                    String combinedValue = totals.mobile() == null && totals.wifi() == null ? "Unavailable"
+                            : (totals.mobile() == null || totals.wifi() == null ? bytes(combinedTotal) + " (partial)" : bytes(combinedTotal));
+                    body.addView(statTile(getString(R.string.polish_009), combinedValue)); gap(body, 8);
                     body.addView(statTile(getString(R.string.polish_010), totals.mobile() == null ? "Unavailable" : bytes(totals.mobile()))); gap(body, 8);
                     body.addView(statTile("Wi-Fi", totals.wifi() == null ? "Unavailable" : bytes(totals.wifi()))); gap(body, 12);
                     addUsageChart(body, days);
@@ -1672,13 +1674,15 @@ public final class MainActivity extends Activity {
                     gap(body, 8);
                     long measuredSum = 0L;
                     for (var app : filteredApps) measuredSum += app.totalFor(usageTransport);
-                    if (filteredApps.isEmpty()) {
+                    if (!appQuery.isAvailableFor(usageTransport)) {
+                        label(body, "Usage statistics are unavailable for " + usageTransport.name().toLowerCase(java.util.Locale.ROOT) + " on this device or time range.", 14, muted, false);
+                    } else if (filteredApps.isEmpty()) {
                         label(body, "No application usage found for this filter.", 14, muted, false);
                     } else {
                         String denomLabel = usageSearch.trim().isEmpty()
                                 ? (usageShowSystem ? "all listed UIDs" : "listed user apps")
                                 : "matching apps";
-                        var topApp = filteredApps.get(0);
+                        var topApp = AppUsageRepository.topConsumer(filteredApps, usageTransport);
                         double topPct = AppUsageRepository.sharePercent(topApp.totalFor(usageTransport), measuredSum);
                         label(body, "Listed subtotal (" + denomLabel + "): " + bytes(measuredSum), 13, muted, false);
                         label(body, "Top consumer: " + topApp.label() + " (" + bytes(topApp.totalFor(usageTransport))
@@ -1753,6 +1757,10 @@ public final class MainActivity extends Activity {
         var cal = java.util.Calendar.getInstance();
         new DatePickerDialog(pickerContext(), (v, y, m, d) -> {
             var start = java.time.LocalDate.of(y, m + 1, d).atStartOfDay(java.time.ZoneId.systemDefault());
+            if (start.toInstant().toEpochMilli() > System.currentTimeMillis()) {
+                Toast.makeText(this, "Start date cannot be in the future.", Toast.LENGTH_SHORT).show();
+                return;
+            }
             new DatePickerDialog(pickerContext(), (v2, y2, m2, d2) -> {
                 var end = java.time.LocalDate.of(y2, m2 + 1, d2).plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault());
                 if (end.isAfter(start)) {
@@ -1790,7 +1798,10 @@ public final class MainActivity extends Activity {
         gap(advanced, 8);
         label(advanced, "Mobile Rx: " + bytes(app.mobileRx()) + "\nMobile Tx: " + bytes(app.mobileTx()), 14, ink, false);
         label(advanced, "Wi-Fi Rx: " + bytes(app.wifiRx()) + "\nWi-Fi Tx: " + bytes(app.wifiTx()), 14, ink, false);
-        label(advanced, fgSupported ? "Foreground: " + bytes(app.foregroundBytes()) + "\nBackground: " + bytes(app.backgroundBytes())
+        label(advanced, fgSupported
+                ? "Mobile FG: " + bytes(app.mobileFg()) + " | Mobile BG: " + bytes(app.mobileBg())
+                + "\nWi-Fi FG: " + bytes(app.wifiFg()) + " | Wi-Fi BG: " + bytes(app.wifiBg())
+                + "\nCombined FG: " + bytes(app.foregroundBytes()) + " | Combined BG: " + bytes(app.backgroundBytes())
                 : "Foreground/background unavailable for this device or range", 14, muted, false);
         Button more = button(details, "Technical details", false, () -> {});
         more.setOnClickListener(v -> {
@@ -1823,8 +1834,10 @@ public final class MainActivity extends Activity {
     }
 
     private void editAppBudget(AppUsageRepository.AppEntry app, AppBudgetStore.AppBudget existing) {
+        ScrollView formScroll = new ScrollView(this);
         LinearLayout form = column();
         form.setPadding(dp(20), dp(12), dp(20), dp(4));
+        formScroll.addView(form);
         label(form, getString(R.string.polish_063), 14, muted, false);
         EditText dailyInput = new EditText(this);
         dailyInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -1840,7 +1853,7 @@ public final class MainActivity extends Activity {
         form.addView(monthlyInput);
         AlertDialog appDialog = UiComponents.showThemed(UiComponents.dialogBuilder(this, currentPalette)
                 .setTitle("Mobile budget for " + app.label())
-                .setView(form)
+                .setView(formScroll)
                 .setPositiveButton(getString(R.string.polish_055), null)
                 .setNeutralButton(getString(R.string.polish_056), (d, w) -> {
                     AppBudgetStore.remove(this, app.uid());
@@ -1851,7 +1864,8 @@ public final class MainActivity extends Activity {
             try {
                 long daily = parseOptionalBudget(dailyInput);
                 long monthly = parseOptionalBudget(monthlyInput);
-                AppBudgetStore.save(this, new AppBudgetStore.AppBudget(app.uid(), app.label(), daily, monthly, 80));
+                AppBudgetStore.save(this, new AppBudgetStore.AppBudget(
+                        app.uid(), app.label(), app.packageName(), app.sharedUid(), daily, monthly, 80));
                 if (GuardService.running) send(GuardService.REFRESH_BUDGET, 0);
                 appDialog.dismiss();
                 render();
@@ -2893,6 +2907,7 @@ public final class MainActivity extends Activity {
             var prefs = GuardService.settings(this);
             java.util.Map<String, String> prefMap = new java.util.LinkedHashMap<>();
             for (var entry : prefs.getAll().entrySet()) {
+                if (!BackupManager.isAllowedPreferenceKey(entry.getKey())) continue;
                 Object v = entry.getValue();
                 if (v instanceof Boolean) prefMap.put("B:" + entry.getKey(), Boolean.toString((Boolean) v));
                 else if (v instanceof Integer) prefMap.put("I:" + entry.getKey(), Integer.toString((Integer) v));
@@ -2907,8 +2922,11 @@ public final class MainActivity extends Activity {
                     prefMap,
                     AppBudgetStore.toJson(AppBudgetStore.list(this)),
                     history.allEventsForBackup(),
-                    history.observations(0L, Long.MAX_VALUE / 2),
-                    history.allGapsForBackup());
+                    history.allObservationsForBackup(),
+                    history.allGapsForBackup(),
+                    history.allSpeedTestsForBackup(),
+                    history.knownSims(),
+                    history.clockStateForBackup());
             String payload = BackupManager.serialize(data);
             try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
                  var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
@@ -2916,7 +2934,8 @@ public final class MainActivity extends Activity {
             }
             message = "Backup saved";
         } catch (java.io.IOException | RuntimeException error) {
-            message = "Could not save backup";
+            message = error.getMessage() != null && error.getMessage().contains("8 MB")
+                    ? error.getMessage() : "Could not save backup";
         }
         String outcome = message;
         runOnUiThread(() -> Toast.makeText(this, outcome, Toast.LENGTH_SHORT).show());
@@ -2938,6 +2957,7 @@ public final class MainActivity extends Activity {
                 }
             }
             var data = BackupManager.parse(new String(buffer.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+            BackupManager.validateForRestore(data);
             var preview = BackupManager.preview(data);
             runOnUiThread(() -> UiComponents.dialogBuilder(this)
                     .setTitle("Restore backup?")
@@ -2945,8 +2965,9 @@ public final class MainActivity extends Activity {
                             + "Preferences: " + preview.preferenceCount() + "\n"
                             + "Events: " + preview.eventCount() + "\n"
                             + "Observations: " + preview.observationCount() + "\n"
-                            + "Gaps: " + preview.gapCount() + "\n\n"
-                            + "Merge keeps existing records and skips duplicates. Replace overwrites current history and preferences.")
+                            + "Gaps: " + preview.gapCount() + "\n"
+                            + "Speed tests: " + preview.speedTestCount() + " | SIM labels: " + preview.simLabelCount() + "\n\n"
+                            + "Merge keeps existing records and skips duplicates. Replace overwrites current history, budgets, and preferences.")
                     .setPositiveButton("Merge", (d, w) -> io.execute(() -> applyBackup(data, false)))
                     .setNeutralButton("Replace", (d, w) -> io.execute(() -> applyBackup(data, true)))
                     .setNegativeButton(getString(R.string.polish_054), null)
@@ -2961,30 +2982,68 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @android.annotation.SuppressLint("ApplySharedPref")
     private void applyBackup(BackupManager.BackupData data, boolean replace) {
         String message;
+        BackupManager.ValidatedRestore validated;
         try {
-            History.get(this).restore(data.events(), data.observations(), data.gaps(), replace);
-            var editor = GuardService.settings(this).edit();
-            if (replace) editor.clear();
-            for (var entry : data.preferences().entrySet()) {
-                String typedKey = entry.getKey();
-                String val = entry.getValue();
-                if (typedKey.startsWith("B:")) editor.putBoolean(typedKey.substring(2), Boolean.parseBoolean(val));
-                else if (typedKey.startsWith("I:")) editor.putInt(typedKey.substring(2), Integer.parseInt(val));
-                else if (typedKey.startsWith("L:")) editor.putLong(typedKey.substring(2), Long.parseLong(val));
-                else if (typedKey.startsWith("S:")) editor.putString(typedKey.substring(2), val);
-            }
-            editor.apply();
-            if (data.appBudgetsRaw() != null && !data.appBudgetsRaw().isEmpty()) {
-                if (replace) AppBudgetStore.clearAll(this);
-                for (var b : AppBudgetStore.parseJson(data.appBudgetsRaw())) {
-                    AppBudgetStore.save(this, b);
+            validated = BackupManager.validateForRestore(data);
+        } catch (RuntimeException error) {
+            String err = error.getMessage() == null ? "Invalid backup data" : error.getMessage();
+            runOnUiThread(() -> Toast.makeText(this, "Restore rejected: " + err, Toast.LENGTH_LONG).show());
+            return;
+        }
+        var prefs = GuardService.settings(this);
+        var history = History.get(this);
+        java.util.Map<String, ?> prevPrefs = new java.util.LinkedHashMap<>(prefs.getAll());
+        var prevBudgets = AppBudgetStore.list(this);
+        var prevEvents = history.allEventsForBackup();
+        var prevObs = history.allObservationsForBackup();
+        var prevGaps = history.allGapsForBackup();
+        var prevSpeed = history.allSpeedTestsForBackup();
+        var prevSims = history.knownSims();
+        var prevClock = history.clockStateForBackup();
+
+        try {
+            history.restoreFull(
+                    data.events(), data.observations(), data.gaps(),
+                    data.speedTests(), data.simLabels(), data.clockState(), replace);
+            var editor = prefs.edit();
+            if (replace) {
+                for (String key : prevPrefs.keySet()) {
+                    if (BackupManager.isAllowedPreferenceKey(key)) editor.remove(key);
                 }
             }
+            for (var entry : validated.typedPreferences().entrySet()) {
+                Object val = entry.getValue();
+                if (val instanceof Boolean b) editor.putBoolean(entry.getKey(), b);
+                else if (val instanceof Integer iv) editor.putInt(entry.getKey(), iv);
+                else if (val instanceof Long lv) editor.putLong(entry.getKey(), lv);
+                else if (val instanceof String sv) editor.putString(entry.getKey(), sv);
+            }
+            if (!editor.commit()) throw new IllegalStateException("Failed to save preferences.");
+            boolean budgetsOk = replace
+                    ? AppBudgetStore.replaceAllSync(this, validated.appBudgets())
+                    : AppBudgetStore.mergeSync(this, validated.appBudgets());
+            if (!budgetsOk) throw new IllegalStateException("Failed to save application budgets.");
             message = replace ? "Backup restored (replaced)" : "Backup merged";
         } catch (RuntimeException error) {
-            message = "Restore failed; existing history preserved";
+            try {
+                history.restoreFull(prevEvents, prevObs, prevGaps, prevSpeed, prevSims, prevClock, true);
+                var rb = prefs.edit().clear();
+                for (var e : prevPrefs.entrySet()) {
+                    Object v = e.getValue();
+                    if (v instanceof Boolean b) rb.putBoolean(e.getKey(), b);
+                    else if (v instanceof Integer iv) rb.putInt(e.getKey(), iv);
+                    else if (v instanceof Long lv) rb.putLong(e.getKey(), lv);
+                    else if (v instanceof String sv) rb.putString(e.getKey(), sv);
+                }
+                rb.commit();
+                AppBudgetStore.replaceAllSync(this, prevBudgets);
+                message = "Restore failed; existing data preserved";
+            } catch (RuntimeException rollbackError) {
+                message = "Restore failed; partial rollback error";
+            }
         }
         String outcome = message;
         runOnUiThread(() -> {

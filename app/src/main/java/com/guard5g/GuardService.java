@@ -614,6 +614,15 @@ public final class GuardService extends Service {
         });
     }
 
+    static boolean shouldScheduleBudgetTick(long dailyLimit, long monthlyLimit,
+                                            boolean hasAppBudgets, boolean weeklyEnabled) {
+        return dailyLimit > 0 || monthlyLimit > 0 || hasAppBudgets || weeklyEnabled;
+    }
+
+    static int appBudgetNotificationId(int uid, boolean monthly) {
+        return (monthly ? 2_000_000 : 1_000_000) + Math.max(0, uid);
+    }
+
     private void checkBudget() {
         if (!running) return;
         var prefs = settings(this);
@@ -622,11 +631,12 @@ public final class GuardService extends Service {
         long dailyLimit = prefs.getLong("budgetDailyMb", legacyDaily ? legacyLimit : 0);
         long monthlyLimit = prefs.getLong("budgetMonthlyMb", legacyDaily ? 0 : legacyLimit);
         var appBudgets = AppBudgetStore.list(this);
+        boolean weeklyEnabled = prefs.getBoolean(GuardPrefs.KEY_WEEKLY_SUMMARY, false);
+        if (!shouldScheduleBudgetTick(dailyLimit, monthlyLimit, !appBudgets.isEmpty(), weeklyEnabled)) return;
         boolean weeklyDue = WeeklySummary.isDue(
-                prefs.getBoolean(GuardPrefs.KEY_WEEKLY_SUMMARY, false),
+                weeklyEnabled,
                 prefs.getLong(GuardPrefs.KEY_LAST_WEEKLY_SUMMARY, 0L),
                 System.currentTimeMillis());
-        if (dailyLimit <= 0 && monthlyLimit <= 0 && appBudgets.isEmpty() && !weeklyDue) return;
         handler.postDelayed(budgetTick, 15 * 60000L);
         disk.execute(() -> {
             if (dailyLimit > 0) checkBudgetLimit(prefs, dailyLimit, 0, "daily");
@@ -645,29 +655,32 @@ public final class GuardService extends Service {
         var dayUsage = AppUsageRepository.query(this, dayFrom, until);
         var monthUsage = AppUsageRepository.query(this, monthFrom, until);
         handler.post(() -> {
-            if (!running || !notifications.areNotificationsEnabled()
+            if (!running || !Usage.allowed(this) || !notifications.areNotificationsEnabled()
                     || notifications.getNotificationChannel("budget").getImportance() == NotificationManager.IMPORTANCE_NONE) return;
-            for (var budget : budgets) {
-                if (budget.dailyMb() > 0 && dayUsage.available()) {
+            var pm = getPackageManager();
+            for (var snapshotBudget : budgets) {
+                var budget = AppBudgetStore.find(this, snapshotBudget.uid());
+                if (budget == null || !AppBudgetStore.matchesCurrentUidIdentity(pm, budget)) continue;
+                if (budget.dailyMb() > 0 && dayUsage.mobileAvailable()) {
                     for (var entry : dayUsage.entries()) {
                         if (entry.uid() == budget.uid()) {
                             int level = AppBudgetStore.threshold(entry.mobileTotal(), budget.dailyMb(), budget.warnPercent());
                             String cycle = "daily/" + dayFrom + "/" + budget.dailyMb();
                             if (AppBudgetStore.shouldNotify(this, budget.uid(), "daily", cycle, level)) {
-                                notifications.notify(100 + Math.abs(budget.uid() % 1000),
+                                notifications.notify(appBudgetNotificationId(budget.uid(), false),
                                         notification("budget", budget.label() + " daily mobile budget: " + level + "% reached", false));
                             }
                             break;
                         }
                     }
                 }
-                if (budget.monthlyMb() > 0 && monthUsage.available()) {
+                if (budget.monthlyMb() > 0 && monthUsage.mobileAvailable()) {
                     for (var entry : monthUsage.entries()) {
                         if (entry.uid() == budget.uid()) {
                             int level = AppBudgetStore.threshold(entry.mobileTotal(), budget.monthlyMb(), budget.warnPercent());
                             String cycle = "monthly/" + monthFrom + "/" + budget.monthlyMb();
                             if (AppBudgetStore.shouldNotify(this, budget.uid(), "monthly", cycle, level)) {
-                                notifications.notify(200 + Math.abs(budget.uid() % 1000),
+                                notifications.notify(appBudgetNotificationId(budget.uid(), true),
                                         notification("budget", budget.label() + " monthly mobile budget: " + level + "% reached", false));
                             }
                             break;

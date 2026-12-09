@@ -31,12 +31,25 @@ public final class AppUsageRepository {
             long mobileTx,
             long wifiRx,
             long wifiTx,
-            long foregroundBytes,
-            long backgroundBytes
+            long mobileFg,
+            long mobileBg,
+            long wifiFg,
+            long wifiBg
     ) {
+        public AppEntry(int uid, String label, String packageName, boolean systemApp, boolean sharedUid,
+                        int packageCount, long mobileRx, long mobileTx, long wifiRx, long wifiTx,
+                        long foregroundBytes, long backgroundBytes) {
+            this(uid, label, packageName, systemApp, sharedUid, packageCount,
+                    mobileRx, mobileTx, wifiRx, wifiTx,
+                    foregroundBytes, backgroundBytes, 0L, 0L);
+        }
+
         public long mobileTotal() { return mobileRx + mobileTx; }
         public long wifiTotal() { return wifiRx + wifiTx; }
         public long combinedTotal() { return mobileTotal() + wifiTotal(); }
+        public long foregroundBytes() { return mobileFg + wifiFg; }
+        public long backgroundBytes() { return mobileBg + wifiBg; }
+
         public long totalFor(TransportFilter filter) {
             return switch (filter) {
                 case MOBILE -> mobileTotal();
@@ -58,20 +71,52 @@ public final class AppUsageRepository {
                 case COMBINED -> mobileTx + wifiTx;
             };
         }
+        public long foregroundFor(TransportFilter filter) {
+            return switch (filter) {
+                case MOBILE -> mobileFg;
+                case WIFI -> wifiFg;
+                case COMBINED -> mobileFg + wifiFg;
+            };
+        }
+        public long backgroundFor(TransportFilter filter) {
+            return switch (filter) {
+                case MOBILE -> mobileBg;
+                case WIFI -> wifiBg;
+                case COMBINED -> mobileBg + wifiBg;
+            };
+        }
     }
 
     public record QueryResult(
-            boolean available,
+            boolean mobileAvailable,
+            boolean wifiAvailable,
             long totalMobile,
             long totalWifi,
             boolean foregroundBreakdownSupported,
             List<AppEntry> entries,
             long queriedAtWall
-    ) { }
+    ) {
+        public QueryResult(boolean available, long totalMobile, long totalWifi,
+                           boolean foregroundBreakdownSupported, List<AppEntry> entries, long queriedAtWall) {
+            this(available, available, totalMobile, totalWifi, foregroundBreakdownSupported, entries, queriedAtWall);
+        }
+
+        public boolean available() { return mobileAvailable || wifiAvailable; }
+        public boolean isComplete() { return mobileAvailable && wifiAvailable; }
+        public boolean isPartial() { return mobileAvailable != wifiAvailable; }
+        public boolean isAvailableFor(TransportFilter filter) {
+            return switch (filter) {
+                case MOBILE -> mobileAvailable;
+                case WIFI -> wifiAvailable;
+                case COMBINED -> mobileAvailable || wifiAvailable;
+            };
+        }
+    }
 
     private static final class Accumulator {
         final int uid;
-        long mobileRx, mobileTx, wifiRx, wifiTx, fgBytes, bgBytes;
+        long mobileRx, mobileTx, wifiRx, wifiTx;
+        long mobileFg, mobileBg, wifiFg, wifiBg;
         boolean sawStateSplit;
         Accumulator(int uid) { this.uid = uid; }
     }
@@ -81,12 +126,11 @@ public final class AppUsageRepository {
     public static QueryResult query(Context context, long from, long until) {
         NetworkStatsManager manager = context.getSystemService(NetworkStatsManager.class);
         if (manager == null) {
-            return new QueryResult(false, 0L, 0L, false, List.of(), System.currentTimeMillis());
+            return new QueryResult(false, false, 0L, 0L, false, List.of(), System.currentTimeMillis());
         }
         Map<Integer, Accumulator> map = new LinkedHashMap<>();
-        boolean anySuccess = false;
-        anySuccess |= collect(manager, ConnectivityManager.TYPE_MOBILE, from, until, true, map);
-        anySuccess |= collect(manager, ConnectivityManager.TYPE_WIFI, from, until, false, map);
+        boolean mobileOk = collect(manager, ConnectivityManager.TYPE_MOBILE, from, until, true, map);
+        boolean wifiOk = collect(manager, ConnectivityManager.TYPE_WIFI, from, until, false, map);
 
         PackageManager pm = context.getPackageManager();
         List<AppEntry> entries = new ArrayList<>();
@@ -106,9 +150,9 @@ public final class AppUsageRepository {
                     acc.uid, identity.label(), identity.packageName(),
                     identity.systemApp(), identity.sharedUid(), identity.packageCount(),
                     acc.mobileRx, acc.mobileTx, acc.wifiRx, acc.wifiTx,
-                    acc.fgBytes, acc.bgBytes));
+                    acc.mobileFg, acc.mobileBg, acc.wifiFg, acc.wifiBg));
         }
-        return new QueryResult(anySuccess, totalMobile, totalWifi, fgSupported, entries, System.currentTimeMillis());
+        return new QueryResult(mobileOk, wifiOk, totalMobile, totalWifi, fgSupported, entries, System.currentTimeMillis());
     }
 
     private static boolean collect(NetworkStatsManager manager, int transport, long from, long until,
@@ -131,10 +175,12 @@ public final class AppUsageRepository {
                 }
                 int state = bucket.getState();
                 if (state == NetworkStats.Bucket.STATE_FOREGROUND) {
-                    acc.fgBytes += rx + tx;
+                    if (mobile) acc.mobileFg += rx + tx;
+                    else acc.wifiFg += rx + tx;
                     acc.sawStateSplit = true;
                 } else if (state == NetworkStats.Bucket.STATE_DEFAULT) {
-                    acc.bgBytes += rx + tx;
+                    if (mobile) acc.mobileBg += rx + tx;
+                    else acc.wifiBg += rx + tx;
                     acc.sawStateSplit = true;
                 }
             }
@@ -200,10 +246,26 @@ public final class AppUsageRepository {
             case HIGHEST -> (a, b) -> Long.compare(b.totalFor(filter), a.totalFor(filter));
             case LOWEST -> (a, b) -> Long.compare(a.totalFor(filter), b.totalFor(filter));
             case ALPHABETICAL -> (a, b) -> a.label().compareToIgnoreCase(b.label());
-            case BACKGROUND -> (a, b) -> Long.compare(b.backgroundBytes(), a.backgroundBytes());
+            case BACKGROUND -> (a, b) -> Long.compare(b.backgroundFor(filter), a.backgroundFor(filter));
         };
         out.sort(comparator);
         return out;
+    }
+
+    /** Returns the highest-consuming app for the selected transport regardless of list sort order. */
+    public static AppEntry topConsumer(List<AppEntry> entries, TransportFilter filter) {
+        if (entries == null || entries.isEmpty()) return null;
+        AppEntry best = entries.get(0);
+        long bestBytes = best.totalFor(filter);
+        for (int i = 1; i < entries.size(); i++) {
+            AppEntry candidate = entries.get(i);
+            long candidateBytes = candidate.totalFor(filter);
+            if (candidateBytes > bestBytes) {
+                best = candidate;
+                bestBytes = candidateBytes;
+            }
+        }
+        return best;
     }
 
     /** Returns percentage of the provided denominator bytes, or 0.0 when denominator is non-positive. */
@@ -227,8 +289,8 @@ public final class AppUsageRepository {
                     Long.toString(e.rxFor(filter)),
                     Long.toString(e.txFor(filter)),
                     Long.toString(e.totalFor(filter)),
-                    fgSupported ? Long.toString(e.foregroundBytes()) : "Unavailable",
-                    fgSupported ? Long.toString(e.backgroundBytes()) : "Unavailable",
+                    fgSupported ? Long.toString(e.foregroundFor(filter)) : "Unavailable",
+                    fgSupported ? Long.toString(e.backgroundFor(filter)) : "Unavailable",
                     note
             ));
         }

@@ -99,7 +99,7 @@ public final class MainActivityInstrumentationTest {
                 List.of(), List.of(), List.of());
         String serialized = BackupManager.serialize(backup);
         var parsed = BackupManager.parse(serialized);
-        assertEquals(1, parsed.schemaVersion());
+        assertEquals(BackupManager.CURRENT_SCHEMA, parsed.schemaVersion());
         assertTrue(History.databaseSizeBytes(context) >= 0);
     }
 }

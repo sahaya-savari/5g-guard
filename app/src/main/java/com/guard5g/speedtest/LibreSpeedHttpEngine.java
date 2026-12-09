@@ -17,6 +17,7 @@ import javax.net.ssl.HttpsURLConnection;
  * MIT-licensed LibreSpeed-compatible HTTPS speed-test engine.
  * Uses standard HttpsURLConnection bound to the active Android Network with strict
  * byte caps, timeouts, route-change detection, and immediate cancellation.
+ * Latency and jitter measure HTTPS request-response round-trip time, not ICMP ping.
  */
 public final class LibreSpeedHttpEngine implements SpeedTestProvider {
     private static final int LATENCY_SAMPLES = 6;
@@ -54,9 +55,18 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
             throw new IllegalArgumentException("Speed-test server URL must use HTTPS.");
         }
+        if (uri.getUserInfo() != null && !uri.getUserInfo().isEmpty()) {
+            throw new IllegalArgumentException("Speed-test server URL must not include embedded credentials.");
+        }
+        if (uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("Speed-test server URL must not include query parameters or fragments.");
+        }
         String host = uri.getHost();
         if (host == null || host.isEmpty()) {
             throw new IllegalArgumentException("Speed-test server URL must include a valid host.");
+        }
+        if (uri.getPort() > 65535) {
+            throw new IllegalArgumentException("Speed-test server URL port is invalid.");
         }
         return trimmed.endsWith("/") ? trimmed : trimmed + "/";
     }
@@ -66,13 +76,29 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
         return (bytes * 8.0) / (durationMs * 1000.0);
     }
 
-    public static double computeJitterMs(List<Double> latenciesMs) {
-        if (latenciesMs == null || latenciesMs.size() < 2) return 0.0;
+    public static double computeMedianMs(List<Double> latenciesMs) {
+        if (latenciesMs == null || latenciesMs.isEmpty()) return 0.0;
+        List<Double> sorted = new ArrayList<>(latenciesMs);
+        Collections.sort(sorted);
+        int n = sorted.size();
+        if ((n & 1) == 1) return sorted.get(n / 2);
+        return (sorted.get(n / 2 - 1) + sorted.get(n / 2)) / 2.0;
+    }
+
+    /** Computes mean successive absolute difference in chronological order, or -1 if fewer than 2 samples. */
+    public static double computeJitterMs(List<Double> chronologicalLatenciesMs) {
+        if (chronologicalLatenciesMs == null || chronologicalLatenciesMs.size() < 2) return -1.0;
         double sumDiff = 0.0;
-        for (int i = 1; i < latenciesMs.size(); i++) {
-            sumDiff += Math.abs(latenciesMs.get(i) - latenciesMs.get(i - 1));
+        for (int i = 1; i < chronologicalLatenciesMs.size(); i++) {
+            sumDiff += Math.abs(chronologicalLatenciesMs.get(i) - chronologicalLatenciesMs.get(i - 1));
         }
-        return sumDiff / (latenciesMs.size() - 1);
+        return sumDiff / (chronologicalLatenciesMs.size() - 1);
+    }
+
+    public static void validateHttpSuccess(int responseCode, String phase) throws IOException {
+        if (responseCode < 200 || responseCode >= 300) {
+            throw new IOException(phase + " failed (HTTP " + responseCode + ").");
+        }
     }
 
     @Override
@@ -85,7 +111,7 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
     public Result run(ConnectivityManager connectivity, String rawServerUrl, String serverName,
                       String pingPath, String dlPath, String ulPath,
                       String connectionType, String carrier, DataMode mode, Listener listener) throws Exception {
-        cancelled = false;
+        if (cancelled) throw new IOException("Speed test cancelled.");
         routeChanged = false;
         String baseUrl = normalizeAndValidateServerUrl(rawServerUrl);
         String resolvedPing = (pingPath == null || pingPath.isEmpty()) ? "empty.php" : pingPath;
@@ -110,37 +136,38 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
         connectivity.registerDefaultNetworkCallback(watcher);
         long startWall = System.currentTimeMillis();
         long startElapsed = SystemClock.elapsedRealtime();
+        long overallDeadline = startElapsed + (mode.maxPhaseDurationMs * 2L) + 12_000L;
         long totalBytes = 0L;
         try {
-            // 1. HTTP Latency & Jitter
+            // 1. HTTPS Latency & Jitter (compute jitter BEFORE sorting a copy for median)
             listener.onProgress(new Progress(Phase.LATENCY, 0.0, 0L, 5));
-            List<Double> rtts = measureLatency(network, baseUrl + resolvedPing);
-            checkState(connectivity, network);
-            Collections.sort(rtts);
-            double medianLatency = rtts.get(rtts.size() / 2);
-            double jitter = computeJitterMs(rtts);
+            List<Double> chronologicalRtts = measureLatency(network, baseUrl + resolvedPing, overallDeadline);
+            checkState(connectivity, network, overallDeadline);
+            double jitter = computeJitterMs(chronologicalRtts);
+            double medianLatency = computeMedianMs(chronologicalRtts);
 
-            // 2. Download - capped at 60% of mode byte budget
+            // 2. Download - strictly capped at 60% of mode byte budget
             long dlCap = (mode.maxTotalBytes * 60L) / 100L;
             long dlStart = SystemClock.elapsedRealtime();
             long dlBytes = measureDownload(network, baseUrl + resolvedDl,
-                    dlCap, mode.maxPhaseDurationMs, listener);
+                    dlCap, mode.maxPhaseDurationMs, overallDeadline, listener);
+            checkState(connectivity, network, overallDeadline);
             if (dlBytes <= 0L) throw new IOException("Download phase received no data from server.");
-            long dlDuration = Math.max(1L, SystemClock.elapsedRealtime() - dlStart);
             totalBytes += dlBytes;
+            long dlDuration = Math.max(1L, SystemClock.elapsedRealtime() - dlStart);
             double dlMbps = computeMbps(dlBytes, dlDuration);
-            checkState(connectivity, network);
 
-            // 3. Upload - capped at remaining 40% of mode byte budget
-            long ulCap = Math.max(1_000_000L, mode.maxTotalBytes - totalBytes);
+            // 3. Upload - strictly capped at remaining mode byte budget
+            long ulCap = Math.max(0L, mode.maxTotalBytes - totalBytes);
+            if (ulCap <= 0L) throw new IOException("Payload budget exhausted before upload phase.");
             long ulStart = SystemClock.elapsedRealtime();
             long ulBytes = measureUpload(network, baseUrl + resolvedUl,
-                    ulCap, mode.maxPhaseDurationMs, totalBytes, listener);
+                    ulCap, mode.maxPhaseDurationMs, overallDeadline, totalBytes, listener);
+            checkState(connectivity, network, overallDeadline);
             if (ulBytes <= 0L) throw new IOException("Upload phase sent no data to server.");
-            long ulDuration = Math.max(1L, SystemClock.elapsedRealtime() - ulStart);
             totalBytes += ulBytes;
+            long ulDuration = Math.max(1L, SystemClock.elapsedRealtime() - ulStart);
             double ulMbps = computeMbps(ulBytes, ulDuration);
-            checkState(connectivity, network);
 
             long totalDuration = Math.max(1L, SystemClock.elapsedRealtime() - startElapsed);
             listener.onProgress(new Progress(Phase.COMPLETED, dlMbps, totalBytes, 100));
@@ -166,16 +193,16 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
         }
     }
 
-    private List<Double> measureLatency(Network network, String url) throws IOException {
+    private List<Double> measureLatency(Network network, String url, long overallDeadline) throws IOException {
         List<Double> rtts = new ArrayList<>();
         for (int i = 0; i < LATENCY_SAMPLES; i++) {
-            if (cancelled || routeChanged) break;
+            if (cancelled || routeChanged || SystemClock.elapsedRealtime() >= overallDeadline) break;
             HttpsURLConnection conn = open(network, url, "GET");
             try {
                 long t0 = SystemClock.elapsedRealtimeNanos();
                 int code = conn.getResponseCode();
                 long dtNs = SystemClock.elapsedRealtimeNanos() - t0;
-                if (code >= 200 && code < 400) {
+                if (code >= 200 && code < 300) {
                     rtts.add(dtNs / 1_000_000.0);
                 }
             } finally {
@@ -183,25 +210,34 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
                 activeConnection = null;
             }
         }
+        if (cancelled) throw new IOException("Speed test cancelled.");
         if (rtts.isEmpty()) throw new IOException("Server did not respond to latency probes.");
         return rtts;
     }
 
-    private long measureDownload(Network network, String url, long maxBytes, long maxMs, Listener listener) throws IOException {
+    private long measureDownload(Network network, String url, long maxBytes, long maxMs,
+                                 long overallDeadline, Listener listener) throws IOException {
         long transferred = 0L;
         long start = SystemClock.elapsedRealtime();
         byte[] buf = new byte[BUFFER_SIZE];
-        while (transferred < maxBytes && SystemClock.elapsedRealtime() - start < maxMs) {
+        while (transferred < maxBytes && SystemClock.elapsedRealtime() - start < maxMs
+                && SystemClock.elapsedRealtime() < overallDeadline) {
             if (cancelled || routeChanged) break;
             HttpsURLConnection conn = open(network, url, "GET");
-            try (InputStream in = conn.getInputStream()) {
-                int read;
-                while (transferred < maxBytes && SystemClock.elapsedRealtime() - start < maxMs
-                        && !cancelled && !routeChanged && (read = in.read(buf)) != -1) {
-                    transferred += read;
-                    long elapsed = Math.max(1L, SystemClock.elapsedRealtime() - start);
-                    int pct = 15 + (int) Math.min(40L, (transferred * 40L) / Math.max(1L, maxBytes));
-                    listener.onProgress(new Progress(Phase.DOWNLOAD, computeMbps(transferred, elapsed), transferred, pct));
+            try {
+                validateHttpSuccess(conn.getResponseCode(), "Download");
+                try (InputStream in = conn.getInputStream()) {
+                    while (transferred < maxBytes && SystemClock.elapsedRealtime() - start < maxMs
+                            && SystemClock.elapsedRealtime() < overallDeadline
+                            && !cancelled && !routeChanged) {
+                        int toRead = (int) Math.min(buf.length, maxBytes - transferred);
+                        int read = in.read(buf, 0, toRead);
+                        if (read == -1) break;
+                        transferred += read;
+                        long elapsed = Math.max(1L, SystemClock.elapsedRealtime() - start);
+                        int pct = 15 + (int) Math.min(40L, (transferred * 40L) / Math.max(1L, maxBytes));
+                        listener.onProgress(new Progress(Phase.DOWNLOAD, computeMbps(transferred, elapsed), transferred, pct));
+                    }
                 }
             } finally {
                 conn.disconnect();
@@ -212,12 +248,13 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
     }
 
     private long measureUpload(Network network, String url, long maxBytes, long maxMs,
-                               long priorBytes, Listener listener) throws IOException {
+                               long overallDeadline, long priorBytes, Listener listener) throws IOException {
         long transferred = 0L;
         long start = SystemClock.elapsedRealtime();
         byte[] payload = new byte[BUFFER_SIZE];
         long chunkSize = Math.min(2L * 1024L * 1024L, maxBytes);
-        while (transferred < maxBytes && SystemClock.elapsedRealtime() - start < maxMs) {
+        while (transferred < maxBytes && SystemClock.elapsedRealtime() - start < maxMs
+                && SystemClock.elapsedRealtime() < overallDeadline) {
             if (cancelled || routeChanged) break;
             long toSend = Math.min(chunkSize, maxBytes - transferred);
             HttpsURLConnection conn = open(network, url, "POST");
@@ -226,7 +263,9 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
             conn.setRequestProperty("Content-Type", "application/octet-stream");
             try (OutputStream out = conn.getOutputStream()) {
                 long sentInReq = 0L;
-                while (sentInReq < toSend && SystemClock.elapsedRealtime() - start < maxMs && !cancelled && !routeChanged) {
+                while (sentInReq < toSend && SystemClock.elapsedRealtime() - start < maxMs
+                        && SystemClock.elapsedRealtime() < overallDeadline
+                        && !cancelled && !routeChanged) {
                     int writeLen = (int) Math.min(payload.length, toSend - sentInReq);
                     out.write(payload, 0, writeLen);
                     sentInReq += writeLen;
@@ -235,8 +274,9 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
                     int pct = 55 + (int) Math.min(40L, (transferred * 40L) / Math.max(1L, maxBytes));
                     listener.onProgress(new Progress(Phase.UPLOAD, computeMbps(transferred, elapsed), priorBytes + transferred, pct));
                 }
+                if (cancelled || routeChanged) break;
                 out.flush();
-                conn.getResponseCode();
+                validateHttpSuccess(conn.getResponseCode(), "Upload");
             } finally {
                 conn.disconnect();
                 activeConnection = null;
@@ -256,10 +296,13 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
         return conn;
     }
 
-    private void checkState(ConnectivityManager connectivity, Network network) throws IOException {
+    private void checkState(ConnectivityManager connectivity, Network network, long overallDeadline) throws IOException {
         if (cancelled) throw new IOException("Speed test cancelled.");
         if (routeChanged || !network.equals(connectivity.getActiveNetwork())) {
             throw new IOException("Active network changed during the test.");
+        }
+        if (SystemClock.elapsedRealtime() > overallDeadline) {
+            throw new IOException("Speed test exceeded maximum execution time.");
         }
     }
 }

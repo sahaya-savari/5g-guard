@@ -5,8 +5,11 @@ import android.app.usage.NetworkStatsManager;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.os.Process;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -54,28 +57,43 @@ final class Usage {
     }
 
     static List<DayReading> lastSevenDays(Context context) {
-        return daysSince(context, ZonedDateTime.now().toLocalDate().minusDays(6).atStartOfDay(ZonedDateTime.now().getZone()).toInstant().toEpochMilli());
+        long until = System.currentTimeMillis();
+        long start = ZonedDateTime.now().toLocalDate().minusDays(6).atStartOfDay(ZonedDateTime.now().getZone()).toInstant().toEpochMilli();
+        return daysInRange(context, start, until);
     }
 
     static List<DayReading> daysSince(Context context, long start) {
+        return daysInRange(context, start, System.currentTimeMillis());
+    }
+
+    static List<DayReading> daysInRange(Context context, long start, long end) {
         List<DayReading> days = new ArrayList<>();
-        if (!allowed(context)) return days;
-        ZonedDateTime now = ZonedDateTime.now();
+        if (!allowed(context) || end <= start) return days;
+        ZonedDateTime endTime = Instant.ofEpochMilli(end).atZone(ZoneId.systemDefault());
         NetworkStatsManager manager = context.getSystemService(NetworkStatsManager.class);
-        for (Window window : dailyWindows(start, now)) {
-            days.add(new DayReading(window.from(), window.until(), query(manager, ConnectivityManager.TYPE_MOBILE, window.from(), window.until()), query(manager, ConnectivityManager.TYPE_WIFI, window.from(), window.until())));
+        for (Window window : dailyWindows(start, endTime)) {
+            days.add(new DayReading(window.from(), window.until(),
+                    query(manager, ConnectivityManager.TYPE_MOBILE, window.from(), window.until()),
+                    query(manager, ConnectivityManager.TYPE_WIFI, window.from(), window.until())));
         }
         return days;
     }
 
-    static List<Window> dailyWindows(long start, ZonedDateTime now) {
+    static List<Window> dailyWindows(long start, ZonedDateTime end) {
         List<Window> windows = new ArrayList<>();
-        ZonedDateTime day = java.time.Instant.ofEpochMilli(start).atZone(now.getZone()).toLocalDate().atStartOfDay(now.getZone());
-        while (day.isBefore(now) && windows.size() < 32) {
+        long endMs = end.toInstant().toEpochMilli();
+        if (endMs <= start) return windows;
+        ZonedDateTime startDay = Instant.ofEpochMilli(start).atZone(end.getZone()).toLocalDate().atStartOfDay(end.getZone());
+        ZonedDateTime endDay = end.toLocalDate().atStartOfDay(end.getZone());
+        long totalDays = Math.max(1L, ChronoUnit.DAYS.between(startDay.toLocalDate(), endDay.toLocalDate()) + 1L);
+        long stepDays = Math.max(1L, (totalDays + 31L) / 32L);
+        ZonedDateTime day = startDay;
+        while (day.isBefore(end) && windows.size() < 32) {
+            ZonedDateTime next = day.plusDays(stepDays);
             long from = Math.max(start, day.toInstant().toEpochMilli());
-            long until = Math.min(now.toInstant().toEpochMilli(), day.plusDays(1).toInstant().toEpochMilli());
+            long until = Math.min(endMs, next.toInstant().toEpochMilli());
             if (until > from) windows.add(new Window(from, until));
-            day = day.plusDays(1);
+            day = next;
         }
         return windows;
     }
