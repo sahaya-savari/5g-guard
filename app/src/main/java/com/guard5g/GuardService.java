@@ -57,6 +57,8 @@ public final class GuardService extends Service {
     private String radio = "Checking";
     private boolean onCall;
     private boolean quietFallbackPending;
+    private boolean quietOutagePending;
+    private boolean quietRoamingPending;
     private boolean suppressNextObservationGap;
     private boolean wasAllowed = true;
     private long offlineSinceElapsed;
@@ -87,6 +89,9 @@ public final class GuardService extends Service {
         private boolean roaming;
         private TelephonyDisplayInfo display;
         private SignalStrength signalStrength;
+        private long displayAtElapsed, displayAtWall;
+        private long serviceAtElapsed, serviceAtWall;
+        private long signalAtElapsed, signalAtWall;
         private void updateRadio() {
             if (listener != this) return;
             String previous = radio;
@@ -115,20 +120,31 @@ public final class GuardService extends Service {
             radio = next;
             evaluate();
         }
-        public void onDisplayInfoChanged(TelephonyDisplayInfo value) { display = value; updateRadio(); }
+        public void onDisplayInfoChanged(TelephonyDisplayInfo value) {
+            if (listener != this) return;
+            display = value;
+            displayAtElapsed = SystemClock.elapsedRealtime();
+            displayAtWall = System.currentTimeMillis();
+            updateRadio();
+        }
         public void onCallStateChanged(int value) {
             if (listener != this) return;
             onCall = value != TelephonyManager.CALL_STATE_IDLE;
             evaluate();
         }
         public void onServiceStateChanged(ServiceState value) {
+            if (listener != this) return;
             inService = value.getState() == ServiceState.STATE_IN_SERVICE;
             roaming = value.getRoaming();
+            serviceAtElapsed = SystemClock.elapsedRealtime();
+            serviceAtWall = System.currentTimeMillis();
             updateRadio();
         }
         public void onSignalStrengthsChanged(SignalStrength value) {
             if (listener != this) return;
             signalStrength = value;
+            signalAtElapsed = SystemClock.elapsedRealtime();
+            signalAtWall = System.currentTimeMillis();
             evaluate();
         }
     }
@@ -266,6 +282,10 @@ public final class GuardService extends Service {
         radio = SubscriptionManager.isValidSubscriptionId(id) ? "Checking" : "No active data SIM";
         simLabel = "No active data SIM";
         onCall = false;
+        quietRoamingPending = false;
+        snapshot = new NetworkSnapshot(id, simLabel, radio,
+                NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE,
+                false, 0L, 0L, 0L, 0L, 0L, running);
         if (SubscriptionManager.isValidSubscriptionId(id)) {
             try {
                 SubscriptionInfo info = getSystemService(SubscriptionManager.class).getActiveSubscriptionInfo(id);
@@ -380,7 +400,10 @@ public final class GuardService extends Service {
                     offlineSinceElapsed, now, 30_000L, outageAlerted)) {
                 outageAlerted = true;
                 if (!quietNow) {
+                    quietOutagePending = false;
                     notifications.notify(NOTIFY_OUTAGE, notification("drops", "No internet connection", false));
+                } else {
+                    quietOutagePending = true;
                 }
                 int obsSub = subscription;
                 persist(history -> history.add(wall, "Sustained outage detected",
@@ -388,6 +411,7 @@ public final class GuardService extends Service {
                         "connectivity_policy", null));
             }
         } else {
+            quietOutagePending = false;
             if (outageAlerted) {
                 notifications.cancel(NOTIFY_OUTAGE);
                 outageAlerted = false;
@@ -400,12 +424,16 @@ public final class GuardService extends Service {
         boolean roamingNow = listener != null && listener.roaming;
         if (!roamingNow) {
             lastRoamingSub = -1;
+            quietRoamingPending = false;
         } else if (Policy.roamingAlertDue(prefs.getBoolean("roamingAlert", false), eligibleEnv, true,
                 subscription, lastRoamingSub, lastRoamingAtElapsed, now)) {
             lastRoamingSub = subscription;
             lastRoamingAtElapsed = now;
             if (!quietNow) {
+                quietRoamingPending = false;
                 notifications.notify(NOTIFY_ROAMING, notification("drops", "Roaming active on " + simLabel, false));
+            } else {
+                quietRoamingPending = true;
             }
             int obsSub = subscription;
             persist(history -> history.add(wall, "Roaming active on " + simLabel,
@@ -416,7 +444,14 @@ public final class GuardService extends Service {
                 : new int[]{NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE};
         String detail = listener != null ? NetworkSnapshot.radioDetailLabel(listener.inService, listener.display)
                 : (wifi ? "Wi-Fi" : offlineNow ? "Offline" : "Unavailable");
-        snapshot = new NetworkSnapshot(simLabel, detail, sig[0], sig[1], sig[2], roamingNow, wall, true);
+        long displayElapsed = listener != null ? listener.displayAtElapsed : 0L;
+        long signalElapsed = listener != null ? listener.signalAtElapsed : 0L;
+        long serviceElapsed = listener != null ? listener.serviceAtElapsed : 0L;
+        long latestElapsed = Math.max(displayElapsed, Math.max(signalElapsed, serviceElapsed));
+        long latestWall = listener != null
+                ? Math.max(listener.displayAtWall, Math.max(listener.signalAtWall, listener.serviceAtWall)) : 0L;
+        snapshot = new NetworkSnapshot(subscription, simLabel, detail, sig[0], sig[1], sig[2], roamingNow,
+                latestWall, latestElapsed, displayElapsed, signalElapsed, serviceElapsed, true);
         if (Policy.deferredFallbackDue(quietFallbackPending, quietNow, policy.hasOpenIncident(), eligible, radio)) {
             quietFallbackPending = false;
             if (prefs.getBoolean("checkIn", true)) {
@@ -427,6 +462,14 @@ public final class GuardService extends Service {
             } else {
                 notifications.notify(NOTIFY_ALERT, notification("drops", "Switched to 4G", false));
             }
+        }
+        if (Policy.deferredOutageDue(quietOutagePending, quietNow, prefs.getBoolean("outageAlert", false), eligibleEnv, offlineNow)) {
+            quietOutagePending = false;
+            notifications.notify(NOTIFY_OUTAGE, notification("drops", "No internet connection", false));
+        }
+        if (Policy.deferredRoamingDue(quietRoamingPending, quietNow, prefs.getBoolean("roamingAlert", false), eligibleEnv, roamingNow, subscription)) {
+            quietRoamingPending = false;
+            notifications.notify(NOTIFY_ROAMING, notification("drops", "Roaming active on " + simLabel, false));
         }
         String network = route == null ? "Offline" : captive ? "Sign-in required" :
                 vpn ? "VPN connected" : !validated ? "Internet not verified" :
@@ -451,7 +494,7 @@ public final class GuardService extends Service {
             }
             handler.postDelayed(tick, Math.max(1, nextFallbackReminderAt - now));
         }
-        if (quietFallbackPending && quietNow) {
+        if ((quietFallbackPending || quietOutagePending || quietRoamingPending) && quietNow) {
             long quietEndDelay = Policy.quietEndDelayMillis(java.time.ZonedDateTime.now(),
                     prefs.getInt("quietStart", 22 * 60), prefs.getInt("quietEnd", 7 * 60));
             if (quietEndDelay > 0) handler.postDelayed(tick, quietEndDelay);

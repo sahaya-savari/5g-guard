@@ -140,6 +140,14 @@ public class PolicyTest {
         assertTrue(Policy.roamingAlertDue(true, true, true, 1, -1, 0, 1000));
         assertFalse(Policy.roamingAlertDue(true, true, true, 1, 1, 1000, 60_000));
         assertTrue(Policy.roamingAlertDue(true, true, true, 2, 1, 1000, 60_000));
+
+        assertTrue(Policy.deferredOutageDue(true, false, true, true, true));
+        assertFalse(Policy.deferredOutageDue(true, true, true, true, true));
+        assertFalse(Policy.deferredOutageDue(true, false, true, true, false));
+        assertTrue(Policy.deferredRoamingDue(true, false, true, true, true, 1));
+        assertFalse(Policy.deferredRoamingDue(true, true, true, true, true, 1));
+        assertFalse(Policy.deferredRoamingDue(true, false, true, true, false, 1));
+        assertFalse(Policy.deferredRoamingDue(true, false, true, true, true, -1));
     }
 
     private Policy armedPolicy() {

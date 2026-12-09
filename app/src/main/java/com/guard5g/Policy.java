@@ -36,6 +36,16 @@ final class Policy {
         return pending && !quiet && incidentOpen && eligible && "4G".equals(reportedRadio);
     }
 
+    static boolean deferredOutageDue(boolean pending, boolean quiet, boolean enabled,
+                                     boolean eligibleEnv, boolean offline) {
+        return pending && !quiet && enabled && eligibleEnv && offline;
+    }
+
+    static boolean deferredRoamingDue(boolean pending, boolean quiet, boolean enabled,
+                                      boolean eligibleEnv, boolean roaming, int subscription) {
+        return pending && !quiet && enabled && eligibleEnv && roaming && subscription != -1;
+    }
+
     static boolean outageDue(boolean enabled, boolean eligibleEnv, boolean offline,
                              long offlineSinceElapsed, long nowElapsed, long delayMs, boolean alerted) {
         return enabled && eligibleEnv && offline && !alerted
