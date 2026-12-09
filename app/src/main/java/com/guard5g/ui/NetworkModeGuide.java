@@ -1,5 +1,7 @@
 package com.guard5g.ui;
 
+import com.guard5g.R;
+
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -85,7 +87,7 @@ public final class NetworkModeGuide {
         body.addView(noteView);
 
         Button editNoteBtn = new Button(context);
-        editNoteBtn.setText("Save or edit original mode note");
+        editNoteBtn.setText(R.string.guide_edit_mode_note);
         editNoteBtn.setAllCaps(false);
         editNoteBtn.setMinHeight(Math.round(48 * density));
         editNoteBtn.setOnClickListener(v -> {
@@ -103,7 +105,7 @@ public final class NetworkModeGuide {
                     })
                     .setNeutralButton("Clear", (d, w) -> {
                         prefs.edit().remove(KEY_USER_RECORDED_MODE).apply();
-                        noteView.setText("No saved note yet");
+                        noteView.setText(R.string.guide_no_saved_note);
                     })
                     .setNegativeButton("Cancel", null)
                     .show();
@@ -118,14 +120,14 @@ public final class NetworkModeGuide {
         LinearLayout actionRow = new LinearLayout(context);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         Button copyBtn = new Button(context);
-        copyBtn.setText("Copy " + DIALER_CODE);
+        copyBtn.setText(context.getString(R.string.guide_copy_code, DIALER_CODE));
         copyBtn.setAllCaps(false);
         copyBtn.setMinHeight(Math.round(48 * density));
         copyBtn.setOnClickListener(v -> copyCode(context, DIALER_CODE));
         actionRow.addView(copyBtn, new LinearLayout.LayoutParams(0, -2, 1));
 
         Button dialBtn = new Button(context);
-        dialBtn.setText("Open dialer");
+        dialBtn.setText(R.string.guide_open_dialer);
         dialBtn.setAllCaps(false);
         dialBtn.setMinHeight(Math.round(48 * density));
         dialBtn.setOnClickListener(v -> openDialerSafely(context));
@@ -172,11 +174,46 @@ public final class NetworkModeGuide {
         parent.addView(body);
 
         if (diagramLabel != null) {
-            View diagram = new StepIllustrationView(context, palette, stepNum, diagramLabel);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.round(52 * density));
+            TextView diagram = UiComponents.text(context, "[Illustration] " + diagramLabel, 13, palette.ink, false);
+            android.graphics.drawable.GradientDrawable boxBg = new android.graphics.drawable.GradientDrawable();
+            boxBg.setColor(palette.surface);
+            boxBg.setCornerRadius(12 * density);
+            boxBg.setStroke(Math.max(2, Math.round(1.5f * density)), palette.accent);
+            diagram.setBackground(boxBg);
+            diagram.setPadding(Math.round(12 * density), Math.round(10 * density), Math.round(12 * density), Math.round(10 * density));
+            diagram.setContentDescription("Illustrative diagram for step " + stepNum + ": " + diagramLabel);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = Math.round(6 * density);
             lp.bottomMargin = Math.round(4 * density);
             parent.addView(diagram, lp);
+        }
+        if (stepNum == 4) {
+            android.widget.ImageView shot = new android.widget.ImageView(context);
+            shot.setImageResource(R.drawable.guide_oneplus_phone_info);
+            shot.setAdjustViewBounds(true);
+            shot.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            shot.setContentDescription("Redacted OnePlus Phone info screenshot showing Select phone index. Tap to enlarge.");
+            shot.setOnClickListener(v -> {
+                android.widget.ImageView full = new android.widget.ImageView(context);
+                full.setImageResource(R.drawable.guide_oneplus_phone_info);
+                full.setAdjustViewBounds(true);
+                ScrollView fullScroll = new ScrollView(context);
+                fullScroll.addView(full);
+                new AlertDialog.Builder(context)
+                        .setTitle("OnePlus Phone info (redacted)")
+                        .setView(fullScroll)
+                        .setPositiveButton("Close", null)
+                        .show();
+            });
+            LinearLayout.LayoutParams imgLp = new LinearLayout.LayoutParams(-1, Math.round(220 * density));
+            imgLp.topMargin = Math.round(6 * density);
+            parent.addView(shot, imgLp);
+
+            TextView caption = UiComponents.text(context,
+                    "Genuine OnePlus Phone info screenshot (IMEI/phone/IMSI redacted). Tap image to enlarge.",
+                    12, palette.muted, false);
+            caption.setPadding(0, Math.round(4 * density), 0, Math.round(4 * density));
+            parent.addView(caption);
         }
     }
 
@@ -200,42 +237,4 @@ public final class NetworkModeGuide {
         }
     }
 
-    /** Offline illustrative diagram (clearly labeled as non-screenshot guidance). */
-    private static final class StepIllustrationView extends View {
-        private final ThemePalette palette;
-        private final int step;
-        private final String label;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-
-        StepIllustrationView(Context context, ThemePalette palette, int step, String label) {
-            super(context);
-            this.palette = palette;
-            this.step = step;
-            this.label = label;
-            setContentDescription("Illustrative diagram for step " + step + ": " + label);
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float w = getWidth();
-            float h = getHeight();
-            float r = h * 0.2f;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(palette.surface);
-            rect.set(2, 2, w - 2, h - 2);
-            canvas.drawRoundRect(rect, r, r, paint);
-
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(2f);
-            paint.setColor(palette.accent);
-            canvas.drawRoundRect(rect, r, r, paint);
-
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(palette.ink);
-            paint.setTextSize(h * 0.28f);
-            paint.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText("[Illustration] " + label, h * 0.28f, h * 0.60f, paint);
-        }
-    }
 }

@@ -48,12 +48,15 @@
     <string name="calc_budget_hint">Optional remaining data (decimal GB)</string>
     <string name="calc_action">Calculate</string>
 
-    <plurals name="fallback_count">
-        <item quantity="one">%d fallback</item>
-        <item quantity="other">%d fallbacks</item>
-    </plurals>
     <plurals name="retention_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
+    <string name="speed_phase_rate">%1$s - %2$s</string>
+    <string name="speed_transferred">Transferred: %s</string>
+    <string name="diagnostic_include_model">Include device model (%s)</string>
+    <string name="guide_edit_mode_note">Save or edit original mode note</string>
+    <string name="guide_no_saved_note">No saved note yet</string>
+    <string name="guide_copy_code">Copy %s</string>
+    <string name="guide_open_dialer">Open dialer</string>
 </resources>

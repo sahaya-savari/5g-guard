@@ -33,6 +33,26 @@ public final class UiComponents {
         return shape;
     }
 
+    public static int cardPaddingPx(Context context) {
+        return context.getResources().getDimensionPixelSize(R.dimen.card_padding);
+    }
+
+    public static int sectionSpacingPx(Context context) {
+        return context.getResources().getDimensionPixelSize(R.dimen.section_spacing);
+    }
+
+    public static int itemSpacingPx(Context context) {
+        return context.getResources().getDimensionPixelSize(R.dimen.item_spacing);
+    }
+
+    public static int iconSizePx(Context context) {
+        return context.getResources().getDimensionPixelSize(R.dimen.icon_size);
+    }
+
+    public static int dividerHeightPx(Context context) {
+        return context.getResources().getDimensionPixelSize(R.dimen.divider_height);
+    }
+
     public static int toolColumns(float contentWidthDp, float fontScale) {
         if (contentWidthDp < 320f || fontScale > 1.3f) return 1;
         return contentWidthDp >= 600f ? 3 : 2;

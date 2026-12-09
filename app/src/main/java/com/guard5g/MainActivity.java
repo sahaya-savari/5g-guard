@@ -885,8 +885,10 @@ public final class MainActivity extends Activity {
                         prefs.getString("speedTestUlPath", "empty.php"),
                         connType, carrier, mode, progress -> runOnUiThread(() -> {
                     if (!dialog.isShowing() || isDestroyed()) return;
-                    phaseLabel.setText(progress.phase().name() + " - " + Formatters.formatSpeedMbps(progress.currentMbps()));
-                    detailLabel.setText("Transferred: " + Formatters.formatDecimalBytes(progress.bytesTransferred()));
+                    phaseLabel.setText(getString(R.string.speed_phase_rate,
+                            progress.phase().name(), Formatters.formatSpeedMbps(progress.currentMbps())));
+                    detailLabel.setText(getString(R.string.speed_transferred,
+                            Formatters.formatDecimalBytes(progress.bytesTransferred())));
                     bar.setProgress(progress.percent());
                 }));
                 History.get(this).addSpeedTest(result);
@@ -2340,7 +2342,7 @@ public final class MainActivity extends Activity {
                 + "- Notifications (" + (hasNotif ? "Granted" : "Needed for alerts") + "): delivers fallback and budget alerts.\n"
                 + "- Usage Access (" + (hasUsage ? "Granted" : "Optional") + "): enables mobile/Wi-Fi data totals and budgets.";
         new AlertDialog.Builder(this)
-                .setTitle("Welcome to 5G Guard")
+                .setTitle(R.string.onboarding_title)
                 .setMessage(body)
                 .setPositiveButton(hasPhone ? "Start monitoring" : "Grant Phone permission", (d, w) -> {
                     GuardPrefs.markOnboardingDone(prefs);
@@ -2957,7 +2959,7 @@ public final class MainActivity extends Activity {
         box.setPadding(dp(20), dp(12), dp(20), dp(4));
         TextView preview = label(box, buildText.get(), 13, ink, false);
         CheckBox modelBox = new CheckBox(this);
-        modelBox.setText("Include device model (" + Build.MODEL + ")");
+        modelBox.setText(getString(R.string.diagnostic_include_model, Build.MODEL));
         modelBox.setTextColor(ink);
         modelBox.setMinHeight(dp(48));
         modelBox.setOnCheckedChangeListener((btn, checked) -> {

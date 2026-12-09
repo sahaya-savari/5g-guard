@@ -4,10 +4,12 @@ This document tracks what has **not** been verified on real hardware yet and wha
 
 ---
 
-## 1. Prior Physical-Device Baseline & Current Polish Hold (`CPH2569`, Android 15, v2.0.0 `versionCode 11`)
+## 1. Verified on Physical Device (`CPH2569`, Android 15, `polish/v2.0.0-ux`, v2.0.0 `versionCode 11`)
 
-- Prior `feat/v2.0.0` baseline was verified on `CPH2569` (upgrade from `v1.2.0` -> `v2.0.0`, `MonitoringHealth`, `5G SA reported`, `Activity -> Overview`, `Activity -> Usage`, `LibreSpeed` 20 MB test, `Connection check`, `DiagnosticReport`).
-- Current `polish/v2.0.0-ux` changes (Activity tab word-wrap fix, `Essential shortcuts`, `NetworkModeGuide` `*#*#4636#*#*` safety gate & 7-step tutorial, `AboutAndHelp` FAQ/Sponsors, `GuardNotifications` `VISIBILITY_PRIVATE`, `History` `.corrupt` recovery, `Top consumer` summary) are **verified locally** via unit tests, Android lint, and `Medium_Phone_API_37.0` emulator instrumentation + screenshots, and are **pending final physical-device acceptance** on `CPH2569` (including OnePlus-specific `*#*#4636#*#*` screenshots).
+- In-place install of signed `app-release.apk` (`2,811,834` bytes) preserving existing history (`9 h 39 min` observed, `79%` 5G, `5` fallbacks) and Usage Access grant.
+- `GuardService` foreground monitoring (`isForeground=true`, `foregroundId=1`, `vis=PRIVATE`), `Activity -> Overview`, `Activity -> Usage` (`Combined 13.54 GB`, `Mobile 13.47 GB`, `Wi-Fi 75.66 MB`, `Top consumer: Amazon Music`), `Speed test` dialog, `Connection check` dialog, `Settings`, `About`, `History/backup/privacy`, and `NetworkModeGuide` with genuine redacted OnePlus `Phone info` screenshot (`guide_oneplus_phone_info.png`).
+- Emulator ANR investigation confirmed `System UI` / `Pixel Launcher` ANRs on `Medium_Phone_API_37.0` were caused by `-gpu swiftshader_indirect` software rendering; `com.guard5g` had `0` ANRs on both emulator and `CPH2569`.
+- Android Lint resolved to `0` errors and `0` warnings.
 
 ---
 
