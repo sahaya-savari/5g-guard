@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">5G Guard</string>
     <string name="streaming_estimate">Estimated use: %1$.2f decimal GB/hour</string>
     <string name="streaming_estimate_with_remaining">Estimated use: %1$.2f decimal GB/hour\nEstimated time remaining: %2$.1f hours\n\nAssumes constant bitrate; adaptive streaming and protocol overhead vary.</string>
     <string name="calculate_to_update">Calculate to update the estimate.</string>
@@ -7,4 +8,52 @@
     <string name="widget_default_status">Monitoring stopped</string>
     <string name="widget_default_detail">Tap Start to watch 5G/4G switches</string>
     <string name="widget_default_action">Start</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_settings">Settings</string>
+    <string name="home_title">Connection</string>
+    <string name="health_title">Monitoring health</string>
+    <string name="today_title">Today\'s connection</string>
+    <string name="quick_tools_title">Quick tools</string>
+    <string name="action_start_monitoring">Start monitoring</string>
+    <string name="action_stop_monitoring">Stop monitoring</string>
+    <string name="action_pause_alerts">Pause alerts</string>
+    <string name="action_resume_alerts">Resume alerts</string>
+    <string name="action_done">Done</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_estimate_data">Estimate data</string>
+    <string name="onboarding_title">Welcome to 5G Guard</string>
+    <string name="speedtest_title">Speed test</string>
+    <string name="speedtest_start">Start test</string>
+    <string name="speedtest_cancel">Cancel</string>
+    <string name="speedtest_load_servers">Load LibreSpeed public servers</string>
+    <string name="a11y_selected">%1$s, selected</string>
+
+    <string name="channel_status_name">Monitoring status</string>
+    <string name="channel_drops_name">4G fallback alerts</string>
+    <string name="channel_budget_name">Mobile data budget</string>
+    <string name="notif_action_resume">Resume</string>
+    <string name="notif_action_pause_1h">Pause 1 hour</string>
+    <string name="notif_action_stop">Stop</string>
+
+    <string name="qs_help_title">Quick Settings tile</string>
+    <string name="qs_help_body">Open Android\'s Quick Settings shade, choose Edit, then add the 5G Guard tile. The tile shows whether monitoring is active; tapping it opens the app.</string>
+    <string name="perm_guide_title">Permissions and privacy</string>
+    <string name="perm_guide_body">Phone state: needed only after you start monitoring, to observe Android-reported cellular state, active data SIM, and supported call suppression.\n\nNotifications: optional for visible alerts and the ongoing monitoring status.\n\nUsage Access: optional and requested only for Android-reported mobile/Wi-Fi totals and budgets.\n\nInternet: used only for user-started connection checks, manual update checks, and user-initiated speed tests. No location, contacts, VPN, accessibility, or root access is used.</string>
+    <string name="streaming_guide_title">Streaming guide</string>
+    <string name="streaming_guide_body">Netflix recommended sustained speeds:\n- 720p: 3 Mbps\n- 1080p: 5 Mbps\n- 4K: 15 Mbps\n\nThese are provider recommendations, not guarantees. Network conditions, route, VPN, and adaptive quality affect results.</string>
+    <string name="calc_title">Data calculator</string>
+    <string name="calc_bitrate_hint">Bitrate (Mbps, e.g. 5)</string>
+    <string name="calc_budget_hint">Optional remaining data (decimal GB)</string>
+    <string name="calc_action">Calculate</string>
+
+    <plurals name="fallback_count">
+        <item quantity="one">%d fallback</item>
+        <item quantity="other">%d fallbacks</item>
+    </plurals>
+    <plurals name="retention_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
 </resources>

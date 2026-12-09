@@ -25,15 +25,19 @@ public final class GuardWidgetProvider extends AppWidgetProvider {
 
     private static void updateAll(Context context, AppWidgetManager manager, int[] ids) {
         long now = System.currentTimeMillis();
+        long nowElapsed = android.os.SystemClock.elapsedRealtime();
         boolean running = GuardService.running;
         boolean paused = running && GuardService.pauseUntil(context) > now;
         NetworkSnapshot snap = GuardService.snapshot;
-        boolean stale = running && snap.updatedWall > 0 && now - snap.updatedWall > 120_000L;
+        boolean stale = running && NetworkSnapshot.isStale(snap.updatedElapsed, nowElapsed, 120_000L);
 
         String headline;
         String detail;
         String actionLabel;
         Intent actionIntent;
+        String freshness = snap.updatedElapsed > 0
+                ? NetworkSnapshot.formatElapsedFreshness(snap.updatedElapsed, nowElapsed)
+                : NetworkSnapshot.formatFreshness(snap.updatedWall, now);
         if (!running) {
             headline = "Monitoring stopped";
             detail = "Tap Start to watch 5G/4G switches";
@@ -41,17 +45,17 @@ public final class GuardWidgetProvider extends AppWidgetProvider {
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.START);
         } else if (paused) {
             headline = "Alerts paused";
-            detail = snap.carrier + " · " + NetworkSnapshot.formatFreshness(snap.updatedWall, now);
+            detail = snap.carrier + " · " + freshness;
             actionLabel = "Resume";
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.RESUME);
         } else if (stale) {
             headline = "Status stale";
-            detail = snap.carrier + " · " + NetworkSnapshot.formatFreshness(snap.updatedWall, now);
+            detail = snap.carrier + " · " + freshness;
             actionLabel = "Pause 1 h";
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.PAUSE);
         } else {
             headline = snap.radioDetail;
-            detail = snap.carrier + " · " + NetworkSnapshot.formatFreshness(snap.updatedWall, now);
+            detail = snap.carrier + " · " + freshness;
             actionLabel = "Pause 1 h";
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.PAUSE);
         }

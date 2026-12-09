@@ -1,7 +1,23 @@
 package com.guard5g;
 
 import android.Manifest;
+import com.guard5g.analytics.StabilityAnalytics;
+import com.guard5g.backup.BackupManager;
+import com.guard5g.budget.AppBudgetStore;
+import com.guard5g.diagnostics.DiagnosticReport;
+import com.guard5g.history.IncidentGroup;
+import com.guard5g.monitoring.MonitoringHealth;
+import com.guard5g.preferences.AlertProfile;
+import com.guard5g.preferences.GuardPrefs;
+import com.guard5g.speedtest.LibreSpeedDirectory;
+import com.guard5g.speedtest.LibreSpeedHttpEngine;
+import com.guard5g.speedtest.SpeedTestProvider;
+import com.guard5g.ui.Charts;
+import com.guard5g.ui.DialogHelper;
+import com.guard5g.ui.ThemePalette;
 import com.guard5g.ui.UiComponents;
+import com.guard5g.usage.AppUsageRepository;
+import com.guard5g.util.Formatters;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -41,7 +57,16 @@ public final class MainActivity extends Activity {
     private String settingsCategory = "";
     private final java.util.Map<String, Integer> scrollPositions = new java.util.HashMap<>();
     private String currentRoute = "";
-    private static final String[] CATEGORY_NAMES = {"Monitoring", "Alerts and sounds", "Quiet hours and pauses", "Data and budgets", "History and privacy", "About and updates"};
+    private static final String[] CATEGORY_NAMES = {
+            "Monitoring and permissions",
+            "Alerts and sounds",
+            "Alert profiles",
+            "Quiet hours and pauses",
+            "Data and budgets",
+            "Appearance and accessibility",
+            "History, backup and privacy",
+            "About and updates"
+    };
     private String route() { return showingAbout ? "about" : tab == 1 ? "activity:" + activitySection + ":" + allActivity : tab == 2 ? "settings:" + settingsCategory : "home"; }
     private void navigate(Runnable change) {
         if (currentScroll != null) scrollPositions.put(currentRoute, currentScroll.getScrollY());
@@ -54,19 +79,39 @@ public final class MainActivity extends Activity {
     }
 
     private String activityFilter = "All activity";
+    private Integer activitySimFilter;
+    private AppUsageRepository.TransportFilter usageTransport = AppUsageRepository.TransportFilter.COMBINED;
+    private AppUsageRepository.SortOrder usageSort = AppUsageRepository.SortOrder.HIGHEST;
+    private boolean usageShowSystem;
+    private String usageSearch = "";
+    private int usageDateFilter; // 0=Today, 1=Yesterday, 2=7d, 3=Cycle, 4=Custom
+    private long customUsageFrom, customUsageUntil;
+    private String pendingAppUsageCsv;
+    private String pendingSpeedTestCsv;
+    private SpeedTestProvider activeSpeedTest;
+    private final java.util.Set<String> expandedIncidents = new java.util.HashSet<>();
     private Handler liveTrafficHandler;
     private Runnable liveTrafficUpdate;
     private AlertDialog liveTrafficDialog;
     private static final int EXPORT_HISTORY = 30;
+    private static final int EXPORT_APP_USAGE = 31;
+    private static final int BACKUP_EXPORT = 32;
+    private static final int BACKUP_IMPORT = 33;
+    private static final int EXPORT_SPEED_TESTS = 34;
     private int paper, surface, ink, muted, accent, onAccent, hairline;
     private TextView connectionCaption, connectionName, connectionStatus;
+    private TextView healthTitle, healthDetail;
+    private Button healthActionBtn;
+    private TextView homeTodaySummary;
+    private LinearLayout homeTodayBarSlot;
     private TextView detailsCarrier, detailsRadio, detailsSignal, detailsRoaming, detailsFreshness;
     private LinearLayout networkDetailsPanel;
     private Button networkDetailsToggle;
     private boolean networkDetailsExpanded;
     private TextView budgetSummary;
     private LinearLayout monitorIntro, pauseControls;
-    private Button monitorButton, pauseButton;
+    private Button monitorButton, pauseButton, stopSecondaryButton;
+    private boolean onboardingChecked;
     private final Runnable updates = () -> { if (tab == 0 && connectionName != null) updateHome(); };
 
     @Override public void onCreate(Bundle state) {
@@ -106,6 +151,12 @@ public final class MainActivity extends Activity {
         render();
         io.execute(this::cleanupStaleStagedUpdate);
         showRecoveryGuideFromIntent();
+        if (!onboardingChecked) {
+            onboardingChecked = true;
+            if (GuardPrefs.shouldShowOnboarding(GuardService.settings(this))) {
+                showOnboarding(false);
+            }
+        }
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -118,6 +169,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (currentCheck != null) currentCheck.cancel();
+        if (activeSpeedTest != null) activeSpeedTest.cancel();
         stopLiveTraffic();
         cancelUpdateWork();
         io.shutdown();
@@ -138,14 +190,18 @@ public final class MainActivity extends Activity {
                 : nextRoute.equals(currentRoute) && currentScroll != null ? currentScroll.getScrollY() : scrollPositions.getOrDefault(nextRoute, 0);
         currentRoute = nextRoute;
         pendingScrollRestore = previousScroll;
-        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        paper = getColor(R.color.guard_background);
-        surface = getColor(R.color.guard_surface);
-        ink = getColor(R.color.guard_ink);
-        muted = getColor(R.color.guard_muted);
-        accent = getColor(R.color.guard_accent);
-        onAccent = getColor(R.color.guard_on_accent);
-        hairline = getColor(R.color.guard_hairline);
+        var prefs = GuardService.settings(this);
+        ThemePalette palette = ThemePalette.resolve(this,
+                prefs.getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM),
+                prefs.getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false));
+        boolean dark = palette.dark;
+        paper = palette.paper;
+        surface = palette.surface;
+        ink = palette.ink;
+        muted = palette.muted;
+        accent = palette.accent;
+        onAccent = palette.onAccent;
+        hairline = palette.hairline;
         LinearLayout root = column();
         root.setBackgroundColor(paper);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -199,7 +255,7 @@ public final class MainActivity extends Activity {
         nav.setBackgroundColor(surface);
         nav.setPadding(dp(4), dp(2), dp(4), dp(2));
         root.addView(nav);
-        String[] names = {"Home", "Activity", "Settings"};
+        String[] names = {getString(R.string.nav_home), getString(R.string.nav_activity), getString(R.string.nav_settings)};
         int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_activity, R.drawable.ic_nav_settings};
         for (int index = 0; index < names.length; index++) {
             int destination = index;
@@ -216,7 +272,7 @@ public final class MainActivity extends Activity {
             item.setTextColor(active ? accent : muted);
             item.setTypeface(Typeface.create(active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
             item.setSelected(active);
-            item.setContentDescription(names[index] + (active ? ", selected" : ""));
+            item.setContentDescription(active ? getString(R.string.a11y_selected, names[index]) : names[index]);
             var icon = getDrawable(icons[index]).mutate();
             icon.setTint(active ? accent : muted);
             item.setCompoundDrawablesRelativeWithIntrinsicBounds(null, icon, null, null);
@@ -232,7 +288,7 @@ public final class MainActivity extends Activity {
     }
 
     private void home() {
-        label(page, "Connection", 28, ink, true).setAccessibilityHeading(true);
+        label(page, getString(R.string.home_title), 28, ink, true).setAccessibilityHeading(true);
 
         gap(page, 12);
         LinearLayout card = card();
@@ -244,14 +300,53 @@ public final class MainActivity extends Activity {
         monitorIntro = column();
         card.addView(monitorIntro);
         gap(monitorIntro, 10);
-        label(monitorIntro, "Get a notification when your phone switches from 5G to 4G.", 16, muted, false);
-        gap(card, 10);
-        networkDetailsToggle = button(card, "Show network details", false, () -> {
+        label(monitorIntro, "Get a notification when Android reports a sustained switch from 5G to 4G.", 16, muted, false);
+        gap(card, 12);
+        monitorButton = button(card, "", true, () -> {
+            if (!GuardService.running) {
+                requestStart();
+            } else if (GuardService.pauseUntil(this) > System.currentTimeMillis()) {
+                send(GuardService.RESUME, 0);
+            } else {
+                pauseOptions();
+            }
+        });
+        pauseControls = column();
+        card.addView(pauseControls);
+        gap(pauseControls, 8);
+        stopSecondaryButton = button(pauseControls, getString(R.string.action_stop_monitoring), false, () -> send(GuardService.STOP, 0));
+
+        gap(page, 12);
+        LinearLayout healthCard = card();
+        label(healthCard, getString(R.string.health_title), 18, ink, true).setAccessibilityHeading(true);
+        gap(healthCard, 6);
+        healthTitle = label(healthCard, "", 16, ink, true);
+        gap(healthCard, 4);
+        healthDetail = label(healthCard, "", 14, muted, false);
+        gap(healthCard, 8);
+        healthActionBtn = button(healthCard, "", false, () -> { });
+        healthActionBtn.setVisibility(View.GONE);
+
+        gap(page, 12);
+        LinearLayout todayCard = card();
+        label(todayCard, getString(R.string.today_title), 18, ink, true).setAccessibilityHeading(true);
+        gap(todayCard, 6);
+        homeTodaySummary = label(todayCard, "Loading today's observed summary...", 14, muted, false);
+        gap(todayCard, 6);
+        homeTodayBarSlot = column();
+        todayCard.addView(homeTodayBarSlot);
+        gap(todayCard, 8);
+        button(todayCard, "Open Activity", false, () -> navigate(() -> { tab = 1; activitySection = 0; allActivity = false; }));
+        loadHomeTodaySummary();
+
+        gap(page, 12);
+        LinearLayout detailsCard = card();
+        networkDetailsToggle = button(detailsCard, "Show network details", false, () -> {
             networkDetailsExpanded = !networkDetailsExpanded;
             updateHome();
         });
         networkDetailsPanel = column();
-        card.addView(networkDetailsPanel);
+        detailsCard.addView(networkDetailsPanel);
         gap(networkDetailsPanel, 10);
         divider(networkDetailsPanel);
         gap(networkDetailsPanel, 10);
@@ -264,19 +359,19 @@ public final class MainActivity extends Activity {
         detailsRoaming = label(networkDetailsPanel, "", 13, muted, false);
         gap(networkDetailsPanel, 4);
         detailsFreshness = label(networkDetailsPanel, "", 13, muted, false);
-        gap(page, 12);
-        monitorButton = button(page, "", true,
-                () -> { if (GuardService.running) send(GuardService.STOP, 0); else requestStart(); });
-        pauseControls = column();
-        page.addView(pauseControls);
-        gap(pauseControls, 8);
-        pauseButton = button(pauseControls, "", false, () -> {
-            if (GuardService.pauseUntil(this) > System.currentTimeMillis()) send(GuardService.RESUME, 0);
-            else pauseOptions();
-        });
+        gap(networkDetailsPanel, 10);
+        LinearLayout liveRow = equalHeightRow();
+        liveRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button liveSignalBtn = action("Live signal", false, this::showLiveSignal);
+        liveRow.addView(liveSignalBtn, new LinearLayout.LayoutParams(0, -2, 1));
+        liveRow.addView(new Space(this), new LinearLayout.LayoutParams(dp(8), 1));
+        Button liveTrafficBtn = action("Live traffic", false, this::showLiveTraffic);
+        liveRow.addView(liveTrafficBtn, new LinearLayout.LayoutParams(0, -2, 1));
+        networkDetailsPanel.addView(liveRow);
+
         gap(page, 12);
         LinearLayout budgetCard = card();
-        label(budgetCard, "Mobile data budgets", 18, ink, true).setAccessibilityHeading(true);
+        label(budgetCard, "Data usage & budgets", 18, ink, true).setAccessibilityHeading(true);
         gap(budgetCard, 6);
         budgetSummary = label(budgetCard, "", 14, muted, false);
         gap(budgetCard, 8);
@@ -284,7 +379,7 @@ public final class MainActivity extends Activity {
         updateHome();
 
         gap(page, 16);
-        TextView toolsHeading = label(page, "Tools", 20, ink, true);
+        TextView toolsHeading = label(page, getString(R.string.quick_tools_title), 20, ink, true);
         toolsHeading.setAccessibilityHeading(true);
         gap(page, 12);
         buildTools();
@@ -293,6 +388,52 @@ public final class MainActivity extends Activity {
             ScrollView scroll = currentScroll;
             scroll.post(() -> scroll.scrollTo(0, toolsHeading.getTop()));
         }
+    }
+
+    private void loadHomeTodaySummary() {
+        int revision = generation;
+        io.execute(() -> {
+            try {
+                long from = Usage.periodStart(java.time.ZonedDateTime.now(), 0).toInstant().toEpochMilli();
+                long now = System.currentTimeMillis();
+                var summary = History.get(this).summary(from, now);
+                var events = History.get(this).recent();
+                int fallbacks = 0;
+                for (var e : events) {
+                    if (e.time() >= from && "fallback_alert".equals(e.eventType())) fallbacks++;
+                }
+                String share = summary.observed() == 0
+                        ? "No observations today yet"
+                        : Math.round(summary.durations().getOrDefault("5G", 0L) * 100.0 / summary.observed())
+                                + "% 5G of " + Formatters.formatDuration(summary.observed()) + " observed";
+                String text = share + " - " + fallbacks + (fallbacks == 1 ? " fallback today" : " fallbacks today");
+                runOnUiThread(() -> {
+                    if (revision == generation && !isDestroyed() && homeTodaySummary != null) {
+                        setTextIfChanged(homeTodaySummary, text);
+                        if (homeTodayBarSlot != null) {
+                            homeTodayBarSlot.removeAllViews();
+                            if (summary.observed() > 0) {
+                                var slices = java.util.List.of(
+                                        new Charts.Slice("5G", summary.durations().getOrDefault("5G", 0L), CHART_COLORS[0]),
+                                        new Charts.Slice("4G", summary.durations().getOrDefault("4G", 0L), CHART_COLORS[1]),
+                                        new Charts.Slice("Wi-Fi", summary.durations().getOrDefault("Wi-Fi", 0L), CHART_COLORS[3]),
+                                        new Charts.Slice("Other", summary.durations().getOrDefault("Other cellular", 0L)
+                                                + summary.durations().getOrDefault("Offline", 0L)
+                                                + summary.durations().getOrDefault("Unknown", 0L), CHART_COLORS[5])
+                                );
+                                homeTodayBarSlot.addView(Charts.proportionalBar(this, slices, hairline, share, dp(8)));
+                            }
+                        }
+                    }
+                });
+            } catch (RuntimeException ignored) {
+                runOnUiThread(() -> {
+                    if (revision == generation && !isDestroyed() && homeTodaySummary != null) {
+                        setTextIfChanged(homeTodaySummary, "Today's summary unavailable.");
+                    }
+                });
+            }
+        });
     }
 
     private void showRecoveryGuideFromIntent() {
@@ -376,13 +517,28 @@ public final class MainActivity extends Activity {
 
     private void updateHome() {
         boolean running = GuardService.running;
+        long nowWall = System.currentTimeMillis();
+        long nowElapsed = SystemClock.elapsedRealtime();
+        boolean paused = running && GuardService.pauseUntil(this) > nowWall;
         String[] parts = GuardService.status.split(" · ", 2);
         setTextIfChanged(connectionCaption, running ? "CURRENT CONNECTION" : "CONNECTION MONITOR");
         setTextIfChanged(connectionName, running ? parts[0] : "5G / 4G");
         setTextIfChanged(connectionStatus, parts.length == 2 ? parts[1] : GuardService.status);
-        setTextIfChanged(monitorButton, running ? "Stop monitoring" : "Start monitoring");
-        setTextIfChanged(pauseButton, GuardService.pauseUntil(this) > System.currentTimeMillis() ? "Resume alerts" : "Pause alerts");
+        setTextIfChanged(monitorButton, !running ? getString(R.string.action_start_monitoring)
+                : paused ? getString(R.string.action_resume_alerts) : getString(R.string.action_pause_alerts));
         var prefs = GuardService.settings(this);
+        if (healthTitle != null && healthDetail != null && healthActionBtn != null) {
+            var health = evaluateMonitoringHealth(prefs, nowWall, nowElapsed);
+            setTextIfChanged(healthTitle, health.title());
+            setTextIfChanged(healthDetail, health.explanation());
+            if (health.actionType() == MonitoringHealth.ActionType.NONE || health.actionLabel() == null) {
+                healthActionBtn.setVisibility(View.GONE);
+            } else {
+                healthActionBtn.setVisibility(View.VISIBLE);
+                setTextIfChanged(healthActionBtn, health.actionLabel());
+                healthActionBtn.setOnClickListener(ignored -> handleHealthAction(health.actionType()));
+            }
+        }
         long legacy = prefs.getLong("budgetMb", 0);
         boolean legacyDaily = prefs.getBoolean("budgetDaily", true);
         long daily = prefs.getLong("budgetDailyMb", legacyDaily ? legacy : 0);
@@ -407,8 +563,47 @@ public final class MainActivity extends Activity {
                 setTextIfChanged(detailsRadio, "Radio detail: " + snap.radioDetail);
                 setTextIfChanged(detailsSignal, "Signal: " + (running ? NetworkSnapshot.formatSignal(snap.rsrpDbm, snap.rsrqDb, snap.sinrDb) : "Unavailable"));
                 setTextIfChanged(detailsRoaming, "Roaming: " + (running ? (snap.roaming ? "Roaming" : "Home network") : "Unavailable"));
-                setTextIfChanged(detailsFreshness, "Reading freshness: " + (running ? NetworkSnapshot.formatFreshness(snap.updatedWall, System.currentTimeMillis()) : "Not monitoring"));
+                setTextIfChanged(detailsFreshness, "Callback freshness: " + (running ? NetworkSnapshot.formatDetailedFreshness(snap, nowElapsed) : "Not monitoring"));
             }
+        }
+    }
+
+    private MonitoringHealth.Report evaluateMonitoringHealth(SharedPreferences prefs, long nowWall, long nowElapsed) {
+        boolean hasTelephony = getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY);
+        boolean running = GuardService.running;
+        boolean wasMonitoring = prefs.getBoolean(GuardPrefs.KEY_WAS_MONITORING, false);
+        boolean phonePerm = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        boolean notifEnabled = nm != null && nm.areNotificationsEnabled();
+        var dropsChannel = nm != null ? nm.getNotificationChannel("drops") : null;
+        boolean channelEnabled = dropsChannel == null || dropsChannel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+        boolean paused = running && GuardService.pauseUntil(this) > nowWall;
+        ActivityManager am = getSystemService(ActivityManager.class);
+        boolean bgRestricted = am != null && am.isBackgroundRestricted();
+        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities caps = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+        boolean mobileActive = caps != null
+                && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+                && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+        NetworkSnapshot snap = GuardService.snapshot;
+        boolean readingsAvailable = snap.updatedElapsed > 0 || snap.updatedWall > 0;
+        boolean readingsStale = NetworkSnapshot.isStale(snap.updatedElapsed, nowElapsed, 120_000L);
+        return MonitoringHealth.evaluate(new MonitoringHealth.Input(
+                hasTelephony, running, wasMonitoring, phonePerm, notifEnabled, channelEnabled,
+                paused, bgRestricted, mobileActive, readingsAvailable, readingsStale));
+    }
+
+    private void handleHealthAction(MonitoringHealth.ActionType actionType) {
+        switch (actionType) {
+            case START_MONITORING, RESUME_MONITORING -> requestStart();
+            case RESUME_ALERTS -> send(GuardService.RESUME, 0);
+            case GRANT_PHONE_PERMISSION -> requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, 1);
+            case ENABLE_NOTIFICATIONS -> openNotificationChannelSettings(null);
+            case OPEN_CHANNEL_SETTINGS -> openNotificationChannelSettings("drops");
+            case OPEN_BATTERY_SETTINGS -> openBatterySettings();
+            case REFRESH_MONITORING -> send(GuardService.REFRESH, 0);
+            case NONE -> { }
         }
     }
 
@@ -440,6 +635,7 @@ public final class MainActivity extends Activity {
                         + "\nMethod: up to 3 HTTPS HEAD requests\nBody budget: 0 bytes. Connection and header traffic still use data."
                         + "\nTime budget: 15 seconds. The endpoint can see your IP address.")
                 .setNegativeButton("Cancel", null)
+                .setNeutralButton("Speed test", (dialog, which) -> showSpeedTest())
                 .setPositiveButton("Run check", (dialog, which) -> runConnectionCheck())
                 .show();
     }
@@ -531,20 +727,198 @@ public final class MainActivity extends Activity {
     }
 
     private void showSpeedTest() {
-        new AlertDialog.Builder(this).setTitle("Speed test unavailable")
-                .setMessage("No reviewed private test server is configured. 5G Guard will not contact a public or unreviewed speed-test server, and no results are fabricated.\n\nA speed test needs an audited client and endpoint plus verified server, hosting, proxy/CDN logging, telemetry, IP handling, and retention settings. Any server would transiently see your IP and test traffic. No server has been selected or deployed, and no test request was made.")
-                .setPositiveButton("Privacy details", (d, w) -> document("Privacy policy", "privacy.txt"))
-                .setNegativeButton("Done", null).show();
+        var prefs = GuardService.settings(this);
+        String savedUrl = prefs.getString(GuardPrefs.KEY_SPEED_TEST_SERVER_URL, "");
+        String savedName = prefs.getString(GuardPrefs.KEY_SPEED_TEST_SERVER_NAME, "");
+
+        LinearLayout form = column();
+        form.setPadding(dp(20), dp(12), dp(20), dp(4));
+        label(form, "Configure an approved or self-hosted LibreSpeed-compatible HTTPS server. No unauthorized third-party server is contacted by default. The configured server receives your public IP address and request metadata.", 13, muted, false);
+        gap(form, 8);
+        EditText urlInput = new EditText(this);
+        urlInput.setHint("https://speedtest.example.com/");
+        urlInput.setText(savedUrl);
+        urlInput.setInputType(android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        urlInput.setSingleLine(true);
+        form.addView(urlInput);
+        EditText nameInput = new EditText(this);
+        nameInput.setHint("Server label (optional)");
+        nameInput.setText(savedName);
+        nameInput.setSingleLine(true);
+        form.addView(nameInput);
+        gap(form, 8);
+        Button loadPublicBtn = button(form, getString(R.string.speedtest_load_servers), false, () -> {
+            Toast.makeText(this, "Fetching LibreSpeed public servers...", Toast.LENGTH_SHORT).show();
+            io.execute(() -> {
+                try {
+                    var servers = LibreSpeedDirectory.fetchPublicServers();
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || servers.isEmpty()) return;
+                        String[] labels = new String[Math.min(25, servers.size())];
+                        for (int i = 0; i < labels.length; i++) {
+                            var s = servers.get(i);
+                            labels[i] = s.name() + (s.sponsorName().isEmpty() ? "" : " - " + s.sponsorName());
+                        }
+                        new AlertDialog.Builder(this)
+                                .setTitle("Select LibreSpeed server")
+                                .setItems(labels, (dlg, which) -> {
+                                    var chosen = servers.get(which);
+                                    urlInput.setText(chosen.baseUrl());
+                                    nameInput.setText(chosen.name());
+                                    prefs.edit()
+                                            .putString("speedTestPingPath", chosen.pingPath())
+                                            .putString("speedTestDlPath", chosen.dlPath())
+                                            .putString("speedTestUlPath", chosen.ulPath())
+                                            .apply();
+                                })
+                                .setNegativeButton(R.string.action_cancel, null)
+                                .show();
+                    });
+                } catch (Exception err) {
+                    runOnUiThread(() -> Toast.makeText(this, "Could not load server list: " + err.getMessage(), Toast.LENGTH_LONG).show());
+                }
+            });
+        });
+        loadPublicBtn.setMinHeight(dp(48));
+        gap(form, 8);
+        String[] modeNames = {
+                "Data saver (max 20 MB payload)",
+                "Balanced (max 100 MB payload)",
+                "Full test (max 300 MB payload)"
+        };
+        Spinner modeSpinner = new Spinner(this);
+        ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, modeNames);
+        modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        modeSpinner.setAdapter(modeAdapter);
+        modeSpinner.setSelection(1);
+        form.addView(modeSpinner);
+        gap(form, 6);
+        label(form, "Note: protocol overhead may increase actual data use. Small tests may underestimate very fast 5G connections.", 12, muted, false);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.speedtest_title)
+                .setView(form)
+                .setPositiveButton(R.string.speedtest_start, (d, w) -> {
+                    String rawUrl = urlInput.getText().toString();
+                    String sName = nameInput.getText().toString().trim();
+                    SpeedTestProvider.DataMode mode = SpeedTestProvider.DataMode.values()[modeSpinner.getSelectedItemPosition()];
+                    try {
+                        String validUrl = LibreSpeedHttpEngine.normalizeAndValidateServerUrl(rawUrl);
+                        prefs.edit()
+                                .putString(GuardPrefs.KEY_SPEED_TEST_SERVER_URL, validUrl)
+                                .putString(GuardPrefs.KEY_SPEED_TEST_SERVER_NAME, sName)
+                                .apply();
+                        confirmAndRunSpeedTest(validUrl, sName, mode);
+                    } catch (IllegalArgumentException err) {
+                        Toast.makeText(this, err.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton(R.string.speedtest_cancel, null)
+                .show();
+    }
+
+    private void confirmAndRunSpeedTest(String serverUrl, String serverName, SpeedTestProvider.DataMode mode) {
+        var cm = getSystemService(android.net.ConnectivityManager.class);
+        var caps = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+        boolean onMobile = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
+        if (onMobile && mode != SpeedTestProvider.DataMode.DATA_SAVER) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Confirm mobile data test")
+                    .setMessage("You are on mobile data. " + mode.label + " mode can transfer up to "
+                            + Formatters.formatDecimalBytes(mode.maxTotalBytes)
+                            + " plus protocol overhead.\n\nServer: " + serverUrl)
+                    .setPositiveButton("Start", (d, w) -> executeSpeedTest(serverUrl, serverName, mode))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        } else {
+            executeSpeedTest(serverUrl, serverName, mode);
+        }
+    }
+
+    private void executeSpeedTest(String serverUrl, String serverName, SpeedTestProvider.DataMode mode) {
+        var engine = new LibreSpeedHttpEngine();
+        activeSpeedTest = engine;
+
+        LinearLayout box = column();
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        TextView phaseLabel = label(box, "Starting...", 16, ink, true);
+        gap(box, 6);
+        TextView detailLabel = label(box, "Server: " + serverUrl, 13, muted, false);
+        gap(box, 8);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(12)));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.speedtest_title)
+                .setView(box)
+                .setNegativeButton(R.string.speedtest_cancel, (d, w) -> engine.cancel())
+                .setCancelable(false)
+                .create();
+        dialog.show();
+
+        var cm = getSystemService(android.net.ConnectivityManager.class);
+        var snap = GuardService.snapshot;
+        String connType = snap.monitoring ? snap.radioDetail : "Active network";
+        String carrier = snap.monitoring ? snap.carrier : "Unknown";
+
+        io.execute(() -> {
+            try {
+                var prefs = GuardService.settings(this);
+                var result = engine.run(cm, serverUrl, serverName,
+                        prefs.getString("speedTestPingPath", "empty.php"),
+                        prefs.getString("speedTestDlPath", "garbage.php?ckSize=64"),
+                        prefs.getString("speedTestUlPath", "empty.php"),
+                        connType, carrier, mode, progress -> runOnUiThread(() -> {
+                    if (!dialog.isShowing() || isDestroyed()) return;
+                    phaseLabel.setText(progress.phase().name() + " - " + Formatters.formatSpeedMbps(progress.currentMbps()));
+                    detailLabel.setText("Transferred: " + Formatters.formatDecimalBytes(progress.bytesTransferred()));
+                    bar.setProgress(progress.percent());
+                }));
+                History.get(this).addSpeedTest(result);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    dialog.dismiss();
+                    activeSpeedTest = null;
+                    showSpeedTestResultDialog(result);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    dialog.dismiss();
+                    activeSpeedTest = null;
+                    new AlertDialog.Builder(this)
+                            .setTitle("Speed test stopped")
+                            .setMessage(error.getMessage() == null ? "Could not complete speed test." : error.getMessage())
+                            .setPositiveButton("Retry", (d, w) -> showSpeedTest())
+                            .setNegativeButton("Close", null)
+                            .show();
+                });
+            }
+        });
+    }
+
+    private void showSpeedTestResultDialog(SpeedTestProvider.Result r) {
+        String msg = "Download: " + Formatters.formatSpeedMbps(r.downloadMbps())
+                + "\nUpload: " + Formatters.formatSpeedMbps(r.uploadMbps())
+                + "\nHTTP latency: " + String.format(java.util.Locale.getDefault(), "%.1f ms", r.latencyMs())
+                + "\nJitter: " + String.format(java.util.Locale.getDefault(), "%.1f ms", r.jitterMs())
+                + "\nData consumed: " + Formatters.formatDecimalBytes(r.bytesTransferred())
+                + "\nDuration: " + Formatters.formatDuration(r.durationMs())
+                + "\nServer: " + r.serverName() + " (" + r.providerName() + ")"
+                + "\nConnection: " + r.connectionType() + " (" + r.carrier() + ")"
+                + "\nMode: " + r.mode().label
+                + "\n\nThroughput depends on server, route, device, carrier, and current network load.";
+        new AlertDialog.Builder(this)
+                .setTitle("Speed test result")
+                .setMessage(msg)
+                .setPositiveButton("Test again", (d, w) -> showSpeedTest())
+                .setNegativeButton("Done", (d, w) -> render())
+                .show();
     }
 
     private void showStreamingGuide() {
-        new AlertDialog.Builder(this).setTitle("Streaming guide")
-                .setMessage("Netflix's recommended sustained speeds (reviewed 8 Dec 2026):\n"
-                        + "• 720p: 3 Mbps\n• 1080p: 5 Mbps\n• 4K: 15 Mbps\n\n"
-                        + "These are provider recommendations, not guarantees. A 5G icon or connection check does not prove streaming capacity. Network conditions, route, VPN, and adaptive quality affect results.\n\n"
-                        + "Source: help.netflix.com/en/node/306")
-                .setPositiveButton("Estimate data", (d, w) -> showDataCalculator())
-                .setNegativeButton("Done", null).show();
+        DialogHelper.showStreamingGuide(this, this::showDataCalculator);
     }
 
     private void showDataCalculator() {
@@ -674,24 +1048,28 @@ public final class MainActivity extends Activity {
     }
 
     private void activity() {
-        label(page, allActivity ? "All activity" : "Activity", 28, ink, true).setAccessibilityHeading(true);
+        label(page, allActivity ? "All incidents & events" : "Activity", 28, ink, true).setAccessibilityHeading(true);
         gap(page, 12);
         if (allActivity) {
-            button(page, "Back to overview", false, () -> navigate(() -> allActivity = false));
+            button(page, "Back to Activity", false, () -> navigate(() -> allActivity = false));
             gap(page, 12);
             buildHistory();
             return;
         }
-        int section = Math.min(1, Math.max(0, activitySection));
-        sectionChoices(page, new String[]{"Overview", "Usage"}, section,
+        int section = Math.min(3, Math.max(0, activitySection));
+        sectionChoices(page, new String[]{"Overview", "Usage", "Incidents", "Speed tests"}, section,
                 selected -> navigate(() -> { activitySection = selected; allActivity = false; }));
         gap(page, 8);
-        sectionChoices(page, new String[]{"Today", "7 days", "Billing cycle"}, activityPeriod,
-                selected -> { activityPeriod = selected; render(); });
-        gap(page, 12);
+        if (section != 1 && section != 3) {
+            sectionChoices(page, new String[]{"Today", "7 days", "Billing cycle"}, activityPeriod,
+                    selected -> { activityPeriod = selected; render(); });
+            gap(page, 12);
+        }
         if (section == 1) { buildUsage(); return; }
+        if (section == 2) { buildHistory(); return; }
+        if (section == 3) { buildSpeedTestHistorySection(); return; }
         LinearLayout summary = card();
-        label(summary, "Connection time", 20, ink, true).setAccessibilityHeading(true);
+        label(summary, "Connection time & stability", 20, ink, true).setAccessibilityHeading(true);
         LinearLayout body = column(); summary.addView(body);
         label(body, "Loading observed time...", 14, muted, false);
         int revision = generation;
@@ -699,11 +1077,41 @@ public final class MainActivity extends Activity {
         io.execute(() -> {
             try {
                 long from = selectedPeriodStart(period);
-                var result = History.get(this).summary(from, System.currentTimeMillis());
+                long now = System.currentTimeMillis();
+                var historyDb = History.get(this);
+                var result = historyDb.summary(from, now, activitySimFilter);
+                var intervals = historyDb.observations(from, now, activitySimFilter);
+                var knownSims = historyDb.knownSims();
+                var entries = historyDb.recent();
+                if (activitySimFilter != null) {
+                    entries = entries.stream()
+                            .filter(e -> activitySimFilter.equals(e.subscription()))
+                            .collect(java.util.stream.Collectors.toList());
+                }
+                var analytics = StabilityAnalytics.compute(result, intervals, entries, from, now, java.time.ZoneId.systemDefault());
+                int[] hourly = Charts.hourlyFallbacks(entries, from, now, java.time.ZoneId.systemDefault());
                 runOnUiThread(() -> {
                     if (revision != generation || isDestroyed()) return;
                     body.removeAllViews(); gap(body, 12);
-                    String share = result.observed() == 0 ? "Not enough observations" : Math.round(result.durations().getOrDefault("5G", 0L) * 100.0 / result.observed()) + "%";
+                    if (!knownSims.isEmpty()) {
+                        String simBtnLabel = activitySimFilter == null ? "SIM filter: All SIMs" : "SIM filter: ID " + activitySimFilter;
+                        for (var s : knownSims) if (activitySimFilter != null && s.subscriptionId() == activitySimFilter) simBtnLabel = "SIM filter: " + s.label();
+                        button(body, simBtnLabel, false, () -> {
+                            String[] simLabels = new String[knownSims.size() + 1];
+                            simLabels[0] = "All SIMs";
+                            for (int i = 0; i < knownSims.size(); i++) {
+                                simLabels[i + 1] = knownSims.get(i).label() + " (ID " + knownSims.get(i).subscriptionId() + ")";
+                            }
+                            new AlertDialog.Builder(this).setTitle("Filter observed radio history by SIM")
+                                    .setItems(simLabels, (d, w) -> {
+                                        activitySimFilter = w == 0 ? null : knownSims.get(w - 1).subscriptionId();
+                                        render();
+                                    }).show();
+                        });
+                        gap(body, 8);
+                    }
+                    String share = result.observed() == 0 ? "Not enough observations"
+                            : Math.round(analytics.fiveGSharePercent()) + "% of observed";
                     boolean horizontal = getResources().getConfiguration().fontScale <= 1.3f;
                     LinearLayout metrics = horizontal ? equalHeightRow() : column();
                     metrics.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -712,13 +1120,162 @@ public final class MainActivity extends Activity {
                     metrics.addView(statTile("5G share", share), new LinearLayout.LayoutParams(horizontal ? 0 : -1, -2, horizontal ? 1 : 0));
                     body.addView(metrics); gap(body, 8);
                     body.addView(statTile("Monitoring gaps (not observed time)", duration(result.gaps())));
+                    gap(body, 10);
+                    String unstableLabel = analytics.mostUnstableHour() >= 0
+                            ? String.format(java.util.Locale.getDefault(), "%02d:00-%02d:59", analytics.mostUnstableHour(), analytics.mostUnstableHour())
+                            : "None";
+                    label(body, "Stability analytics: "
+                            + Math.round(analytics.coveragePercent()) + "% window observed - "
+                            + analytics.fallbackCount() + " fallbacks (" + String.format(java.util.Locale.getDefault(), "%.2f", analytics.fallbacksPerObservedHour()) + "/h) - "
+                            + "Avg fallback " + Formatters.formatDuration(analytics.averageFallbackMs()) + " - "
+                            + "Longest 5G " + Formatters.formatDuration(analytics.longestStable5gMs()) + " - "
+                            + "Unresolved " + analytics.unresolvedCount() + " - "
+                            + "Peak instability " + unstableLabel, 13, muted, false);
                     gap(body, 12);
-                    addDurationChart(body, result.durations()); restoreLoadedScroll();
+                    if (result.observed() > 0) {
+                        var donutSlices = new java.util.ArrayList<Charts.Slice>();
+                        for (int ci = 0; ci < ActivityData.CONNECTIONS.size(); ci++) {
+                            String conn = ActivityData.CONNECTIONS.get(ci);
+                            long val = result.durations().getOrDefault(conn, 0L);
+                            if (val > 0) donutSlices.add(new Charts.Slice(conn, val, CHART_COLORS[ci % CHART_COLORS.length]));
+                        }
+                        String centerPct = Math.round(analytics.fiveGSharePercent()) + "%";
+                        body.addView(Charts.donutChart(this, donutSlices, centerPct, "5G observed",
+                                hairline, ink, muted,
+                                "Connection distribution: " + centerPct + " 5G of " + duration(result.observed()) + " observed",
+                                dp(148)));
+                        gap(body, 12);
+                    }
+                    addDurationChart(body, result.durations());
+                    gap(body, 10);
+                    label(body, "Hourly fallback heatmap (00h - 23h, tap hour)", 13, muted, false);
+                    gap(body, 6);
+                    LinearLayout heatRow = equalHeightRow();
+                    heatRow.setOrientation(LinearLayout.HORIZONTAL);
+                    for (int h = 0; h < 24; h++) {
+                        final int hour = h;
+                        final int count = hourly[h];
+                        View cell = new View(this);
+                        int cellColor = count == 0 ? hairline : count == 1 ? 0xFFB36B00 : accent;
+                        cell.setBackgroundColor(cellColor);
+                        cell.setContentDescription(String.format(java.util.Locale.getDefault(), "%02d:00: %d fallbacks", hour, count));
+                        cell.setOnClickListener(v -> Toast.makeText(this,
+                                String.format(java.util.Locale.getDefault(), "%02d:00-%02d:59: %d fallback(s)", hour, hour, count),
+                                Toast.LENGTH_SHORT).show());
+                        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(20), 1);
+                        clp.setMarginEnd(h < 23 ? dp(2) : 0);
+                        heatRow.addView(cell, clp);
+                    }
+                    body.addView(heatRow);
+                    gap(body, 10);
+                    button(body, "Export activity CSV", false, this::previewExport);
+                    restoreLoadedScroll();
                 });
             } catch (RuntimeException error) { showLoadError(body, revision, "Connection summary unavailable. Try another period or return later."); }
         });
         gap(page, 12);
         buildHistory();
+    }
+
+    private void buildSpeedTestHistorySection() {
+        LinearLayout card = card();
+        label(card, "Speed-test history", 20, ink, true).setAccessibilityHeading(true);
+        label(card, "User-initiated tests only. Results depend on server, route, mode, and network conditions.", 13, muted, false);
+        gap(card, 8);
+        button(card, "Run speed test", true, this::showSpeedTest);
+        LinearLayout body = column();
+        card.addView(body);
+        label(body, "Loading speed tests...", 14, muted, false);
+        int revision = generation;
+        io.execute(() -> {
+            try {
+                var tests = History.get(this).speedTests();
+                runOnUiThread(() -> {
+                    if (revision != generation || isDestroyed()) return;
+                    body.removeAllViews();
+                    if (tests.isEmpty()) {
+                        gap(body, 8);
+                        label(body, "No speed tests recorded yet.", 14, muted, false);
+                        return;
+                    }
+                    if (tests.size() >= 2) {
+                        var dlTrend = new java.util.ArrayList<Double>();
+                        for (int ti = tests.size() - 1; ti >= 0; ti--) dlTrend.add(tests.get(ti).downloadMbps());
+                        gap(body, 8);
+                        label(body, "Download trend (" + tests.size() + " tests)", 13, muted, false);
+                        gap(body, 4);
+                        body.addView(Charts.sparkline(this, dlTrend, accent, hairline,
+                                "Download speed trend across " + tests.size() + " tests", dp(48)));
+                        gap(body, 8);
+                    }
+                    for (int i = 0; i < tests.size(); i++) {
+                        if (i > 0) divider(body);
+                        var t = tests.get(i);
+                        String title = "DL " + Formatters.formatSpeedMbps(t.downloadMbps())
+                                + " / UL " + Formatters.formatSpeedMbps(t.uploadMbps());
+                        String sub = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(t.time()))
+                                + " - " + t.connectionType() + " - " + t.mode() + " - " + t.serverName();
+                        settingsRow(body, title, sub, () -> {
+                            String detail = "Download: " + Formatters.formatSpeedMbps(t.downloadMbps())
+                                    + "\nUpload: " + Formatters.formatSpeedMbps(t.uploadMbps())
+                                    + "\nHTTP latency: " + String.format(java.util.Locale.getDefault(), "%.1f ms", t.latencyMs())
+                                    + "\nJitter: " + String.format(java.util.Locale.getDefault(), "%.1f ms", t.jitterMs())
+                                    + "\nData consumed: " + Formatters.formatDecimalBytes(t.bytesTransferred())
+                                    + "\nDuration: " + Formatters.formatDuration(t.durationMs())
+                                    + "\nServer: " + t.serverName() + " (" + t.serverUrl() + ")"
+                                    + "\nConnection: " + t.connectionType() + (t.carrier() != null ? " (" + t.carrier() + ")" : "")
+                                    + "\nMode: " + t.mode();
+                            new AlertDialog.Builder(this)
+                                    .setTitle("Speed test details")
+                                    .setMessage(detail)
+                                    .setPositiveButton("Share", (d, w) -> startActivity(Intent.createChooser(
+                                            new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, detail),
+                                            "Share speed test")))
+                                    .setNeutralButton("Delete", (d, w) -> io.execute(() -> {
+                                        History.get(this).deleteSpeedTest(t.id());
+                                        runOnUiThread(this::render);
+                                    }))
+                                    .setNegativeButton("Close", null)
+                                    .show();
+                        });
+                    }
+                    gap(body, 10);
+                    button(body, "Export speed tests CSV", false, () -> {
+                        StringBuilder csv = new StringBuilder();
+                        csv.append(ActivityData.csv("timestamp_utc", "provider", "server_name", "server_url",
+                                "connection", "carrier", "mode", "download_mbps", "upload_mbps",
+                                "http_latency_ms", "jitter_ms", "bytes_transferred", "duration_ms"));
+                        for (var t : tests) {
+                            csv.append(ActivityData.csv(
+                                    java.time.Instant.ofEpochMilli(t.time()).toString(),
+                                    t.provider(), t.serverName(), t.serverUrl(), t.connectionType(), t.carrier(),
+                                    t.mode(), String.format(java.util.Locale.US, "%.2f", t.downloadMbps()),
+                                    String.format(java.util.Locale.US, "%.2f", t.uploadMbps()),
+                                    String.format(java.util.Locale.US, "%.1f", t.latencyMs()),
+                                    String.format(java.util.Locale.US, "%.1f", t.jitterMs()),
+                                    Long.toString(t.bytesTransferred()), Long.toString(t.durationMs())));
+                        }
+                        pendingSpeedTestCsv = csv.toString();
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("text/csv")
+                                .putExtra(Intent.EXTRA_TITLE, "5g-guard-speed-tests.csv"), EXPORT_SPEED_TESTS);
+                    });
+                    gap(body, 6);
+                    button(body, "Clear speed-test history", false, () -> new AlertDialog.Builder(this)
+                            .setTitle("Clear all speed-test results?")
+                            .setPositiveButton("Clear", (d, w) -> io.execute(() -> {
+                                History.get(this).clearSpeedTests();
+                                runOnUiThread(this::render);
+                            }))
+                            .setNegativeButton("Cancel", null)
+                            .show());
+                    restoreLoadedScroll();
+                });
+            } catch (RuntimeException error) {
+                showLoadError(body, revision, "Speed-test history unavailable.");
+            }
+        });
     }
 
     private void sectionChoices(LinearLayout parent, String[] labels, int selection, java.util.function.IntConsumer selected) {
@@ -842,30 +1399,52 @@ public final class MainActivity extends Activity {
         var matching = new java.util.ArrayList<History.Entry>();
         for (var event : entries) if (ActivityData.matchesFilter(event, filterIndex)) matching.add(event);
         if (matching.isEmpty()) { label(target, entries.isEmpty() ? "Connection changes will appear here." : "No events match this filter.", 16, muted, false); return; }
-        int limit = allActivity ? historyLimit : 5;
+        var groups = IncidentGroup.group(matching);
+        int limit = allActivity || activitySection == 2 ? historyLimit : 5;
         String previousDate = "";
-        for (int i = 0; i < Math.min(limit, matching.size()); i++) {
-            var event = matching.get(i);
-            if (allActivity) {
-                var date = java.time.Instant.ofEpochMilli(event.time()).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        for (int i = 0; i < Math.min(limit, groups.size()); i++) {
+            var group = groups.get(i);
+            if (allActivity || activitySection == 2) {
+                var date = java.time.Instant.ofEpochMilli(group.startTime).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
                 var today = java.time.LocalDate.now();
                 String heading = date.equals(today) ? "Today" : date.equals(today.minusDays(1)) ? "Yesterday" : date.toString();
                 if (!heading.equals(previousDate)) { gap(target, 12); label(target, heading, 14, accent, true); previousDate = heading; }
             }
             if (i > 0) divider(target);
-            String subtitle = DateFormat.getDateTimeInstance().format(new Date(event.time()));
-            if ("monitoring_gap".equals(event.eventType()) || "clock_adjustment".equals(event.eventType())) {
-                subtitle += " · " + ActivityData.gapReasonLabel(event);
-            } else if ("fallback_alert".equals(event.eventType())) {
-                String outcome = ActivityData.incidentOutcome(event, entries);
-                if (outcome != null) subtitle += " · " + outcome;
+            String subtitle = DateFormat.getDateTimeInstance().format(new Date(group.startTime));
+            if (group.endTime != null && group.endTime >= group.startTime) {
+                subtitle += " - " + Formatters.formatDuration(group.endTime - group.startTime);
             }
-            settingsRow(target, event.title(), subtitle, () -> showEvent(event));
+            if (group.outcome != null) subtitle += " - " + group.outcome;
+            boolean expandable = group.incidentId != null && group.timeline.size() > 1;
+            if (expandable) {
+                boolean expanded = expandedIncidents.contains(group.incidentId);
+                settingsRow(target, group.summaryTitle + (expanded ? " (hide)" : " (" + group.timeline.size() + " events)"), subtitle, () -> {
+                    if (expandedIncidents.contains(group.incidentId)) expandedIncidents.remove(group.incidentId);
+                    else expandedIncidents.add(group.incidentId);
+                    render();
+                });
+                if (expanded) {
+                    LinearLayout tl = column();
+                    tl.setPaddingRelative(dp(16), dp(4), dp(8), dp(8));
+                    for (var step : group.timeline) {
+                        String stepTime = DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(step.time()));
+                        label(tl, stepTime + " - " + step.title() + (step.suppression() != null ? " (" + step.suppression() + ")" : ""), 13, muted, false);
+                    }
+                    target.addView(tl);
+                }
+            } else {
+                var single = group.timeline.get(0);
+                if ("monitoring_gap".equals(single.eventType()) || "clock_adjustment".equals(single.eventType())) {
+                    subtitle += " - " + ActivityData.gapReasonLabel(single);
+                }
+                settingsRow(target, group.summaryTitle, subtitle, () -> showEvent(single));
+            }
         }
-        if (matching.size() > limit) {
+        if (groups.size() > limit) {
             gap(target, 8);
-            button(target, allActivity ? "Load more activity" : "View all activity", false, () -> {
-                if (allActivity) { historyLimit += 20; render(); }
+            button(target, allActivity || activitySection == 2 ? "Load more activity" : "View all activity", false, () -> {
+                if (allActivity || activitySection == 2) { historyLimit += 20; render(); }
                 else navigate(() -> { allActivity = true; historyLimit = 20; });
             });
         }
@@ -885,29 +1464,22 @@ public final class MainActivity extends Activity {
 
     private void buildTools() {
         int columns = toolColumns();
-        toolGroup("Connection", columns,
-                new int[]{R.drawable.ic_tool_traffic, R.drawable.ic_tool_signal, R.drawable.ic_tool_check, R.drawable.ic_tool_network, R.drawable.ic_tool_diagnostics},
-                new String[]{"Live traffic", "Live signal", "Connection check", "Network mode", "Monitoring diagnostics"},
-                new String[]{"Device-wide rate, not max speed", "Foreground RSRP/SINR readings", "Bounded HTTPS request timing", "Manual SIM network settings", "24 h stats & battery help"},
-                new Runnable[]{this::showLiveTraffic, this::showLiveSignal, this::showConnectionCheck, this::networkMode, this::showDiagnostics});
-        gap(page, 16);
-        toolGroup("Planning", columns,
-                new int[]{R.drawable.ic_tool_stream, R.drawable.ic_tool_calc},
-                new String[]{"Streaming guide", "Data calculator"},
-                new String[]{"Provider bitrate guidance", "Estimate GB/hour from bitrate"},
-                new Runnable[]{this::showStreamingGuide, this::showDataCalculator});
-        gap(page, 16);
-        toolGroup("Data", columns,
-                new int[]{R.drawable.ic_tool_usage, R.drawable.ic_tool_export},
-                new String[]{"Data usage and budgets", "Export activity"},
-                new String[]{"Android totals & reminders", "Preview fields & save CSV"},
-                new Runnable[]{this::usageMenu, this::previewExport});
-        gap(page, 16);
-        toolGroup("Availability", columns,
-                new int[]{R.drawable.ic_tool_speed},
-                new String[]{"Speed test"},
-                new String[]{"Unavailable · no reviewed server"},
-                new Runnable[]{this::showSpeedTest});
+        toolGroup("Connection & data tools", columns,
+                new int[]{R.drawable.ic_tool_check, R.drawable.ic_tool_network, R.drawable.ic_tool_calc, R.drawable.ic_tool_diagnostics},
+                new String[]{"Connection check", "Network mode", "Data tools", "Monitoring diagnostics"},
+                new String[]{"Bounded HTTPS request timing", "Manual SIM network settings", "Streaming guide & data calculator", "24 h stats, health & battery help"},
+                new Runnable[]{this::showConnectionCheck, this::networkMode, this::showDataTools, this::showDiagnostics});
+    }
+
+    private void showDataTools() {
+        new AlertDialog.Builder(this)
+                .setTitle("Data tools")
+                .setItems(new String[]{"Streaming bitrate guide", "Data consumption calculator"}, (d, which) -> {
+                    if (which == 0) showStreamingGuide();
+                    else showDataCalculator();
+                })
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private int toolColumns() {
@@ -973,30 +1545,243 @@ public final class MainActivity extends Activity {
             gap(usage, 12); label(usage, "Usage Access is off. Monitoring remains available; no usage amount is inferred.", 16, muted, false);
             button(usage, "Enable Usage Access", false, () -> systemSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)); return;
         }
+        gap(usage, 10);
+        sectionChoices(usage, new String[]{"Combined", "Mobile", "Wi-Fi"}, usageTransport.ordinal(),
+                idx -> { usageTransport = AppUsageRepository.TransportFilter.values()[idx]; render(); });
+        gap(usage, 8);
+        String[] dateLabels = {"Today", "Yesterday", "7 days", "Cycle", "Custom"};
+        sectionChoices(usage, dateLabels, usageDateFilter, idx -> {
+            if (idx == 4) { pickCustomUsageRange(); return; }
+            usageDateFilter = idx;
+            render();
+        });
         LinearLayout body = column(); usage.addView(body); label(body, "Loading usage...", 14, muted, false);
-        int revision = generation, period = activityPeriod;
+        int revision = generation;
+        var range = resolveUsageRange();
+        long from = range[0], until = range[1];
+        String rangeLabel = dateLabels[usageDateFilter];
         io.execute(() -> {
             try {
-                long from = selectedPeriodStart(period);
                 var days = Usage.daysSince(this, from);
-                var totals = Usage.readRange(this, from, System.currentTimeMillis());
+                var totals = Usage.readRange(this, from, until);
                 var daily = Usage.read(this, 0, false);
                 var monthly = Usage.read(this, GuardService.settings(this).getInt("resetDay", 1), false);
+                var appQuery = AppUsageRepository.query(this, from, until);
+                var filteredApps = AppUsageRepository.filterAndSort(appQuery.entries(), usageTransport, usageSort, usageShowSystem, usageSearch);
+                var appBudgets = AppBudgetStore.list(this);
                 runOnUiThread(() -> {
                     if (revision != generation || isDestroyed()) return;
                     body.removeAllViews(); gap(body, 12);
+                    long combinedTotal = (totals.mobile() != null ? totals.mobile() : 0L) + (totals.wifi() != null ? totals.wifi() : 0L);
+                    body.addView(statTile("Combined", totals.mobile() == null && totals.wifi() == null ? "Unavailable" : bytes(combinedTotal))); gap(body, 8);
                     body.addView(statTile("Mobile", totals.mobile() == null ? "Unavailable" : bytes(totals.mobile()))); gap(body, 8);
-                    body.addView(statTile("Wi-Fi", totals.wifi() == null ? "Unavailable" : bytes(totals.wifi()))); gap(body, 16);
+                    body.addView(statTile("Wi-Fi", totals.wifi() == null ? "Unavailable" : bytes(totals.wifi()))); gap(body, 12);
                     addUsageChart(body, days);
-                    gap(body, 16); label(body, "Budgets \u00b7 reminders only", 20, ink, true);
+                    gap(body, 16); label(body, "Budgets - reminders only", 20, ink, true);
                     budgetProgress(body, "Daily", daily.mobile(), savedBudgetMb(true));
                     budgetProgress(body, "Monthly", monthly.mobile(), savedBudgetMb(false));
-                    button(body, "Edit budgets", false, this::budget);
+                    button(body, "Edit overall budgets", false, this::budget);
                     button(body, "Android data limit", false, () -> systemSettings(Settings.ACTION_DATA_USAGE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS));
+
+                    gap(body, 16);
+                    label(body, "Application-wise usage", 20, ink, true).setAccessibilityHeading(true);
+                    label(body, "UID-based Android stats. Shared UIDs cannot be split per package. Last updated: "
+                            + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(appQuery.queriedAtWall())), 13, muted, false);
+                    gap(body, 8);
+                    EditText searchBox = new EditText(this);
+                    searchBox.setHint("Search apps or packages");
+                    searchBox.setText(usageSearch);
+                    searchBox.setTextColor(ink);
+                    searchBox.setHintTextColor(muted);
+                    searchBox.setSingleLine(true);
+                    searchBox.setMinHeight(dp(48));
+                    body.addView(searchBox);
+                    LinearLayout filterRow = equalHeightRow();
+                    filterRow.setOrientation(LinearLayout.HORIZONTAL);
+                    Button applySearch = action("Search", false, () -> {
+                        usageSearch = searchBox.getText().toString();
+                        render();
+                    });
+                    filterRow.addView(applySearch, new LinearLayout.LayoutParams(0, -2, 1));
+                    filterRow.addView(new Space(this), new LinearLayout.LayoutParams(dp(8), 1));
+                    Button sortBtn = action("Sort: " + usageSort.name().toLowerCase(java.util.Locale.ROOT), false, () -> {
+                        String[] sortNames = {"Highest usage", "Lowest usage", "Alphabetical", "Background usage"};
+                        new AlertDialog.Builder(this).setTitle("Sort applications").setItems(sortNames, (d, w) -> {
+                            usageSort = AppUsageRepository.SortOrder.values()[w];
+                            render();
+                        }).show();
+                    });
+                    filterRow.addView(sortBtn, new LinearLayout.LayoutParams(0, -2, 1));
+                    body.addView(filterRow);
+                    gap(body, 6);
+                    Button sysBtn = button(body, usageShowSystem ? "Hide system apps" : "Show system apps", false, () -> {
+                        usageShowSystem = !usageShowSystem;
+                        render();
+                    });
+                    sysBtn.setMinHeight(dp(48));
+                    gap(body, 8);
+                    long measuredSum = 0L;
+                    for (var app : filteredApps) measuredSum += app.totalFor(usageTransport);
+                    if (filteredApps.isEmpty()) {
+                        label(body, "No application usage found for this filter.", 14, muted, false);
+                    } else {
+                        int maxApps = Math.min(40, filteredApps.size());
+                        for (int i = 0; i < maxApps; i++) {
+                            if (i > 0) divider(body);
+                            var app = filteredApps.get(i);
+                            long used = app.totalFor(usageTransport);
+                            double sharePct = measuredSum > 0 ? (used * 100.0 / measuredSum) : 0.0;
+                            String sub = bytes(used) + " (" + String.format(java.util.Locale.getDefault(), "%.1f%%", sharePct) + ")"
+                                    + " - Rx " + bytes(app.rxFor(usageTransport)) + " / Tx " + bytes(app.txFor(usageTransport));
+                            if (appQuery.foregroundBreakdownSupported()) {
+                                sub += " - FG " + bytes(app.foregroundBytes()) + " / BG " + bytes(app.backgroundBytes());
+                            }
+                            for (var b : appBudgets) {
+                                if (b.uid() == app.uid() && (b.dailyMb() > 0 || b.monthlyMb() > 0)) {
+                                    sub += " - Budget active";
+                                    break;
+                                }
+                            }
+                            settingsRow(body, app.label(), sub, () -> showAppUsageDetails(app, appQuery.foregroundBreakdownSupported()));
+                            if (measuredSum > 0 && used > 0) {
+                                int barColor = app.systemApp() ? CHART_COLORS[5] : CHART_COLORS[0];
+                                var barSlices = java.util.List.of(new Charts.Slice(app.label(), used, barColor));
+                                long rest = Math.max(0L, measuredSum - used);
+                                var fullSlices = rest > 0
+                                        ? java.util.List.of(new Charts.Slice(app.label(), used, barColor), new Charts.Slice("Rest", rest, hairline))
+                                        : barSlices;
+                                View bar = Charts.proportionalBar(this, fullSlices, hairline,
+                                        app.label() + " " + Math.round(sharePct) + "%", dp(5));
+                                body.addView(bar);
+                            }
+                        }
+                        if (filteredApps.size() > maxApps) {
+                            label(body, "Showing top " + maxApps + " of " + filteredApps.size() + " UIDs. Use search or CSV export for full list.", 13, muted, false);
+                        }
+                    }
+                    gap(body, 10);
+                    button(body, "Export app usage CSV", false, () -> {
+                        pendingAppUsageCsv = AppUsageRepository.exportCsv(filteredApps, usageTransport, rangeLabel, appQuery.foregroundBreakdownSupported());
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("text/csv")
+                                .putExtra(Intent.EXTRA_TITLE, "5g-guard-app-usage.csv"), EXPORT_APP_USAGE);
+                    });
                     restoreLoadedScroll();
                 });
             } catch (RuntimeException error) { showLoadError(body, revision, "Usage is unavailable. Check Usage Access and try again."); }
         });
+    }
+
+    private long[] resolveUsageRange() {
+        var now = java.time.ZonedDateTime.now();
+        long until = now.toInstant().toEpochMilli();
+        if (usageDateFilter == 1) {
+            var yStart = now.toLocalDate().minusDays(1).atStartOfDay(now.getZone());
+            var yEnd = now.toLocalDate().atStartOfDay(now.getZone());
+            return new long[]{yStart.toInstant().toEpochMilli(), yEnd.toInstant().toEpochMilli()};
+        }
+        if (usageDateFilter == 2) {
+            return new long[]{now.toLocalDate().minusDays(6).atStartOfDay(now.getZone()).toInstant().toEpochMilli(), until};
+        }
+        if (usageDateFilter == 3) {
+            return new long[]{Usage.periodStart(now, GuardService.settings(this).getInt("resetDay", 1)).toInstant().toEpochMilli(), until};
+        }
+        if (usageDateFilter == 4 && customUsageFrom > 0 && customUsageUntil > customUsageFrom) {
+            return new long[]{customUsageFrom, customUsageUntil};
+        }
+        return new long[]{Usage.periodStart(now, 0).toInstant().toEpochMilli(), until};
+    }
+
+    private void pickCustomUsageRange() {
+        var cal = java.util.Calendar.getInstance();
+        new DatePickerDialog(this, (v, y, m, d) -> {
+            var start = java.time.LocalDate.of(y, m + 1, d).atStartOfDay(java.time.ZoneId.systemDefault());
+            new DatePickerDialog(this, (v2, y2, m2, d2) -> {
+                var end = java.time.LocalDate.of(y2, m2 + 1, d2).plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault());
+                if (end.isAfter(start)) {
+                    customUsageFrom = start.toInstant().toEpochMilli();
+                    customUsageUntil = Math.min(System.currentTimeMillis(), end.toInstant().toEpochMilli());
+                    usageDateFilter = 4;
+                    render();
+                } else {
+                    Toast.makeText(this, "End date must be on or after start date.", Toast.LENGTH_SHORT).show();
+                }
+            }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show();
+        }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void showAppUsageDetails(AppUsageRepository.AppEntry app, boolean fgSupported) {
+        StringBuilder msg = new StringBuilder();
+        if (app.packageName() != null) msg.append("Package: ").append(app.packageName()).append("\n");
+        msg.append("UID: ").append(app.uid()).append(app.sharedUid() ? " (Shared across " + app.packageCount() + " packages)" : "").append("\n\n");
+        msg.append("Mobile: ").append(bytes(app.mobileTotal())).append(" (Rx ").append(bytes(app.mobileRx())).append(" / Tx ").append(bytes(app.mobileTx())).append(")\n");
+        msg.append("Wi-Fi: ").append(bytes(app.wifiTotal())).append(" (Rx ").append(bytes(app.wifiRx())).append(" / Tx ").append(bytes(app.wifiTx())).append(")\n");
+        msg.append("Combined: ").append(bytes(app.combinedTotal())).append("\n");
+        if (fgSupported) {
+            msg.append("Foreground: ").append(bytes(app.foregroundBytes())).append("\n");
+            msg.append("Background: ").append(bytes(app.backgroundBytes())).append("\n");
+        } else {
+            msg.append("Foreground/Background: Unavailable on this device/range\n");
+        }
+        var existing = AppBudgetStore.find(this, app.uid());
+        if (existing != null && (existing.dailyMb() > 0 || existing.monthlyMb() > 0)) {
+            msg.append("\nApp mobile budget: ");
+            if (existing.dailyMb() > 0) msg.append("Daily ").append(existing.dailyMb()).append(" MB ");
+            if (existing.monthlyMb() > 0) msg.append("Monthly ").append(existing.monthlyMb()).append(" MB");
+        }
+        var builder = new AlertDialog.Builder(this)
+                .setTitle(app.label())
+                .setMessage(msg.toString())
+                .setPositiveButton("Set app budget", (d, w) -> editAppBudget(app, existing))
+                .setNegativeButton("Close", null);
+        if (app.packageName() != null && !"android".equals(app.packageName())) {
+            builder.setNeutralButton("App info", (d, w) -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            .setData(android.net.Uri.parse("package:" + app.packageName())));
+                } catch (ActivityNotFoundException | SecurityException ignored) {
+                    Toast.makeText(this, "App settings unavailable.", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+        builder.show();
+    }
+
+    private void editAppBudget(AppUsageRepository.AppEntry app, AppBudgetStore.AppBudget existing) {
+        LinearLayout form = column();
+        form.setPadding(dp(20), dp(12), dp(20), dp(4));
+        EditText dailyInput = new EditText(this);
+        dailyInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        dailyInput.setHint("Daily mobile limit (decimal MB, 0 = off)");
+        if (existing != null && existing.dailyMb() > 0) dailyInput.setText(String.format(java.util.Locale.US, "%d", existing.dailyMb()));
+        form.addView(dailyInput);
+        EditText monthlyInput = new EditText(this);
+        monthlyInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        monthlyInput.setHint("Monthly mobile limit (decimal MB, 0 = off)");
+        if (existing != null && existing.monthlyMb() > 0) monthlyInput.setText(String.format(java.util.Locale.US, "%d", existing.monthlyMb()));
+        form.addView(monthlyInput);
+        new AlertDialog.Builder(this)
+                .setTitle("Mobile budget for " + app.label())
+                .setView(form)
+                .setPositiveButton("Save", (d, w) -> {
+                    long daily = parseLongOrZero(dailyInput.getText().toString());
+                    long monthly = parseLongOrZero(monthlyInput.getText().toString());
+                    AppBudgetStore.save(this, new AppBudgetStore.AppBudget(app.uid(), app.label(), daily, monthly, 80));
+                    if (GuardService.running) send(GuardService.REFRESH_BUDGET, 0);
+                    render();
+                })
+                .setNeutralButton("Remove", (d, w) -> {
+                    AppBudgetStore.remove(this, app.uid());
+                    render();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static long parseLongOrZero(String text) {
+        try { return Math.max(0L, Long.parseLong(text.trim())); }
+        catch (NumberFormatException ignored) { return 0L; }
     }
 
     private long savedBudgetMb(boolean daily) {
@@ -1007,13 +1792,17 @@ public final class MainActivity extends Activity {
 
     private void budgetProgress(LinearLayout parent, String title, Long used, long limitMb) {
         gap(parent, 12);
-        String amount = used == null ? "Unavailable" : bytes(used);
+        long usedVal = used == null ? -1L : used;
         double percent = used == null || limitMb == 0 ? 0 : used * 100.0 / (limitMb * 1000000.0);
-        label(parent, title + " \u00b7 " + (limitMb == 0 ? "No budget set" : amount + " / " + bytes(limitMb * 1000000L) + (used == null ? "" : " \u00b7 " + Math.round(percent) + "%")), 16, ink, false);
+        String statusText = Charts.formatBudgetStatus(usedVal, limitMb);
+        label(parent, title + " - " + statusText, 16, ink, false);
         if (limitMb > 0 && used != null) {
+            int semColor = percent >= 100.0 ? 0xFFAD351C : percent >= 80.0 ? 0xFFB36B00 : 0xFF2B7A78;
             ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-            bar.setProgress((int)Math.min(100, percent)); bar.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
-            bar.setContentDescription(title + " budget " + Math.round(percent) + "% used"); parent.addView(bar, new LinearLayout.LayoutParams(-1, dp(12)));
+            bar.setProgress((int) Math.min(100, percent));
+            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(semColor));
+            bar.setContentDescription(title + " budget " + statusText);
+            parent.addView(bar, new LinearLayout.LayoutParams(-1, dp(12)));
         }
     }
 
@@ -1267,11 +2056,22 @@ public final class MainActivity extends Activity {
 
         var prefs = GuardService.settings(this);
         if (settingsCategory.isEmpty()) {
-            String[] summaries = {GuardService.running ? "Monitoring active \u00b7 permissions and background help" : "Monitoring stopped \u00b7 permissions and background help",
-                "Drop " + prefs.getInt("dropSeconds", 5) + " s \u00b7 recovery " + prefs.getInt("recoverySeconds", 10) + " s",
-                prefs.getBoolean("quiet", false) ? "Quiet hours " + formatTime(prefs.getInt("quietStart", 1320)) + " \u00b7 " + formatTime(prefs.getInt("quietEnd", 420)) : "Quiet hours off \u00b7 call and battery pauses",
-                (Usage.allowed(this) ? "Usage Access on" : "Usage Access off") + " \u00b7 daily and monthly reminders",
-                "Export, on-device records and privacy", "Version " + getPackageInfoVersion() + " \u00b7 updates and project"};
+            int themeMode = prefs.getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM);
+            String themeLabel = themeMode == GuardPrefs.THEME_LIGHT ? "Light"
+                    : themeMode == GuardPrefs.THEME_DARK ? "Dark" : "Follow system";
+            String profileLabel = prefs.getString(GuardPrefs.KEY_ALERT_PROFILE, GuardPrefs.PROFILE_BALANCED);
+            int retentionDays = prefs.getInt(GuardPrefs.KEY_RETENTION_DAYS, GuardPrefs.DEFAULT_RETENTION_DAYS);
+            String retentionLabel = retentionDays <= 0 ? "Unlimited" : retentionDays + " days";
+            String[] summaries = {
+                    GuardService.running ? "Monitoring active - permissions, widget, setup" : "Monitoring stopped - permissions, widget, setup",
+                    "Drop " + prefs.getInt("dropSeconds", 5) + " s - recovery " + prefs.getInt("recoverySeconds", 10) + " s",
+                    "Active profile: " + profileLabel,
+                    prefs.getBoolean("quiet", false) ? "Quiet hours " + formatTime(prefs.getInt("quietStart", 1320)) + " - " + formatTime(prefs.getInt("quietEnd", 420)) : "Quiet hours off - call and battery pauses",
+                    (Usage.allowed(this) ? "Usage Access on" : "Usage Access off") + " - daily and monthly budgets",
+                    themeLabel + (prefs.getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false) ? " - Dynamic color" : ""),
+                    "Retention: " + retentionLabel + " - export, backup, privacy",
+                    "Version " + getPackageInfoVersion() + " - updates and project"
+            };
             LinearLayout categories = card();
             for (int i = 0; i < CATEGORY_NAMES.length; i++) {
                 final String category = CATEGORY_NAMES[i];
@@ -1284,19 +2084,21 @@ public final class MainActivity extends Activity {
         gap(page, 12);
         if (settingsCategory.equals(CATEGORY_NAMES[0])) {
         LinearLayout monitoringCard = card();
-        label(monitoringCard, "Monitoring", 18, ink, true).setAccessibilityHeading(true);
+        label(monitoringCard, "Monitoring & permissions", 18, ink, true).setAccessibilityHeading(true);
         gap(monitoringCard, 6);
         settingsRow(monitoringCard, "Monitoring status", GuardService.status, this::showDiagnostics);
         divider(monitoringCard);
+        settingsRow(monitoringCard, "Setup & onboarding guide", "Walk through purpose and permissions", () -> showOnboarding(true));
+        divider(monitoringCard);
         settingsRow(monitoringCard, "Permission explanations", "Learn what each optional access enables", this::showPermissionGuide);
         divider(monitoringCard);
-        settingsRow(monitoringCard, "Quick Settings tile", "Add or remove it from Android’s Quick Settings editor",
+        settingsRow(monitoringCard, "Quick Settings tile", "Add or remove it from Android's Quick Settings editor",
                 this::showQuickSettingsHelp);
         divider(monitoringCard);
         settingsRow(monitoringCard, "Add home-screen widget", "Pin the live 5G/4G widget directly to your launcher",
                 this::pinHomeWidget);
         divider(monitoringCard);
-        settingsRow(monitoringCard, "Battery and background help", "No precise battery-drain estimate is available", this::showDiagnostics);
+        settingsRow(monitoringCard, "Battery and background help", "Check restrictions and system battery settings", this::showDiagnostics);
 
         gap(page, 16);
         }
@@ -1312,8 +2114,10 @@ public final class MainActivity extends Activity {
         divider(alertsCard);
         toggle(alertsCard, "Roaming reminder", "Notify once when active data SIM enters roaming", "roamingAlert", false);
         divider(alertsCard);
+        toggle(alertsCard, "Weekly connection summary", "Local weekly digest of 5G share, fallbacks, and usage", GuardPrefs.KEY_WEEKLY_SUMMARY, false);
+        divider(alertsCard);
         settingsRow(alertsCard, "Alert timing",
-                "Drop: " + prefs.getInt("dropSeconds", 5) + " s · Recovery: " + prefs.getInt("recoverySeconds", 10) + " s",
+                "Drop: " + prefs.getInt("dropSeconds", 5) + " s - Recovery: " + prefs.getInt("recoverySeconds", 10) + " s",
                 this::alertTiming);
         divider(alertsCard);
         settingsRow(alertsCard, "Fallback reminder interval",
@@ -1336,6 +2140,25 @@ public final class MainActivity extends Activity {
         gap(page, 16);
         }
         if (settingsCategory.equals(CATEGORY_NAMES[2])) {
+        LinearLayout profileCard = card();
+        label(profileCard, "Alert profiles", 18, ink, true).setAccessibilityHeading(true);
+        gap(profileCard, 6);
+        String activeProfile = AlertProfile.resolveProfile(prefs);
+        label(profileCard, "Active profile: " + activeProfile + ". Modifying individual timings or recovery/outage toggles switches to Custom.", 14, muted, false);
+        gap(profileCard, 8);
+        for (AlertProfile.Config preset : AlertProfile.presets()) {
+            boolean selected = preset.id().equals(activeProfile);
+            settingsRow(profileCard, preset.label() + (selected ? " (Active)" : ""), preset.summary(), () -> {
+                AlertProfile.apply(prefs, preset);
+                if (GuardService.running) send("refreshTiming", 0);
+                render();
+            });
+            divider(profileCard);
+        }
+        settingsRow(profileCard, "Custom", "Configure drop, recovery, and reminder delays manually", this::alertTiming);
+        gap(page, 16);
+        }
+        if (settingsCategory.equals(CATEGORY_NAMES[3])) {
         LinearLayout pauseCard = card();
         label(pauseCard, "Quiet hours & pauses", 18, ink, true).setAccessibilityHeading(true);
         gap(pauseCard, 6);
@@ -1351,7 +2174,7 @@ public final class MainActivity extends Activity {
 
         gap(page, 16);
         }
-        if (settingsCategory.equals(CATEGORY_NAMES[3])) {
+        if (settingsCategory.equals(CATEGORY_NAMES[4])) {
         LinearLayout dataCard = card();
         label(dataCard, "Data & budgets", 20, ink, true).setAccessibilityHeading(true);
         gap(dataCard, 6);
@@ -1366,28 +2189,92 @@ public final class MainActivity extends Activity {
 
         gap(page, 16);
         }
-        if (settingsCategory.equals(CATEGORY_NAMES[4])) {
+        if (settingsCategory.equals(CATEGORY_NAMES[5])) {
+        LinearLayout appearanceCard = card();
+        label(appearanceCard, "Appearance & accessibility", 18, ink, true).setAccessibilityHeading(true);
+        gap(appearanceCard, 6);
+        int themeMode = prefs.getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM);
+        String themeName = themeMode == GuardPrefs.THEME_LIGHT ? "Light"
+                : themeMode == GuardPrefs.THEME_DARK ? "Dark" : "Follow system";
+        settingsRow(appearanceCard, "Theme", themeName, () -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("Choose theme")
+                    .setSingleChoiceItems(new String[]{"Follow system", "Light", "Dark"}, themeMode, (d, which) -> {
+                        prefs.edit().putInt(GuardPrefs.KEY_THEME_MODE, which).apply();
+                        d.dismiss();
+                        render();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+        divider(appearanceCard);
+        toggle(appearanceCard, "Dynamic color", "Use Android 12+ system accent colors instead of warm orange", GuardPrefs.KEY_DYNAMIC_COLOR, false);
+        divider(appearanceCard);
+        toggle(appearanceCard, "Reduced motion", "Minimize visual transitions where supported", GuardPrefs.KEY_REDUCED_MOTION, false);
+        gap(page, 16);
+        }
+        if (settingsCategory.equals(CATEGORY_NAMES[6])) {
         LinearLayout historyCard = card();
-        label(historyCard, "History & privacy", 18, ink, true).setAccessibilityHeading(true);
+        label(historyCard, "History, backup & privacy", 18, ink, true).setAccessibilityHeading(true);
         gap(historyCard, 6);
-        settingsRow(historyCard, "Export activity", "Preview fields and save as CSV", this::previewExport);
+        int retDays = prefs.getInt(GuardPrefs.KEY_RETENTION_DAYS, GuardPrefs.DEFAULT_RETENTION_DAYS);
+        String retLabel = retDays <= 0 ? "Unlimited" : getResources().getQuantityString(R.plurals.retention_days, retDays, retDays);
+        settingsRow(historyCard, "History retention", retLabel + " - DB size " + Formatters.formatDecimalBytes(History.databaseSizeBytes(this)), () -> {
+            int[] dayOptions = {7, 30, 90, GuardPrefs.RETENTION_UNLIMITED};
+            String[] dayNames = {"7 days", "30 days (default)", "90 days", "Unlimited"};
+            int sel = 1;
+            for (int i = 0; i < dayOptions.length; i++) if (dayOptions[i] == retDays) sel = i;
+            new AlertDialog.Builder(this).setTitle("History retention")
+                    .setSingleChoiceItems(dayNames, sel, (d, w) -> {
+                        int chosen = dayOptions[w];
+                        prefs.edit().putInt(GuardPrefs.KEY_RETENTION_DAYS, chosen).apply();
+                        io.execute(() -> {
+                            History h = History.get(this);
+                            h.setRetentionDays(chosen);
+                            h.pruneNow(System.currentTimeMillis());
+                        });
+                        d.dismiss();
+                        render();
+                    }).setNegativeButton("Cancel", null).show();
+        });
+        divider(historyCard);
+        settingsRow(historyCard, "Back up local data", "Export preferences, budgets, and history to a file", this::startBackupExport);
+        divider(historyCard);
+        settingsRow(historyCard, "Restore from backup", "Preview and import a local 5G Guard backup file", () -> {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), BACKUP_IMPORT);
+        });
+        divider(historyCard);
+        settingsRow(historyCard, "Privacy-safe diagnostic report", "Preview, redact device model, and share or copy", this::showDiagnosticReportDialog);
+        divider(historyCard);
+        settingsRow(historyCard, "Export activity CSV", "Preview fields and save as CSV", this::previewExport);
         divider(historyCard);
         settingsRow(historyCard, "On-device data and network requests", "No ads, tracking, analytics, or remote result storage", () ->
                 document("Privacy policy", "privacy.txt"));
         divider(historyCard);
-        settingsRow(historyCard, "Clear activity", "Remove saved events and keep preferences", () -> new AlertDialog.Builder(this)
-                .setTitle("Clear activity history?").setMessage("Your alert preferences will be kept.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Clear", (dialog, which) -> io.execute(() -> {
+        settingsRow(historyCard, "Clear history or events", "Choose events only or all history; preferences stay", () -> new AlertDialog.Builder(this)
+                .setTitle("Clear local history?")
+                .setMessage("Your alert preferences and budgets will be kept.")
+                .setPositiveButton("Clear all history", (dialog, which) -> io.execute(() -> {
                     String message;
-                    try { History.get(this).clear(); message = "Activity cleared"; }
-                    catch (RuntimeException error) { message = "Could not clear activity"; }
+                    try { History.get(this).clear(); message = "All history cleared"; }
+                    catch (RuntimeException error) { message = "Could not clear history"; }
                     String result = message;
-                    runOnUiThread(() -> Toast.makeText(this, result, Toast.LENGTH_SHORT).show());
-                })).show());
+                    runOnUiThread(() -> { Toast.makeText(this, result, Toast.LENGTH_SHORT).show(); render(); });
+                }))
+                .setNeutralButton("Clear events only", (dialog, which) -> io.execute(() -> {
+                    String message;
+                    try { History.get(this).clearEventsOnly(); message = "Events cleared; observations kept"; }
+                    catch (RuntimeException error) { message = "Could not clear events"; }
+                    String result = message;
+                    runOnUiThread(() -> { Toast.makeText(this, result, Toast.LENGTH_SHORT).show(); render(); });
+                }))
+                .setNegativeButton("Cancel", null).show());
 
         gap(page, 16);
         }
-        if (settingsCategory.equals(CATEGORY_NAMES[5])) {
+        if (settingsCategory.equals(CATEGORY_NAMES[7])) {
         LinearLayout aboutCard = card();
         label(aboutCard, "About & updates", 18, ink, true).setAccessibilityHeading(true);
         gap(aboutCard, 6);
@@ -1395,8 +2282,40 @@ public final class MainActivity extends Activity {
         divider(aboutCard);
         settingsRow(aboutCard, "Release history", "View published versions on GitHub", () -> openLink(AppUpdates.REPO + "/releases"));
         divider(aboutCard);
-        settingsRow(aboutCard, "About", "Version " + getPackageInfoVersion() + " · Privacy, license and project", () -> setAbout(true));
+        settingsRow(aboutCard, "About", "Version " + getPackageInfoVersion() + " - Privacy, license and project", () -> setAbout(true));
         }
+    }
+
+    private void showOnboarding(boolean fromSettings) {
+        var prefs = GuardService.settings(this);
+        boolean hasPhone = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+        boolean hasNotif = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        boolean hasUsage = Usage.allowed(this);
+        String body = "1. Purpose: 5G Guard monitors Android-reported 5G and 4G changes locally with no ads, accounts, or tracking.\n\n"
+                + "2. Platform honesty: Android's 5G indicator can reflect carrier signaling rather than guaranteed NR throughput.\n\n"
+                + "3. Permissions:\n"
+                + "- Phone state (" + (hasPhone ? "Granted" : "Required for 5G/4G") + "): reads reported network type and SIM label.\n"
+                + "- Notifications (" + (hasNotif ? "Granted" : "Needed for alerts") + "): delivers fallback and budget alerts.\n"
+                + "- Usage Access (" + (hasUsage ? "Granted" : "Optional") + "): enables mobile/Wi-Fi data totals and budgets.";
+        new AlertDialog.Builder(this)
+                .setTitle("Welcome to 5G Guard")
+                .setMessage(body)
+                .setPositiveButton(hasPhone ? "Start monitoring" : "Grant Phone permission", (d, w) -> {
+                    GuardPrefs.markOnboardingDone(prefs);
+                    if (!hasPhone) {
+                        requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, 1);
+                    } else if (!hasNotif) {
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
+                    } else {
+                        requestStart();
+                    }
+                })
+                .setNeutralButton("Test notification", (d, w) -> {
+                    GuardPrefs.markOnboardingDone(prefs);
+                    send("testAlert", 0);
+                })
+                .setNegativeButton(fromSettings ? "Close" : "Skip", (d, w) -> GuardPrefs.markOnboardingDone(prefs))
+                .show();
     }
 
     private void openNotificationChannelSettings(String channel) {
@@ -1420,19 +2339,11 @@ public final class MainActivity extends Activity {
     }
 
     private void showQuickSettingsHelp() {
-        new AlertDialog.Builder(this).setTitle("Quick Settings tile")
-                .setMessage("Open Android’s Quick Settings shade, choose Edit, then add the 5G Guard tile. The tile shows whether monitoring is active; tapping it opens the app. Tile placement and editing labels vary by Android version and phone maker.")
-                .setPositiveButton("Done", null).show();
+        DialogHelper.showQuickSettingsHelp(this);
     }
 
     private void showPermissionGuide() {
-        new AlertDialog.Builder(this).setTitle("Permissions and privacy")
-                .setMessage("Phone state: needed only after you start monitoring, to observe Android-reported cellular state, active data SIM, and supported call suppression.\n\n"
-                        + "Notifications: optional for visible alerts and the ongoing monitoring status. Muted channels and Do Not Disturb remain under Android control.\n\n"
-                        + "Usage Access: optional and requested only for Android-reported mobile/Wi-Fi totals and budgets. Monitoring works without it.\n\n"
-                        + "Internet: used only for the user-started connection check, manually requested update checks/downloads, and a speed test only if a reviewed private endpoint is configured. Passive monitoring makes no app-originated internet requests.\n\n"
-                        + "No location, contacts, SMS, microphone, VPN, accessibility, or root access is used. Automatic network-mode switching is unavailable to ordinary apps.")
-                .setPositiveButton("Done", null).show();
+        DialogHelper.showPermissionGuide(this);
     }
 
     private void reminderTiming() {
@@ -1444,6 +2355,7 @@ public final class MainActivity extends Activity {
                 .setMessage("Reminders repeat only while monitoring reports the same active 4G incident. Stay on 4G suppresses them until stable recovery or a data-SIM change.")
                 .setSingleChoiceItems(options, selected, (dialog, index) -> {
                     GuardService.settings(this).edit().putInt("reminderMinutes", values[index]).apply();
+                    AlertProfile.markCustom(GuardService.settings(this));
                     if (GuardService.running) send(GuardService.REFRESH, 0);
                     dialog.dismiss();
                     render();
@@ -1501,6 +2413,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < seconds.length; i++) if (seconds[i] == current) selected = i;
         new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(names, selected, (dialog, index) -> {
             prefs.edit().putInt(key, seconds[index]).apply();
+            AlertProfile.markCustom(prefs);
             if (GuardService.running) send("refreshTiming", 0);
             dialog.dismiss();
             render();
@@ -1742,7 +2655,7 @@ public final class MainActivity extends Activity {
         if (java.util.Arrays.asList(CATEGORY_NAMES).contains(title)) {
             ImageView icon = new ImageView(this);
             int index = java.util.Arrays.asList(CATEGORY_NAMES).indexOf(title);
-            icon.setImageResource(new int[]{R.drawable.ic_set_monitoring, R.drawable.ic_set_alerts, R.drawable.ic_set_quiet, R.drawable.ic_set_data, R.drawable.ic_set_privacy, R.drawable.ic_set_about}[index]);
+            icon.setImageResource(new int[]{R.drawable.ic_set_monitoring, R.drawable.ic_set_alerts, R.drawable.ic_signal, R.drawable.ic_set_quiet, R.drawable.ic_set_data, R.drawable.ic_tool_signal, R.drawable.ic_set_privacy, R.drawable.ic_set_about}[index]);
             icon.setImageTintList(android.content.res.ColorStateList.valueOf(accent));
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams iconSlot = new LinearLayout.LayoutParams(dp(24), dp(24)); iconSlot.setMarginEnd(dp(12)); row.addView(icon, iconSlot);
@@ -1803,9 +2716,242 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void startBackupExport() {
+        new AlertDialog.Builder(this)
+                .setTitle("Back up local data")
+                .setMessage("The backup file includes your alert preferences, budgets, connection observations, monitoring gaps, and incident history.\n\nNo signing credentials, tokens, or hardware identifiers are included. Keep the file private, as it reflects your network and app usage history.")
+                .setPositiveButton("Choose file", (d, w) -> startActivityForResult(
+                        new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TITLE, "5g-guard-backup.txt"), BACKUP_EXPORT))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void writeBackupToUri(android.net.Uri destination) {
+        String message;
+        try {
+            var prefs = GuardService.settings(this);
+            java.util.Map<String, String> prefMap = new java.util.LinkedHashMap<>();
+            for (var entry : prefs.getAll().entrySet()) {
+                Object v = entry.getValue();
+                if (v instanceof Boolean) prefMap.put("B:" + entry.getKey(), Boolean.toString((Boolean) v));
+                else if (v instanceof Integer) prefMap.put("I:" + entry.getKey(), Integer.toString((Integer) v));
+                else if (v instanceof Long) prefMap.put("L:" + entry.getKey(), Long.toString((Long) v));
+                else if (v instanceof String) prefMap.put("S:" + entry.getKey(), (String) v);
+            }
+            var history = History.get(this);
+            var data = new BackupManager.BackupData(
+                    BackupManager.CURRENT_SCHEMA,
+                    getPackageInfoVersion(),
+                    System.currentTimeMillis(),
+                    prefMap,
+                    AppBudgetStore.toJson(AppBudgetStore.list(this)),
+                    history.allEventsForBackup(),
+                    history.observations(0L, Long.MAX_VALUE / 2),
+                    history.allGapsForBackup());
+            String payload = BackupManager.serialize(data);
+            try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
+                 var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
+                writer.write(payload);
+            }
+            message = "Backup saved";
+        } catch (java.io.IOException | RuntimeException error) {
+            message = "Could not save backup";
+        }
+        String outcome = message;
+        runOnUiThread(() -> Toast.makeText(this, outcome, Toast.LENGTH_SHORT).show());
+    }
+
+    private void previewBackupFromUri(android.net.Uri source) {
+        try {
+            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+            try (var input = java.util.Objects.requireNonNull(getContentResolver().openInputStream(source))) {
+                byte[] chunk = new byte[8192];
+                int read;
+                int total = 0;
+                while ((read = input.read(chunk)) != -1) {
+                    total += read;
+                    if (total > BackupManager.MAX_BACKUP_BYTES) {
+                        throw new IllegalArgumentException("Backup file exceeds the 8 MB safety limit.");
+                    }
+                    buffer.write(chunk, 0, read);
+                }
+            }
+            var data = BackupManager.parse(new String(buffer.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+            var preview = BackupManager.preview(data);
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("Restore backup?")
+                    .setMessage("Schema v" + preview.schemaVersion() + " from app " + preview.appVersion() + "\n"
+                            + "Preferences: " + preview.preferenceCount() + "\n"
+                            + "Events: " + preview.eventCount() + "\n"
+                            + "Observations: " + preview.observationCount() + "\n"
+                            + "Gaps: " + preview.gapCount() + "\n\n"
+                            + "Merge keeps existing records and skips duplicates. Replace overwrites current history and preferences.")
+                    .setPositiveButton("Merge", (d, w) -> io.execute(() -> applyBackup(data, false)))
+                    .setNeutralButton("Replace", (d, w) -> io.execute(() -> applyBackup(data, true)))
+                    .setNegativeButton("Cancel", null)
+                    .show());
+        } catch (Exception error) {
+            String msg = error.getMessage() == null ? "Invalid backup file." : error.getMessage();
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("Could not read backup")
+                    .setMessage(msg)
+                    .setPositiveButton("OK", null)
+                    .show());
+        }
+    }
+
+    private void applyBackup(BackupManager.BackupData data, boolean replace) {
+        String message;
+        try {
+            History.get(this).restore(data.events(), data.observations(), data.gaps(), replace);
+            var editor = GuardService.settings(this).edit();
+            if (replace) editor.clear();
+            for (var entry : data.preferences().entrySet()) {
+                String typedKey = entry.getKey();
+                String val = entry.getValue();
+                if (typedKey.startsWith("B:")) editor.putBoolean(typedKey.substring(2), Boolean.parseBoolean(val));
+                else if (typedKey.startsWith("I:")) editor.putInt(typedKey.substring(2), Integer.parseInt(val));
+                else if (typedKey.startsWith("L:")) editor.putLong(typedKey.substring(2), Long.parseLong(val));
+                else if (typedKey.startsWith("S:")) editor.putString(typedKey.substring(2), val);
+            }
+            editor.apply();
+            if (data.appBudgetsRaw() != null && !data.appBudgetsRaw().isEmpty()) {
+                if (replace) AppBudgetStore.clearAll(this);
+                for (var b : AppBudgetStore.parseJson(data.appBudgetsRaw())) {
+                    AppBudgetStore.save(this, b);
+                }
+            }
+            message = replace ? "Backup restored (replaced)" : "Backup merged";
+        } catch (RuntimeException error) {
+            message = "Restore failed; existing history preserved";
+        }
+        String outcome = message;
+        runOnUiThread(() -> {
+            Toast.makeText(this, outcome, Toast.LENGTH_LONG).show();
+            render();
+        });
+    }
+
+    private void showDiagnosticReportDialog() {
+        var prefs = GuardService.settings(this);
+        long nowWall = System.currentTimeMillis();
+        long nowElapsed = SystemClock.elapsedRealtime();
+        var health = evaluateMonitoringHealth(prefs, nowWall, nowElapsed);
+        boolean phonePerm = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        boolean notifEnabled = nm != null && nm.areNotificationsEnabled();
+        var drops = nm != null ? nm.getNotificationChannel("drops") : null;
+        boolean channelEnabled = drops == null || drops.getImportance() != NotificationManager.IMPORTANCE_NONE;
+
+        final boolean[] includeModel = {false};
+        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities caps = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+        String transport = caps == null ? "Offline"
+                : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ? "Wi-Fi"
+                : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ? "Cellular" : "Other";
+
+        java.util.function.Supplier<String> buildText = () -> DiagnosticReport.format(new DiagnosticReport.Input(
+                getPackageInfoVersion(),
+                Build.VERSION.SDK_INT,
+                Build.VERSION.RELEASE,
+                Build.MODEL,
+                includeModel[0],
+                phonePerm,
+                notifEnabled,
+                channelEnabled,
+                Usage.allowed(this),
+                health,
+                transport,
+                AlertProfile.resolveProfile(prefs),
+                prefs.getInt(GuardPrefs.KEY_RETENTION_DAYS, GuardPrefs.DEFAULT_RETENTION_DAYS),
+                9
+        ));
+
+        LinearLayout box = column();
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        TextView preview = label(box, buildText.get(), 13, ink, false);
+        CheckBox modelBox = new CheckBox(this);
+        modelBox.setText("Include device model (" + Build.MODEL + ")");
+        modelBox.setTextColor(ink);
+        modelBox.setMinHeight(dp(48));
+        modelBox.setOnCheckedChangeListener((btn, checked) -> {
+            includeModel[0] = checked;
+            preview.setText(buildText.get());
+        });
+        box.addView(modelBox);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Diagnostic report preview")
+                .setView(box)
+                .setPositiveButton("Share", (d, w) -> {
+                    Intent share = new Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, "5G Guard Diagnostic Report")
+                            .putExtra(Intent.EXTRA_TEXT, buildText.get());
+                    startActivity(Intent.createChooser(share, "Share diagnostic report"));
+                })
+                .setNeutralButton("Copy", (d, w) -> {
+                    var cmgr = getSystemService(ClipboardManager.class);
+                    if (cmgr != null) cmgr.setPrimaryClip(ClipData.newPlainText("5G Guard Diagnostics", buildText.get()));
+                    Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != EXPORT_HISTORY || result != RESULT_OK || data == null || data.getData() == null) return;
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (request == EXPORT_APP_USAGE) {
+            android.net.Uri destination = data.getData();
+            String csvPayload = pendingAppUsageCsv == null ? "" : pendingAppUsageCsv;
+            pendingAppUsageCsv = null;
+            io.execute(() -> {
+                String message;
+                try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
+                     var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
+                    writer.write(csvPayload);
+                    message = "App usage exported";
+                } catch (java.io.IOException | RuntimeException error) {
+                    message = "Could not export app usage";
+                }
+                String outcome = message;
+                runOnUiThread(() -> Toast.makeText(this, outcome, Toast.LENGTH_SHORT).show());
+            });
+            return;
+        }
+        if (request == BACKUP_EXPORT) {
+            android.net.Uri destination = data.getData();
+            io.execute(() -> writeBackupToUri(destination));
+            return;
+        }
+        if (request == BACKUP_IMPORT) {
+            android.net.Uri source = data.getData();
+            io.execute(() -> previewBackupFromUri(source));
+            return;
+        }
+        if (request == EXPORT_SPEED_TESTS) {
+            android.net.Uri destination = data.getData();
+            String csvPayload = pendingSpeedTestCsv == null ? "" : pendingSpeedTestCsv;
+            pendingSpeedTestCsv = null;
+            io.execute(() -> {
+                String message;
+                try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
+                     var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
+                    writer.write(csvPayload);
+                    message = "Speed tests exported";
+                } catch (java.io.IOException | RuntimeException error) {
+                    message = "Could not export speed tests";
+                }
+                String outcome = message;
+                runOnUiThread(() -> Toast.makeText(this, outcome, Toast.LENGTH_SHORT).show());
+            });
+            return;
+        }
+        if (request != EXPORT_HISTORY) return;
         android.net.Uri destination = data.getData();
         io.execute(() -> {
             String message;
@@ -1838,7 +2984,7 @@ public final class MainActivity extends Activity {
         if (java.util.Arrays.asList(CATEGORY_NAMES).contains(title)) {
             ImageView icon = new ImageView(this);
             int index = java.util.Arrays.asList(CATEGORY_NAMES).indexOf(title);
-            icon.setImageResource(new int[]{R.drawable.ic_set_monitoring, R.drawable.ic_set_alerts, R.drawable.ic_set_quiet, R.drawable.ic_set_data, R.drawable.ic_set_privacy, R.drawable.ic_set_about}[index]);
+            icon.setImageResource(new int[]{R.drawable.ic_set_monitoring, R.drawable.ic_set_alerts, R.drawable.ic_signal, R.drawable.ic_set_quiet, R.drawable.ic_set_data, R.drawable.ic_tool_signal, R.drawable.ic_set_privacy, R.drawable.ic_set_about}[index]);
             icon.setImageTintList(android.content.res.ColorStateList.valueOf(accent));
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams iconSlot = new LinearLayout.LayoutParams(dp(24), dp(24)); iconSlot.setMarginEnd(dp(12)); row.addView(icon, iconSlot);

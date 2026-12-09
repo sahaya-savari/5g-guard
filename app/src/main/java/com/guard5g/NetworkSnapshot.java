@@ -11,6 +11,7 @@ import android.telephony.TelephonyManager;
 final class NetworkSnapshot {
     static final int UNAVAILABLE = CellInfo.UNAVAILABLE;
 
+    final int subscriptionId;
     final String carrier;
     final String radioDetail;
     final int rsrpDbm;
@@ -18,10 +19,23 @@ final class NetworkSnapshot {
     final int sinrDb;
     final boolean roaming;
     final long updatedWall;
+    final long updatedElapsed;
+    final long displayUpdatedElapsed;
+    final long signalUpdatedElapsed;
+    final long serviceStateUpdatedElapsed;
     final boolean monitoring;
 
     NetworkSnapshot(String carrier, String radioDetail, int rsrpDbm, int rsrqDb, int sinrDb,
                     boolean roaming, long updatedWall, boolean monitoring) {
+        this(-1, carrier, radioDetail, rsrpDbm, rsrqDb, sinrDb, roaming,
+                updatedWall, 0L, 0L, 0L, 0L, monitoring);
+    }
+
+    NetworkSnapshot(int subscriptionId, String carrier, String radioDetail, int rsrpDbm, int rsrqDb, int sinrDb,
+                    boolean roaming, long updatedWall, long updatedElapsed,
+                    long displayUpdatedElapsed, long signalUpdatedElapsed, long serviceStateUpdatedElapsed,
+                    boolean monitoring) {
+        this.subscriptionId = subscriptionId;
         this.carrier = carrier;
         this.radioDetail = radioDetail;
         this.rsrpDbm = rsrpDbm;
@@ -29,12 +43,16 @@ final class NetworkSnapshot {
         this.sinrDb = sinrDb;
         this.roaming = roaming;
         this.updatedWall = updatedWall;
+        this.updatedElapsed = updatedElapsed;
+        this.displayUpdatedElapsed = displayUpdatedElapsed;
+        this.signalUpdatedElapsed = signalUpdatedElapsed;
+        this.serviceStateUpdatedElapsed = serviceStateUpdatedElapsed;
         this.monitoring = monitoring;
     }
 
     static NetworkSnapshot idle() {
-        return new NetworkSnapshot("Unavailable", "Monitoring is off",
-                UNAVAILABLE, UNAVAILABLE, UNAVAILABLE, false, 0L, false);
+        return new NetworkSnapshot(-1, "Unavailable", "Monitoring is off",
+                UNAVAILABLE, UNAVAILABLE, UNAVAILABLE, false, 0L, 0L, 0L, 0L, 0L, false);
     }
 
     static String radioDetailLabel(boolean inService, TelephonyDisplayInfo display) {
@@ -94,5 +112,26 @@ final class NetworkSnapshot {
         if (sec < 60) return "Updated " + sec + " s ago";
         long min = sec / 60;
         return min < 60 ? "Updated " + min + " min ago" : "Stale (" + (min / 60) + " h ago)";
+    }
+
+    static String formatElapsedFreshness(long updatedElapsed, long nowElapsed) {
+        if (updatedElapsed <= 0) return "Not sampled yet";
+        long sec = Math.max(0, (nowElapsed - updatedElapsed) / 1000);
+        if (sec < 5) return "Just now";
+        if (sec < 60) return "Updated " + sec + " s ago";
+        long min = sec / 60;
+        return min < 60 ? "Updated " + min + " min ago" : "Stale (" + (min / 60) + " h ago)";
+    }
+
+    static boolean isStale(long updatedElapsed, long nowElapsed, long thresholdMs) {
+        return updatedElapsed > 0 && nowElapsed - updatedElapsed > thresholdMs;
+    }
+
+    static String formatDetailedFreshness(NetworkSnapshot snap, long nowElapsed) {
+        if (snap == null || !snap.monitoring) return "Not monitoring";
+        if (snap.updatedElapsed <= 0) return "Not sampled yet";
+        return "Display: " + formatElapsedFreshness(snap.displayUpdatedElapsed, nowElapsed)
+                + " · Signal: " + formatElapsedFreshness(snap.signalUpdatedElapsed, nowElapsed)
+                + " · Service: " + formatElapsedFreshness(snap.serviceStateUpdatedElapsed, nowElapsed);
     }
 }

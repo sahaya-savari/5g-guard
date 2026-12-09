@@ -1,0 +1,39 @@
+package com.guard5g.analytics;
+
+import static org.junit.Assert.assertEquals;
+
+import com.guard5g.ActivityData;
+import com.guard5g.History;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import org.junit.Test;
+
+public final class StabilityAnalyticsTest {
+    @Test public void computesStabilityMetricsFromObservationsAndIncidents() {
+        long from = 0L;
+        long until = 2 * 3_600_000L;
+        var summary = new ActivityData.Summary(Map.of("5G", 3_000_000L, "4G", 600_000L), 3_600_000L, 120_000L);
+        var intervals = List.of(
+                new ActivityData.Interval(0L, 1_200_000L, "5G"),
+                new ActivityData.Interval(1_200_000L, 1_800_000L, "4G"),
+                new ActivityData.Interval(1_800_000L, 3_600_000L, "5G")
+        );
+        var entries = List.of(
+                new History.Entry(1_200_000L, "Switched to 4G", 1_500_000L, null, "fallback_alert", "5G", "4G", 1, "telephony_policy", "i1"),
+                new History.Entry(1_500_000L, "Recovered", null, null, "recovery_alert", "4G", "5G", 1, "telephony_policy", "i1"),
+                new History.Entry(4_000_000L, "Switched to 4G", null, null, "fallback_alert", "5G", "4G", 1, "telephony_policy", "i2")
+        );
+
+        var report = StabilityAnalytics.compute(summary, intervals, entries, from, until, ZoneOffset.UTC);
+        assertEquals(50.0, report.coveragePercent(), 0.01);
+        assertEquals(83.33, report.fiveGSharePercent(), 0.05);
+        assertEquals(2, report.fallbackCount());
+        assertEquals(2.0, report.fallbacksPerObservedHour(), 0.01);
+        assertEquals(300_000L, report.averageFallbackMs());
+        assertEquals(1_800_000L, report.longestStable5gMs());
+        assertEquals(1, report.recoveryCount());
+        assertEquals(1, report.unresolvedCount());
+        assertEquals(0, report.mostUnstableHour());
+    }
+}

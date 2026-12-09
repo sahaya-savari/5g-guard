@@ -78,6 +78,20 @@ public class HistoryMigrationTest {
             assertEquals(10800000, History.restoreClockOffset(7200000, true, false, 10800000L));
             assertEquals(7200000, History.restoreClockOffset(7200000, true, false, null));
             assertEquals(7200000, History.restoreClockOffset(7200000, false, false, 10800000L));
+
+            for (String migration : History.migrations(7, 8)) sql.execute(migration);
+            sql.execute("INSERT INTO speed_tests (time,provider,server_name,server_url,connection_type,carrier,mode,download_mbps,upload_mbps,latency_ms,jitter_ms,bytes_transferred,duration_ms) VALUES (5000,'LibreSpeed-compatible HTTPS','example.com','https://example.com/','5G','Carrier','Balanced',120.5,25.0,18.2,2.1,50000000,12000)");
+            try (var row = sql.executeQuery("SELECT download_mbps,mode FROM speed_tests")) {
+                assertTrue(row.next());
+                assertEquals(120.5, row.getDouble(1), 0.01);
+                assertEquals("Balanced", row.getString(2));
+            }
+            for (String migration : History.migrations(8, 9)) sql.execute(migration);
+            sql.execute("INSERT INTO sim_labels (subscription_id,label,updated_at) VALUES (2,'Carrier B',5000)");
+            try (var row = sql.executeQuery("SELECT label FROM sim_labels WHERE subscription_id=2")) {
+                assertTrue(row.next());
+                assertEquals("Carrier B", row.getString(1));
+            }
         }
     }
 }

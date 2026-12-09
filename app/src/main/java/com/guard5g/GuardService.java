@@ -6,6 +6,14 @@ import android.content.pm.PackageManager;
 import android.net.*;
 import android.os.*;
 import android.telephony.*;
+import com.guard5g.analytics.StabilityAnalytics;
+import com.guard5g.analytics.WeeklySummary;
+import com.guard5g.budget.AppBudgetStore;
+import com.guard5g.notifications.GuardNotifications;
+import com.guard5g.preferences.GuardPrefs;
+import com.guard5g.usage.AppUsageRepository;
+import com.guard5g.usage.FallbackTrafficEstimator;
+import com.guard5g.util.Formatters;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.time.LocalTime;
@@ -39,7 +47,7 @@ public final class GuardService extends Service {
     }
 
     static Runnable onStatusChanged;
-    static final String START = "start", STOP = "stop", PAUSE = "pause", RESUME = "resume", REFRESH = "refresh",
+    public static final String START = "start", STOP = "stop", PAUSE = "pause", RESUME = "resume", REFRESH = "refresh",
             REFRESH_BUDGET = "refreshBudget";
     static volatile boolean running;
     static String status = "Monitoring is off";
@@ -57,6 +65,8 @@ public final class GuardService extends Service {
     private String radio = "Checking";
     private boolean onCall;
     private boolean quietFallbackPending;
+    private boolean quietOutagePending;
+    private boolean quietRoamingPending;
     private boolean suppressNextObservationGap;
     private boolean wasAllowed = true;
     private long offlineSinceElapsed;
@@ -75,6 +85,7 @@ public final class GuardService extends Service {
     private boolean chosen4g;
     private long nextFallbackReminderAt;
     private String incidentId;
+    private final FallbackTrafficEstimator fallbackEstimator = new FallbackTrafficEstimator();
     private boolean powerReceiverRegistered;
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { evaluate(); }
@@ -87,6 +98,9 @@ public final class GuardService extends Service {
         private boolean roaming;
         private TelephonyDisplayInfo display;
         private SignalStrength signalStrength;
+        private long displayAtElapsed, displayAtWall;
+        private long serviceAtElapsed, serviceAtWall;
+        private long signalAtElapsed, signalAtWall;
         private void updateRadio() {
             if (listener != this) return;
             String previous = radio;
@@ -115,20 +129,31 @@ public final class GuardService extends Service {
             radio = next;
             evaluate();
         }
-        public void onDisplayInfoChanged(TelephonyDisplayInfo value) { display = value; updateRadio(); }
+        public void onDisplayInfoChanged(TelephonyDisplayInfo value) {
+            if (listener != this) return;
+            display = value;
+            displayAtElapsed = SystemClock.elapsedRealtime();
+            displayAtWall = System.currentTimeMillis();
+            updateRadio();
+        }
         public void onCallStateChanged(int value) {
             if (listener != this) return;
             onCall = value != TelephonyManager.CALL_STATE_IDLE;
             evaluate();
         }
         public void onServiceStateChanged(ServiceState value) {
+            if (listener != this) return;
             inService = value.getState() == ServiceState.STATE_IN_SERVICE;
             roaming = value.getRoaming();
+            serviceAtElapsed = SystemClock.elapsedRealtime();
+            serviceAtWall = System.currentTimeMillis();
             updateRadio();
         }
         public void onSignalStrengthsChanged(SignalStrength value) {
             if (listener != this) return;
             signalStrength = value;
+            signalAtElapsed = SystemClock.elapsedRealtime();
+            signalAtWall = System.currentTimeMillis();
             evaluate();
         }
     }
@@ -158,9 +183,7 @@ public final class GuardService extends Service {
         if (!running && START.equals(action)) {
             notifications = getSystemService(NotificationManager.class);
             clearCheckIn();
-            notifications.createNotificationChannel(new NotificationChannel("status", "Monitoring status", NotificationManager.IMPORTANCE_LOW));
-            createDropChannel(notifications);
-            notifications.createNotificationChannel(new NotificationChannel("budget", "Mobile data budget", NotificationManager.IMPORTANCE_DEFAULT));
+            GuardNotifications.createChannels(this, notifications);
             try {
                 SharedPreferences preferences = settings(this);
                 Long savedOffset = preferences.contains("observationClockOffset")
@@ -266,6 +289,10 @@ public final class GuardService extends Service {
         radio = SubscriptionManager.isValidSubscriptionId(id) ? "Checking" : "No active data SIM";
         simLabel = "No active data SIM";
         onCall = false;
+        quietRoamingPending = false;
+        snapshot = new NetworkSnapshot(id, simLabel, radio,
+                NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE,
+                false, 0L, 0L, 0L, 0L, 0L, running);
         if (SubscriptionManager.isValidSubscriptionId(id)) {
             try {
                 SubscriptionInfo info = getSystemService(SubscriptionManager.class).getActiveSubscriptionInfo(id);
@@ -278,6 +305,8 @@ public final class GuardService extends Service {
             } catch (SecurityException error) {
                 simLabel = "Data SIM";
             }
+            String resolvedLabel = simLabel;
+            persist(history -> history.upsertSimLabel(id, resolvedLabel, System.currentTimeMillis()));
             selected = base.createForSubscriptionId(id);
             listener = new RadioListener();
             try {
@@ -322,6 +351,9 @@ public final class GuardService extends Service {
                 : wifi ? "Wi-Fi" : mobile ? radio : cellular ? "Other cellular" : "Unknown";
         observe(wall, now, observation);
         handler.postDelayed(observationTick, 30000);
+        if (fallbackEstimator.isActive()) {
+            fallbackEstimator.sample(TrafficStats.getMobileRxBytes(), TrafficStats.getMobileTxBytes(), mobile);
+        }
         boolean hadIncident = policy.hasOpenIncident();
         long pendingDeadline = policy.deadline();
         String event = policy.update(radio, eligible, now, drop, recovery);
@@ -353,6 +385,7 @@ public final class GuardService extends Service {
                 long start = pendingDeadline > 0 ? wall - (now - pendingDeadline + drop) : wall;
                 if (event.equals("Switched to 4G") || incidentId == null) {
                     incidentId = java.util.UUID.randomUUID().toString();
+                    fallbackEstimator.start(TrafficStats.getMobileRxBytes(), TrafficStats.getMobileTxBytes());
                 }
                 String linkedIncident = incidentId;
                 persist(history -> incidentRow = history.add(start, "Switched to 4G", reason,
@@ -380,7 +413,10 @@ public final class GuardService extends Service {
                     offlineSinceElapsed, now, 30_000L, outageAlerted)) {
                 outageAlerted = true;
                 if (!quietNow) {
+                    quietOutagePending = false;
                     notifications.notify(NOTIFY_OUTAGE, notification("drops", "No internet connection", false));
+                } else {
+                    quietOutagePending = true;
                 }
                 int obsSub = subscription;
                 persist(history -> history.add(wall, "Sustained outage detected",
@@ -388,6 +424,7 @@ public final class GuardService extends Service {
                         "connectivity_policy", null));
             }
         } else {
+            quietOutagePending = false;
             if (outageAlerted) {
                 notifications.cancel(NOTIFY_OUTAGE);
                 outageAlerted = false;
@@ -400,12 +437,16 @@ public final class GuardService extends Service {
         boolean roamingNow = listener != null && listener.roaming;
         if (!roamingNow) {
             lastRoamingSub = -1;
+            quietRoamingPending = false;
         } else if (Policy.roamingAlertDue(prefs.getBoolean("roamingAlert", false), eligibleEnv, true,
                 subscription, lastRoamingSub, lastRoamingAtElapsed, now)) {
             lastRoamingSub = subscription;
             lastRoamingAtElapsed = now;
             if (!quietNow) {
+                quietRoamingPending = false;
                 notifications.notify(NOTIFY_ROAMING, notification("drops", "Roaming active on " + simLabel, false));
+            } else {
+                quietRoamingPending = true;
             }
             int obsSub = subscription;
             persist(history -> history.add(wall, "Roaming active on " + simLabel,
@@ -416,7 +457,14 @@ public final class GuardService extends Service {
                 : new int[]{NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE};
         String detail = listener != null ? NetworkSnapshot.radioDetailLabel(listener.inService, listener.display)
                 : (wifi ? "Wi-Fi" : offlineNow ? "Offline" : "Unavailable");
-        snapshot = new NetworkSnapshot(simLabel, detail, sig[0], sig[1], sig[2], roamingNow, wall, true);
+        long displayElapsed = listener != null ? listener.displayAtElapsed : 0L;
+        long signalElapsed = listener != null ? listener.signalAtElapsed : 0L;
+        long serviceElapsed = listener != null ? listener.serviceAtElapsed : 0L;
+        long latestElapsed = Math.max(displayElapsed, Math.max(signalElapsed, serviceElapsed));
+        long latestWall = listener != null
+                ? Math.max(listener.displayAtWall, Math.max(listener.signalAtWall, listener.serviceAtWall)) : 0L;
+        snapshot = new NetworkSnapshot(subscription, simLabel, detail, sig[0], sig[1], sig[2], roamingNow,
+                latestWall, latestElapsed, displayElapsed, signalElapsed, serviceElapsed, true);
         if (Policy.deferredFallbackDue(quietFallbackPending, quietNow, policy.hasOpenIncident(), eligible, radio)) {
             quietFallbackPending = false;
             if (prefs.getBoolean("checkIn", true)) {
@@ -427,6 +475,14 @@ public final class GuardService extends Service {
             } else {
                 notifications.notify(NOTIFY_ALERT, notification("drops", "Switched to 4G", false));
             }
+        }
+        if (Policy.deferredOutageDue(quietOutagePending, quietNow, prefs.getBoolean("outageAlert", false), eligibleEnv, offlineNow)) {
+            quietOutagePending = false;
+            notifications.notify(NOTIFY_OUTAGE, notification("drops", "No internet connection", false));
+        }
+        if (Policy.deferredRoamingDue(quietRoamingPending, quietNow, prefs.getBoolean("roamingAlert", false), eligibleEnv, roamingNow, subscription)) {
+            quietRoamingPending = false;
+            notifications.notify(NOTIFY_ROAMING, notification("drops", "Roaming active on " + simLabel, false));
         }
         String network = route == null ? "Offline" : captive ? "Sign-in required" :
                 vpn ? "VPN connected" : !validated ? "Internet not verified" :
@@ -451,7 +507,7 @@ public final class GuardService extends Service {
             }
             handler.postDelayed(tick, Math.max(1, nextFallbackReminderAt - now));
         }
-        if (quietFallbackPending && quietNow) {
+        if ((quietFallbackPending || quietOutagePending || quietRoamingPending) && quietNow) {
             long quietEndDelay = Policy.quietEndDelayMillis(java.time.ZonedDateTime.now(),
                     prefs.getInt("quietStart", 22 * 60), prefs.getInt("quietEnd", 7 * 60));
             if (quietEndDelay > 0) handler.postDelayed(tick, quietEndDelay);
@@ -483,7 +539,7 @@ public final class GuardService extends Service {
     }
 
     private void createDropChannel(NotificationManager manager) {
-        manager.createNotificationChannel(new NotificationChannel("drops", "4G fallback alerts", NotificationManager.IMPORTANCE_HIGH));
+        GuardNotifications.createDropChannel(this, manager);
     }
 
     private void observe(long wall, long elapsed, String type) {
@@ -497,7 +553,8 @@ public final class GuardService extends Service {
                 if (!prior.equals(type) || elapsedDelta >= 30000 || clockChanged) {
                     long end = ActivityData.observationEnd(start, wall + intervalOffset, elapsedDelta);
                     boolean recordGap = !clockChanged && !suppressNextObservationGap;
-                    persist(history -> history.observe(start, end, prior, intervalOffset, recordGap));
+                    int obsSub = subscription;
+                    persist(history -> history.observe(start, end, prior, intervalOffset, recordGap, obsSub));
                     suppressNextObservationGap = false;
                     if (clockChanged) {
                         observationOffset = end - wall;
@@ -535,9 +592,15 @@ public final class GuardService extends Service {
     }
 
     private void endIncident(long wall, String reason) {
+        String closingIncident = incidentId;
+        long estBytes = fallbackEstimator.finishAndReset();
         incidentId = null;
         persist(history -> {
             if (incidentRow != 0) history.closeIncident(incidentRow, wall, reason);
+            if (closingIncident != null && estBytes >= 0L) {
+                history.add(wall, "Estimated fallback mobile traffic: " + Formatters.formatDecimalBytes(estBytes),
+                        "Estimate only", "fallback_traffic", null, null, subscription, "traffic_stats", closingIncident);
+            }
             incidentRow = 0;
         });
     }
@@ -558,11 +621,84 @@ public final class GuardService extends Service {
         boolean legacyDaily = prefs.getBoolean("budgetDaily", true);
         long dailyLimit = prefs.getLong("budgetDailyMb", legacyDaily ? legacyLimit : 0);
         long monthlyLimit = prefs.getLong("budgetMonthlyMb", legacyDaily ? 0 : legacyLimit);
-        if (dailyLimit <= 0 && monthlyLimit <= 0) return;
+        var appBudgets = AppBudgetStore.list(this);
+        boolean weeklyDue = WeeklySummary.isDue(
+                prefs.getBoolean(GuardPrefs.KEY_WEEKLY_SUMMARY, false),
+                prefs.getLong(GuardPrefs.KEY_LAST_WEEKLY_SUMMARY, 0L),
+                System.currentTimeMillis());
+        if (dailyLimit <= 0 && monthlyLimit <= 0 && appBudgets.isEmpty() && !weeklyDue) return;
         handler.postDelayed(budgetTick, 15 * 60000L);
         disk.execute(() -> {
             if (dailyLimit > 0) checkBudgetLimit(prefs, dailyLimit, 0, "daily");
             if (monthlyLimit > 0) checkBudgetLimit(prefs, monthlyLimit, prefs.getInt("resetDay", 1), "monthly");
+            if (!appBudgets.isEmpty()) checkAppBudgets(prefs, appBudgets);
+            if (weeklyDue) deliverWeeklySummary(prefs);
+        });
+    }
+
+    private void checkAppBudgets(SharedPreferences prefs, java.util.List<AppBudgetStore.AppBudget> budgets) {
+        if (!Usage.allowed(this)) return;
+        var now = java.time.ZonedDateTime.now();
+        long dayFrom = Usage.periodStart(now, 0).toInstant().toEpochMilli();
+        long monthFrom = Usage.periodStart(now, prefs.getInt("resetDay", 1)).toInstant().toEpochMilli();
+        long until = now.toInstant().toEpochMilli();
+        var dayUsage = AppUsageRepository.query(this, dayFrom, until);
+        var monthUsage = AppUsageRepository.query(this, monthFrom, until);
+        handler.post(() -> {
+            if (!running || !notifications.areNotificationsEnabled()
+                    || notifications.getNotificationChannel("budget").getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+            for (var budget : budgets) {
+                if (budget.dailyMb() > 0 && dayUsage.available()) {
+                    for (var entry : dayUsage.entries()) {
+                        if (entry.uid() == budget.uid()) {
+                            int level = AppBudgetStore.threshold(entry.mobileTotal(), budget.dailyMb(), budget.warnPercent());
+                            String cycle = "daily/" + dayFrom + "/" + budget.dailyMb();
+                            if (AppBudgetStore.shouldNotify(this, budget.uid(), "daily", cycle, level)) {
+                                notifications.notify(100 + Math.abs(budget.uid() % 1000),
+                                        notification("budget", budget.label() + " daily mobile budget: " + level + "% reached", false));
+                            }
+                            break;
+                        }
+                    }
+                }
+                if (budget.monthlyMb() > 0 && monthUsage.available()) {
+                    for (var entry : monthUsage.entries()) {
+                        if (entry.uid() == budget.uid()) {
+                            int level = AppBudgetStore.threshold(entry.mobileTotal(), budget.monthlyMb(), budget.warnPercent());
+                            String cycle = "monthly/" + monthFrom + "/" + budget.monthlyMb();
+                            if (AppBudgetStore.shouldNotify(this, budget.uid(), "monthly", cycle, level)) {
+                                notifications.notify(200 + Math.abs(budget.uid() % 1000),
+                                        notification("budget", budget.label() + " monthly mobile budget: " + level + "% reached", false));
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private void deliverWeeklySummary(SharedPreferences prefs) {
+        long until = System.currentTimeMillis();
+        long from = until - 7L * 24L * 60L * 60L * 1000L;
+        var history = History.get(this);
+        var summary = history.summary(from, until);
+        var intervals = history.observations(from, until);
+        var entries = history.recent();
+        var report = StabilityAnalytics.compute(summary, intervals, entries, from, until, java.time.ZoneId.systemDefault());
+        var usage = Usage.readRange(this, from, until);
+        String topApp = null;
+        if (Usage.allowed(this)) {
+            var appQuery = AppUsageRepository.query(this, from, until);
+            var sorted = AppUsageRepository.filterAndSort(appQuery.entries(),
+                    AppUsageRepository.TransportFilter.MOBILE, AppUsageRepository.SortOrder.HIGHEST, false, "");
+            if (!sorted.isEmpty()) topApp = sorted.get(0).label();
+        }
+        String body = WeeklySummary.formatNotificationBody(report, usage.mobile(), topApp);
+        handler.post(() -> {
+            if (!running || isQuiet(prefs) || !notifications.areNotificationsEnabled()) return;
+            prefs.edit().putLong(GuardPrefs.KEY_LAST_WEEKLY_SUMMARY, until).apply();
+            notifications.notify(10, notification("status", "Weekly 5G summary: " + body, false));
         });
     }
 
@@ -606,20 +742,8 @@ public final class GuardService extends Service {
     }
 
     private Notification notification(String channel, String title, boolean ongoing) {
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder builder = new Notification.Builder(this, channel)
-                .setSmallIcon(R.drawable.ic_signal).setContentTitle(title).setContentIntent(open)
-                .setOnlyAlertOnce(ongoing).setOngoing(ongoing).setAutoCancel(!ongoing);
-        if (ongoing) {
-            boolean paused = pauseUntil(this) > System.currentTimeMillis();
-            builder.addAction(new Notification.Action.Builder(null, paused ? "Resume" : "Pause 1 hour",
-                    command(paused ? RESUME : PAUSE, 1)).build());
-            builder.addAction(new Notification.Action.Builder(null, "Stop", command(STOP, 2)).build());
-        }
-        return builder.build();
-    }
-    private PendingIntent command(String action, int id) {
-        return PendingIntent.getService(this, id, new Intent(this, GuardService.class).setAction(action), PendingIntent.FLAG_IMMUTABLE);
+        boolean paused = pauseUntil(this) > System.currentTimeMillis();
+        return GuardNotifications.build(this, channel, title, ongoing, paused);
     }
     private void publish() {
         GuardWidgetProvider.requestUpdate(this);

@@ -4,15 +4,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-final class ActivityData {
-    static final List<String> CONNECTIONS = List.of("5G", "4G", "Other cellular", "Wi-Fi", "Offline", "Unknown");
-    record Interval(long start, long end, String connection, long clockOffset) {
-        Interval(long start, long end, String connection) { this(start, end, connection, 0); }
+public final class ActivityData {
+    public static final List<String> CONNECTIONS = List.of("5G", "4G", "Other cellular", "Wi-Fi", "Offline", "Unknown");
+    public record Interval(long start, long end, String connection, long clockOffset) {
+        public Interval(long start, long end, String connection) { this(start, end, connection, 0); }
     }
-    record Gap(long start, long end, long clockOffset) {
-        Gap(long start, long end) { this(start, end, 0); }
+    public record Gap(long start, long end, long clockOffset) {
+        public Gap(long start, long end) { this(start, end, 0); }
     }
-    record Summary(Map<String, Long> durations, long observed, long gaps) {}
+    public record Summary(Map<String, Long> durations, long observed, long gaps) {}
 
     static boolean wallClockChanged(long wallDelta, long elapsedDelta) {
         return elapsedDelta < 0 || Math.abs(wallDelta - elapsedDelta) > 2000;
@@ -71,7 +71,7 @@ final class ActivityData {
         return total;
     }
 
-    static String csv(String... cells) {
+    public static String csv(String... cells) {
         var row = new java.util.StringJoiner(",");
         for (String cell : cells) {
             String value = cell == null ? "" : cell;
