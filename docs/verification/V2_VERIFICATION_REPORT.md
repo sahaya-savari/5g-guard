@@ -2,7 +2,7 @@
 
 ## Automated Verification (Completed)
 
-- **Unit Tests**: 45 unit tests across 14 test classes (0 failures, 0 errors, 0 skipped):
+- **Unit Tests**: 43 unit tests across 14 test classes (0 failures, 0 errors, 0 skipped):
   - `ActivityDataTest`, `AppUpdatesTest`, `CheckInActionTest`, `HistoryMigrationTest` (v1 -> v9), `NetworkSnapshotTest`, `PolicyTest`, `UiComponentsTest`, `UsageTest`
   - `MonitoringHealthTest`, `FormattersTest`, `StabilityAnalyticsTest`, `IncidentGroupTest`, `FallbackTrafficEstimatorTest`, `AppBudgetStoreTest`, `WeeklySummaryTest`, `BackupManagerTest`, `DiagnosticReportTest`, `LibreSpeedHttpEngineTest`
 - **Android Lint (`lintDebug`)**: 0 errors.
