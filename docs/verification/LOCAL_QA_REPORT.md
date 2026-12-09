@@ -6,9 +6,9 @@
 
 ## 1. Automated Verification Summary
 
-- **Unit Tests (`.\gradlew.bat test`)**: **54 tests across 24 classes** passed (`failures=0`, `errors=0`, `skipped=0`).
+- **Unit Tests (`.\gradlew.bat test`)**: **55 tests across 24 classes** passed (`failures=0`, `errors=0`, `skipped=0`).
 - **Instrumentation Tests (`.\gradlew.bat connectedDebugAndroidTest` on `Medium_Phone_API_37.0(AVD) - 17`)**: **1/1 completed** (`0 skipped`, `0 failed`).
-- **Android Lint (`.\gradlew.bat lintDebug`)**: **0 errors**, 23 warnings.
+- **Android Lint (`.\gradlew.bat lintDebug`)**: **0 errors**, **0 warnings**.
 - **Website Build (`python tools/build_website.py`)**: `8 pages, 15 files, build\website-dist`.
 - **Typography Scan**: **0** em-dashes or en-dashes across maintained v2.0.0 app, website, and documentation files.
 
@@ -26,16 +26,17 @@ Captured and visually inspected 8 PNG screenshots in `docs/verification/emulator
 
 ## 3. Signed Release Candidate Artifacts
 
-- **APK (`app/build/outputs/apk/release/app-release.apk`)**: `2,533,786` bytes
-  - SHA-256: `A66424524B27B321CE446702E7CCAE800F4EC1CC3B378A7C3D86A604ED8EEC94`
+- **APK (`app/build/outputs/apk/release/app-release.apk`)**: `2,813,798` bytes
+  - SHA-256: `4B4CD88EC3873678991BDB22309D9FD9A5DC9E1A36AADAE0E1CF73F4326E539F`
   - `apksigner verify`: `Verifies` (APK Signature Scheme v2, `CN=5G Guard Release`, cert SHA-256 `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`)
-- **AAB (`app/build/outputs/bundle/release/app-release.aab`)**: `855,304` bytes
-  - SHA-256: `1FC0BB8D025D91BD489DC14E416DA62102DEA74F31F2D03A1B15B2E61718DCCB`
+- **AAB (`app/build/outputs/bundle/release/app-release.aab`)**: `1,114,149` bytes
+  - SHA-256: `CFD3BEC40839E282B895D0741E98CE59334268FAA1811E628E35D583A3C6CAAE`
   - `jarsigner -verify`: `jar verified.`
 
 ## 4. Evidence Matrices
 
 - `docs/planning/V2_REQUIREMENTS_MATRIX.md`
+- `docs/verification/COMPONENT_INTERACTION_MATRIX.md`
 - `docs/verification/SCREEN_BY_SCREEN_MATRIX.md`
 - `docs/verification/VISUALIZATION_VERIFICATION_MATRIX.md`
 - `docs/verification/EDGE_CASE_VERIFICATION_MATRIX.md`
