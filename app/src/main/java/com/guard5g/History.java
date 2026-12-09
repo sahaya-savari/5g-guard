@@ -9,12 +9,37 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class History extends SQLiteOpenHelper {
-    record Entry(long time, String title, Long end, String suppression) {}
+    private static final int DATABASE_VERSION = 7;
+    record Entry(long time, String title, Long end, String suppression, String eventType,
+                 String oldState, String newState, Integer subscription, String source, String incidentId) {}
     static final String[] V2 = {
             "ALTER TABLE events ADD COLUMN end_time INTEGER",
             "ALTER TABLE events ADD COLUMN suppression TEXT",
             "CREATE TABLE observations (start INTEGER PRIMARY KEY, end INTEGER NOT NULL, connection TEXT NOT NULL)",
             "CREATE TABLE observation_gaps (start INTEGER PRIMARY KEY, end INTEGER NOT NULL)"
+    };
+    static final String[] V3 = {
+            "ALTER TABLE events ADD COLUMN event_type TEXT",
+            "ALTER TABLE events ADD COLUMN old_state TEXT",
+            "ALTER TABLE events ADD COLUMN new_state TEXT",
+            "ALTER TABLE events ADD COLUMN subscription_id INTEGER",
+            "UPDATE events SET event_type='legacy' WHERE event_type IS NULL"
+    };
+    static final String[] V4 = {
+            "ALTER TABLE events ADD COLUMN source TEXT",
+            "ALTER TABLE events ADD COLUMN incident_id TEXT"
+    };
+    static final String[] V5 = {
+            "CREATE INDEX observations_end_idx ON observations(end)"
+    };
+    static final String[] V6 = {
+            "ALTER TABLE observations ADD COLUMN clock_offset INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE observation_gaps ADD COLUMN clock_offset INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE events ADD COLUMN clock_offset INTEGER NOT NULL DEFAULT 0"
+    };
+    static final String[] V7 = {
+            "CREATE TABLE clock_state (id INTEGER PRIMARY KEY CHECK (id=1), clock_offset INTEGER NOT NULL, needs_reconcile INTEGER NOT NULL)",
+            "INSERT INTO clock_state (id,clock_offset,needs_reconcile) VALUES (1,COALESCE((SELECT clock_offset FROM (SELECT clock_offset,end AS timeline_position,1 AS priority,start AS tie_breaker FROM observations UNION ALL SELECT clock_offset,end AS timeline_position,0 AS priority,start AS tie_breaker FROM observation_gaps UNION ALL SELECT clock_offset,time+clock_offset AS timeline_position,2 AS priority,id AS tie_breaker FROM events WHERE event_type='clock_adjustment') ORDER BY timeline_position DESC,priority DESC,tie_breaker DESC LIMIT 1),0),1)"
     };
     private static final long RETENTION = 30L * 24 * 60 * 60 * 1000;
     private static History instance;
@@ -22,32 +47,107 @@ final class History extends SQLiteOpenHelper {
         if (instance == null) instance = new History(context.getApplicationContext());
         return instance;
     }
-    private History(Context context) { super(context, "history.db", null, 2); }
+    private History(Context context) { super(context, "history.db", null, DATABASE_VERSION); }
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE events (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, title TEXT NOT NULL)");
-        onUpgrade(db, 1, 2);
+        for (String statement : migrations(1, DATABASE_VERSION)) db.execSQL(statement);
     }
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 2) for (String statement : V2) db.execSQL(statement);
+        for (String statement : migrations(oldVersion, newVersion)) db.execSQL(statement);
+    }
+    static List<String> migrations(int oldVersion, int newVersion) {
+        List<String> statements = new ArrayList<>();
+        if (oldVersion < 2 && newVersion >= 2) for (String statement : V2) statements.add(statement);
+        if (oldVersion < 3 && newVersion >= 3) for (String statement : V3) statements.add(statement);
+        if (oldVersion < 4 && newVersion >= 4) for (String statement : V4) statements.add(statement);
+        if (oldVersion < 5 && newVersion >= 5) for (String statement : V5) statements.add(statement);
+        if (oldVersion < 6 && newVersion >= 6) for (String statement : V6) statements.add(statement);
+        if (oldVersion < 7 && newVersion >= 7) for (String statement : V7) statements.add(statement);
+        return statements;
     }
     synchronized void add(String title) {
         add(System.currentTimeMillis(), title, null);
     }
     synchronized long add(long now, String title, String suppression) {
+        return add(now, title, suppression, "user_action", null, null, null, "app", null);
+    }
+
+    synchronized long transition(long now, String from, String to, Integer subscription, String source, String incidentId) {
+        return add(now, from + " -> " + to, null, "radio_transition", from, to, subscription, source, incidentId);
+    }
+
+    synchronized long add(long now, String title, String suppression, String eventType,
+                          String oldState, String newState, Integer subscription) {
+        return add(now, title, suppression, eventType, oldState, newState, subscription, "app", null);
+    }
+
+    synchronized long add(long now, String title, String suppression, String eventType,
+                          String oldState, String newState, Integer subscription, String source, String incidentId) {
+        return add(now, title, suppression, eventType, oldState, newState, subscription, source, incidentId, 0);
+    }
+
+    synchronized long clockAdjustment(long now, long offset, String oldState, String newState,
+                                      Integer subscription, String incidentId) {
+        return add(now, "System clock changed; connection-time timestamps may be shifted", null,
+                "clock_adjustment", oldState, newState, subscription, "observation_clock", incidentId, offset);
+    }
+
+    private synchronized long add(long now, String title, String suppression, String eventType,
+                                 String oldState, String newState, Integer subscription, String source,
+                                 String incidentId, long clockOffset) {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put("time", now);
         values.put("title", title);
         values.put("suppression", suppression);
+        values.put("event_type", eventType);
+        values.put("old_state", oldState);
+        values.put("new_state", newState);
+        if (subscription == null) values.putNull("subscription_id");
+        else values.put("subscription_id", subscription);
+        values.put("source", source);
+        values.put("incident_id", incidentId);
+        values.put("clock_offset", clockOffset);
         db.beginTransaction();
         try {
             long id = db.insertOrThrow("events", null, values);
+            if ("clock_adjustment".equals(eventType)) {
+                db.execSQL("UPDATE clock_state SET clock_offset=?,needs_reconcile=0 WHERE id=1", new Object[]{clockOffset});
+            }
             db.delete("events", "time < ?", new String[]{Long.toString(now - RETENTION)});
             db.setTransactionSuccessful();
             return id;
         } finally {
             db.endTransaction();
         }
+    }
+    synchronized long latestClockOffset(Long fallback) {
+        SQLiteDatabase db = getWritableDatabase();
+        long storedOffset;
+        boolean needsReconcile;
+        try (Cursor rows = db.rawQuery(
+                "SELECT clock_offset,needs_reconcile FROM clock_state WHERE id=1", null)) {
+            if (!rows.moveToFirst()) return fallback == null ? 0 : fallback;
+            storedOffset = rows.getLong(0);
+            needsReconcile = rows.getInt(1) != 0;
+        }
+        boolean hasHistory = needsReconcile && hasClockHistory(db);
+        long restoredOffset = restoreClockOffset(storedOffset, needsReconcile, hasHistory, fallback);
+        if (needsReconcile) {
+            db.execSQL("UPDATE clock_state SET clock_offset=?,needs_reconcile=0 WHERE id=1",
+                    new Object[]{restoredOffset});
+        }
+        return restoredOffset;
+    }
+    private static boolean hasClockHistory(SQLiteDatabase db) {
+        try (Cursor rows = db.rawQuery(
+                "SELECT EXISTS(SELECT 1 FROM events WHERE event_type='clock_adjustment') OR EXISTS(SELECT 1 FROM observations WHERE clock_offset<>0) OR EXISTS(SELECT 1 FROM observation_gaps WHERE clock_offset<>0)",
+                null)) {
+            return rows.moveToFirst() && rows.getInt(0) != 0;
+        }
+    }
+    static long restoreClockOffset(long storedOffset, boolean needsReconcile, boolean hasClockHistory, Long fallback) {
+        return needsReconcile && !hasClockHistory && fallback != null ? fallback : storedOffset;
     }
     synchronized void closeIncident(long id, long end, String reason) {
         ContentValues values = new ContentValues();
@@ -60,22 +160,39 @@ final class History extends SQLiteOpenHelper {
     }
 
     synchronized void observe(long start, long end, String connection) {
+        observe(start, end, connection, 0, true);
+    }
+    synchronized void observe(long start, long end, String connection, boolean recordGap) {
+        observe(start, end, connection, 0, recordGap);
+    }
+    synchronized void observe(long start, long end, String connection, long clockOffset, boolean recordGap) {
         if (end <= start) return;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            try (Cursor last = db.rawQuery("SELECT start,end,connection FROM observations ORDER BY start DESC LIMIT 1", null)) {
+            try (Cursor last = db.rawQuery("SELECT start,end,connection,clock_offset FROM observations ORDER BY end DESC LIMIT 1", null)) {
                 if (last.moveToFirst()) {
                     long lastEnd = last.getLong(1);
-                    if (lastEnd == start && connection.equals(last.getString(2))) {
+                    ActivityData.Interval interval = ActivityData.nonOverlappingInterval(start, end, connection, lastEnd);
+                    if (interval == null) {
+                        db.setTransactionSuccessful();
+                        return;
+                    }
+                    start = interval.start();
+                    end = interval.end();
+                    if (lastEnd == start && connection.equals(last.getString(2)) && clockOffset == last.getLong(3)) {
                         db.execSQL("UPDATE observations SET end=? WHERE start=?", new Object[]{end, last.getLong(0)});
                         db.setTransactionSuccessful();
                         return;
                     }
-                    if (lastEnd < start) db.execSQL("INSERT OR IGNORE INTO observation_gaps VALUES (?,?)", new Object[]{lastEnd, start});
+                    if (recordGap && lastEnd < start) {
+                        db.execSQL("INSERT OR IGNORE INTO observation_gaps (start,end,clock_offset) VALUES (?,?,?)",
+                                new Object[]{lastEnd, start, clockOffset});
+                    }
                 }
             }
-            db.execSQL("INSERT OR REPLACE INTO observations VALUES (?,?,?)", new Object[]{start, end, connection});
+            db.execSQL("INSERT OR REPLACE INTO observations (start,end,connection,clock_offset) VALUES (?,?,?,?)",
+                    new Object[]{start, end, connection, clockOffset});
             db.delete("observations", "end < ?", new String[]{Long.toString(end - RETENTION)});
             db.delete("observation_gaps", "end < ?", new String[]{Long.toString(end - RETENTION)});
             db.setTransactionSuccessful();
@@ -84,17 +201,37 @@ final class History extends SQLiteOpenHelper {
 
     synchronized ActivityData.Summary summary(long from, long until) {
         List<ActivityData.Interval> intervals = new ArrayList<>();
-        try (Cursor rows = getReadableDatabase().rawQuery("SELECT start,end,connection FROM observations WHERE end>? AND start<? ORDER BY start",
-                new String[]{Long.toString(from), Long.toString(until)})) {
-            while (rows.moveToNext()) intervals.add(new ActivityData.Interval(rows.getLong(0), rows.getLong(1), rows.getString(2)));
+        SQLiteDatabase db = getReadableDatabase();
+        long minimumOffset = 0, maximumOffset = 0;
+        try (Cursor offsets = db.rawQuery("SELECT MIN(clock_offset),MAX(clock_offset) FROM observations", null)) {
+            if (offsets.moveToFirst() && !offsets.isNull(0)) {
+                minimumOffset = offsets.getLong(0);
+                maximumOffset = offsets.getLong(1);
+            }
         }
-        return ActivityData.summarize(intervals, from, until);
+        try (Cursor rows = db.rawQuery("SELECT start,end,connection,clock_offset FROM observations WHERE end>? AND start<? ORDER BY start",
+                new String[]{Long.toString(from + minimumOffset), Long.toString(until + maximumOffset)})) {
+            while (rows.moveToNext()) intervals.add(ActivityData.observationInterval(
+                    rows.getLong(0), rows.getLong(1), rows.getLong(3), rows.getString(2)));
+        }
+        List<ActivityData.Gap> gaps = new ArrayList<>();
+        try (Cursor rows = db.rawQuery("SELECT start,end,clock_offset FROM observation_gaps", null)) {
+            while (rows.moveToNext()) gaps.add(new ActivityData.Gap(rows.getLong(0), rows.getLong(1), rows.getLong(2)));
+        }
+        gaps.sort(java.util.Comparator.comparingLong(ActivityData.Gap::start));
+        return ActivityData.summarize(intervals, gaps, from, until);
     }
     synchronized List<Entry> recent() {
         List<Entry> items = new ArrayList<>();
-        try (Cursor rows = getReadableDatabase().query("events", new String[]{"time", "title", "end_time", "suppression"}, "time >= ?",
+        try (Cursor rows = getReadableDatabase().query("events",
+                new String[]{"time", "title", "end_time", "suppression", "event_type", "old_state", "new_state",
+                        "subscription_id", "source", "incident_id"},
+                "time >= ?",
                 new String[]{Long.toString(System.currentTimeMillis() - RETENTION)}, null, null, "time DESC, id DESC", "200")) {
-            while (rows.moveToNext()) items.add(new Entry(rows.getLong(0), rows.getString(1), rows.isNull(2) ? null : rows.getLong(2), rows.getString(3)));
+            while (rows.moveToNext()) items.add(new Entry(rows.getLong(0), rows.getString(1),
+                    rows.isNull(2) ? null : rows.getLong(2), rows.getString(3), rows.getString(4),
+                    rows.getString(5), rows.getString(6), rows.isNull(7) ? null : rows.getInt(7),
+                    rows.getString(8), rows.getString(9)));
         }
         return items;
     }

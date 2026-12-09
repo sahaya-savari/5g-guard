@@ -1,5 +1,7 @@
 # 5G Guard network feature plan
 
+See [PHASES.md](PHASES.md) for current delivery status and priorities. The feature details below provide the original planning context.
+
 Keep Home focused on the current connection and one useful action. Put measurements and history in Activity, and alert preferences in Settings.
 
 | Order | Feature | User benefit |

@@ -26,6 +26,30 @@ final class Policy {
         return until > wall && until != Long.MAX_VALUE ? until - wall : 0;
     }
 
+    static boolean fallbackReminderDue(boolean incidentOpen, boolean stayOn4g, boolean eligible,
+                                       String reportedRadio, long now, long nextReminder) {
+        return incidentOpen && !stayOn4g && eligible && "4G".equals(reportedRadio) && now >= nextReminder;
+    }
+
+    static boolean deferredFallbackDue(boolean pending, boolean quiet, boolean incidentOpen,
+                                       boolean eligible, String reportedRadio) {
+        return pending && !quiet && incidentOpen && eligible && "4G".equals(reportedRadio);
+    }
+
+    static boolean outageDue(boolean enabled, boolean eligibleEnv, boolean offline,
+                             long offlineSinceElapsed, long nowElapsed, long delayMs, boolean alerted) {
+        return enabled && eligibleEnv && offline && !alerted
+                && offlineSinceElapsed > 0 && nowElapsed - offlineSinceElapsed >= delayMs;
+    }
+
+    static boolean roamingAlertDue(boolean enabled, boolean eligibleEnv, boolean roaming,
+                                   int subscription, int lastAlertedSub,
+                                   long lastAlertAtElapsed, long nowElapsed) {
+        if (!enabled || !eligibleEnv || !roaming || subscription == -1) return false;
+        if (subscription == lastAlertedSub && nowElapsed - lastAlertAtElapsed < 6 * 3600_000L) return false;
+        return true;
+    }
+
     String update(String radio, boolean eligible, long now, long dropDelay, long recoveryDelay) {
         if (!eligible || (!radio.equals("5G") && !radio.equals("4G"))) {
             reset();
@@ -64,6 +88,18 @@ final class Policy {
         if (startMinute == endMinute) return false;
         if (startMinute < endMinute) return minuteOfDay >= startMinute && minuteOfDay < endMinute;
         return minuteOfDay >= startMinute || minuteOfDay < endMinute;
+    }
+
+    static long quietEndDelayMillis(java.time.ZonedDateTime now, int startMinute, int endMinute) {
+        if (startMinute < 0 || startMinute >= 1440 || endMinute < 0 || endMinute >= 1440
+                || startMinute == endMinute) return 0;
+        int minuteOfDay = now.getHour() * 60 + now.getMinute();
+        if (!isQuiet(minuteOfDay, startMinute, endMinute)) return 0;
+        java.time.ZonedDateTime boundary = now.withHour(endMinute / 60).withMinute(endMinute % 60)
+                .withSecond(0).withNano(0);
+        if (startMinute > endMinute && minuteOfDay >= startMinute) boundary = boundary.plusDays(1);
+        if (!boundary.isAfter(now)) boundary = boundary.plusDays(1);
+        return java.time.Duration.between(now, boundary).toMillis();
     }
 
     void changedRadio() { deadline = 0; }

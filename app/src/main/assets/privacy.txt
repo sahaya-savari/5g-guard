@@ -1,14 +1,14 @@
 5G Guard privacy policy
-Effective 6 December 2026
+Reviewed 8 December 2026 for the unreleased v1.1.0 source
 
-5G Guard has no account, advertising, payment, or analytics features. Connection changes, alert preferences, and data budgets are stored on your device. Connection history shows events from the last 30 days. You can clear it or export it using Android’s file picker.
+5G Guard has no accounts, ads, payments, analytics, or advertising SDKs. Monitoring observations, incident history, alert preferences, retry actions, and budgets are stored on your device. History is retained locally for up to 30 days. You can clear or explicitly export it using Android’s file picker.
 
-Phone access lets the app observe the active data SIM, reported network changes, and supported call state. Notifications deliver ongoing status and reminders. The foreground service keeps monitoring active after you leave the app.
+Phone access is used while monitoring is enabled to read Android-reported cellular state, the active data SIM and supported call state. Notifications show monitoring status and alerts. Optional Usage Access reads Android-reported device-level mobile and Wi-Fi totals for charts and budgets. Totals can be delayed or aggregate SIMs; they are not exact carrier-billed 4G/5G usage. These features do not send history, SIM identifiers, budgets, or usage totals to a server.
 
-Optional Usage Access lets the app read Android’s device-level mobile and Wi-Fi byte totals. The app uses mobile totals to check budgets while monitoring. The totals are kept on the device and may aggregate multiple SIMs. You can revoke access in Android settings.
+Passive monitoring uses Android telephony and connectivity callbacks and local storage. It does not run internet checks, speed tests, location services, or background update checks. Live traffic reads Android byte counters locally.
 
-When you choose Run check, the app sends three HTTPS requests to connectivitycheck.gstatic.com. The endpoint sees ordinary request metadata such as your IP address. The app sends no history or budget information with the requests.
+If you choose Run connection check, the app sends up to three HTTPS HEAD requests to connectivitycheck.gstatic.com. If you request Check for updates, the app contacts the GitHub Releases API; choosing Download fetches the APK from GitHub. Those services necessarily receive your source IP address and ordinary request metadata and may process or retain it under their own policies. 5G Guard sends no local history, usage, budget, SIM, or test-result data with these requests. These external services are not controlled by the app, so the app cannot promise their retention behavior. Android asks before installing a downloaded update.
+
+Speed test is unavailable in this build. No public or unreviewed speed-test server is contacted, and no test results are uploaded or generated. A future endpoint would transiently see your IP address and test traffic; it must pass a separate client, hosting, proxy/CDN logging, telemetry, retention, and data-cap review before the feature is enabled.
 
 Support and privacy contact: https://github.com/sahaya-savari
-
-When you request an update check, 5G Guard contacts GitHub for release metadata. Choosing Download fetches the APK from GitHub. Those services see ordinary connection metadata. No connection history is sent. Android asks before installing the update.

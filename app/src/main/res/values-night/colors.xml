@@ -1,0 +1,9 @@
+<resources>
+    <color name="guard_background">#171815</color>
+    <color name="guard_surface">#252720</color>
+    <color name="guard_ink">#F4EFE5</color>
+    <color name="guard_muted">#C0BCB0</color>
+    <color name="guard_accent">#FFAC91</color>
+    <color name="guard_on_accent">#2B0C04</color>
+    <color name="guard_hairline">#24F4EFE5</color>
+</resources>

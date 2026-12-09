@@ -4,21 +4,24 @@
 
 5G Guard is a native Android utility that alerts you when Android reports a sustained switch from 5G to 4G. It also gives you a local connection history and tools to check connectivity and monitor data usage.
 
-**Android 12 or later ? MIT licensed ? No ads, payments, accounts, or analytics**
+**Android 12 or later · MIT licensed · No ads, payments, accounts, or analytics**
 
-[Website](https://sahaya-savari.github.io/5g-guard/) ? [Releases](https://github.com/sahaya-savari/5g-guard/releases) ? [GitLab mirror](https://gitlab.com/sahaya-savari/5g-guard)
+[Website](https://sahaya-savari.github.io/5g-guard/) · [Releases](https://github.com/sahaya-savari/5g-guard/releases) · [GitLab mirror](https://gitlab.com/sahaya-savari/5g-guard)
 
 ## Features
 
 | Feature | What you can do |
 | --- | --- |
-| Connection alerts | Set drop and recovery delays, schedule quiet hours, or snooze alerts for up to four hours. Choose **I chose 4G** to quiet an intentional switch. |
-| Activity and CSV export | Review incidents, time observed on 5G, 4G, and Wi-Fi, and gaps in monitoring. Export activity using Android's file picker. |
-| Connection tools | Run a cancellable connectivity check, open Android's network settings, or access monitoring controls from the optional Quick Settings tile. |
-| Data usage and budgets | Enable Android Usage Access to view reported totals and set a mobile data budget with reminders. Android controls any supported hard data limit. |
-| Settings and information | Send a test notification, manage history, check for updates, and read the Privacy Policy, Terms and Conditions, and MIT License offline. |
+| Connection alerts | Set fallback and recovery delays, schedule quiet hours, or snooze alerts. **Retry 5G** opens an honestly labeled manual recovery guide; **Stay on 4G** suppresses reminders for that incident. Opt-in **Outage alerts** (`30 s` offline) and **Roaming reminder** are available in **Settings**. |
+| Network details & widget | Expand **Network details** on Home for carrier/SIM, `5G SA`/`5G NSA`/`LTE` detail, device-reported `RSRP`/`RSRQ`/`SINR`, roaming, and freshness. Pin the warm-themed home-screen widget from **Settings → Monitoring → Add home-screen widget**. |
+| Activity and CSV export | Review **Overview** / **Usage** segmented views, observed connection time, separate monitoring gaps with explicit gap reasons, incident outcomes, filtered history, and RFC 4180 CSV export via Android's file picker. |
+| Connection tools | Use the 10-tile Home grid: **Live traffic**, foreground-only **Live signal**, cancellable **Connection check**, **Network mode**, **Monitoring diagnostics**, **Streaming guide**, **Data calculator**, **Data usage and budgets**, **Export activity**, and **Speed test** (honestly marked unavailable). |
+| Data usage and budgets | Enable Android Usage Access to view Android-reported totals and set independent daily/monthly warning budgets. Android controls any supported hard data limit. |
+| Settings and information | Six categorized settings pages with unique icons, test notification, reboot/update gap recovery (`BootReceiver`), manual GitHub Releases update check, and offline Privacy Policy, Terms, and MIT License. |
 
 Available readings and network modes depend on your phone, carrier, and Android version. Usage totals may be delayed or combine SIMs.
+
+The current source targets **v1.2.0 (`versionCode 10`)** on the `main` branch. Speed test remains unavailable until an audited engine and private endpoint pass the privacy, hosting-retention, cancellation, and data-cap gates. The published stable release remains v1.0.0 until v1.2.0 is released.
 
 ## Installation
 
@@ -46,7 +49,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. See the
 
 ## Privacy
 
-Monitoring history, alert preferences, and budgets stay on your device. The optional connection check sends up to three HTTPS HEAD requests to Google's connectivity check endpoint. Update checks contact GitHub when requested. Those services receive ordinary connection metadata, such as your IP address. [Privacy Policy](https://sahaya-savari.github.io/5g-guard/privacy/)
+Monitoring history, alert preferences, and budgets stay on your device. The optional connection check contacts Google's connectivity endpoint; update checks contact GitHub only when requested. These services receive your IP address and ordinary request metadata and may handle it under their own policies. The app sends no local history, usage, budget, SIM, or test-result data. Passive monitoring makes no app-originated internet requests. Speed test is unavailable and contacts no server. [Privacy Policy](https://sahaya-savari.github.io/5g-guard/privacy/)
 
 ## Project structure
 

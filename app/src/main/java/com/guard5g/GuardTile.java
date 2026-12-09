@@ -1,12 +1,23 @@
 package com.guard5g;
 
 import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
+import android.util.Log;
 
 public final class GuardTile extends TileService {
+    static void requestRefresh(Context context) {
+        try {
+            TileService.requestListeningState(context, new ComponentName(context, GuardTile.class));
+        } catch (RuntimeException error) {
+            Log.w("GuardTile", "Could not request tile refresh", error);
+        }
+    }
+
     @Override public void onStartListening() {
         Tile tile = getQsTile();
         if (tile == null) return;

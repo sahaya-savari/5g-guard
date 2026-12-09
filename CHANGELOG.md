@@ -2,6 +2,21 @@
 
 All notable changes to **5G Guard** are documented here.
 
+## [1.2.0] - Unreleased
+
+- Added a collapsible **Network details** panel on Home (carrier/data SIM, `5G SA` / `5G NSA` / `4G` detail, device-reported `RSRP`/`RSRQ`/`SINR`, roaming, and callback freshness) plus a foreground-only **Live signal** Home tool.
+- Added a glanceable home-screen widget (`GuardWidgetProvider`) and **Settings → Monitoring → Add home-screen widget** launcher pin shortcut.
+- Added opt-in **Outage alerts** (`30 s` offline) and **Roaming reminder** toggles under **Alerts and sounds**, plus `BootReceiver` reboot/update gap logging and resume notifications.
+- Added explicit Activity monitoring-gap reason labels, incident outcome summaries, expanded history filters (`All activity`, `Switches & incidents`, `Monitoring gaps`, `User actions`), and 6 unique Settings category icons.
+
+## [1.1.0] - Unreleased
+
+- Redesigned Home, Activity, Settings, tools, permission explanations, and recovery guidance while preserving existing preferences and history.
+- Added manual Retry 5G guidance, Stay on 4G incident suppression, bounded fallback reminders, system notification-channel sound controls, and structured transition/action history.
+- Added accessible observed-time and Android-reported daily usage charts, independent daily/monthly warning budgets, streaming guidance, live traffic, data calculator, and monitoring diagnostics.
+- Speed test remains unavailable until a reviewed engine and private endpoint meet privacy, hosting-retention, cancellation, and data-cap gates. No speed-test server is contacted.
+- Updated privacy wording to disclose transient IP exposure from user-started connection and update requests.
+
 ## [1.0.0] - 2026-12-06
 
 - Published the first stable Android build with version code 6.

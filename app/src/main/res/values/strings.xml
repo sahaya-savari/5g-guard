@@ -1,0 +1,10 @@
+<resources>
+    <string name="streaming_estimate">Estimated use: %1$.2f decimal GB/hour</string>
+    <string name="streaming_estimate_with_remaining">Estimated use: %1$.2f decimal GB/hour\nEstimated time remaining: %2$.1f hours\n\nAssumes constant bitrate; adaptive streaming and protocol overhead vary.</string>
+    <string name="calculate_to_update">Calculate to update the estimate.</string>
+    <string name="enter_valid_estimate">Enter valid values to calculate an estimate.</string>
+    <string name="widget_brand">5G GUARD</string>
+    <string name="widget_default_status">Monitoring stopped</string>
+    <string name="widget_default_detail">Tap Start to watch 5G/4G switches</string>
+    <string name="widget_default_action">Start</string>
+</resources>

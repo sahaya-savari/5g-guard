@@ -1,0 +1,6 @@
+<resources>
+    <dimen name="page_padding">16dp</dimen>
+    <dimen name="card_radius">20dp</dimen>
+    <dimen name="control_radius">12dp</dimen>
+    <dimen name="minimum_touch_target">48dp</dimen>
+</resources>

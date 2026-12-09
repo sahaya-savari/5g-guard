@@ -10,6 +10,24 @@ public class PolicyTest {
         assertEquals(0, Policy.snoozeDelay(999, 1000));
     }
 
+    @Test public void fallbackRemindersRequireAnEligibleUnacknowledged4gIncident() {
+        assertTrue(Policy.fallbackReminderDue(true, false, true, "4G", 300, 300));
+        assertFalse(Policy.fallbackReminderDue(false, false, true, "4G", 300, 300));
+        assertFalse(Policy.fallbackReminderDue(true, true, true, "4G", 300, 300));
+        assertFalse(Policy.fallbackReminderDue(true, false, false, "4G", 300, 300));
+        assertFalse(Policy.fallbackReminderDue(true, false, true, "5G", 300, 300));
+        assertFalse(Policy.fallbackReminderDue(true, false, true, "4G", 299, 300));
+    }
+
+    @Test public void quietFallbackIsDeferredUntilTheIncidentIsStillEligibleOn4g() {
+        assertFalse(Policy.deferredFallbackDue(true, true, true, true, "4G"));
+        assertTrue(Policy.deferredFallbackDue(true, false, true, true, "4G"));
+        assertFalse(Policy.deferredFallbackDue(false, false, true, true, "4G"));
+        assertFalse(Policy.deferredFallbackDue(true, false, false, true, "4G"));
+        assertFalse(Policy.deferredFallbackDue(true, false, true, false, "4G"));
+        assertFalse(Policy.deferredFallbackDue(true, false, true, true, "5G"));
+    }
+
     @Test public void respectsCustomDropAndRecoveryDelays() {
         Policy policy = armedPolicy();
         assertNull(policy.update("4G", true, 11000, 15000, 3000));
@@ -74,6 +92,18 @@ public class PolicyTest {
         assertFalse(Policy.isQuiet(10 * 60, 10 * 60, 10 * 60));
     }
 
+    @Test public void quietEndDelayTargetsTheNextApplicableBoundary() {
+        var zone = java.time.ZoneId.of("UTC");
+        var overnight = java.time.ZonedDateTime.of(2026, 12, 8, 23, 30, 0, 0, zone);
+        assertEquals(7 * 60 * 60 * 1000L + 30 * 60 * 1000L,
+                Policy.quietEndDelayMillis(overnight, 22 * 60, 7 * 60));
+        var daytime = java.time.ZonedDateTime.of(2026, 12, 8, 12, 0, 0, 0, zone);
+        assertEquals(5 * 60 * 60 * 1000L + 15 * 60 * 1000L,
+                Policy.quietEndDelayMillis(daytime, 9 * 60 + 30, 17 * 60 + 15));
+        assertEquals(0, Policy.quietEndDelayMillis(daytime, 12 * 60, 12 * 60));
+        assertEquals(0, Policy.quietEndDelayMillis(daytime, 13 * 60, 14 * 60));
+    }
+
     @Test public void defaultTimingRearmsAfterAnInterruptedRecovery() {
         Policy policy = new Policy();
         assertNull(policy.update("4G", true, 0));
@@ -98,6 +128,18 @@ public class PolicyTest {
         assertNull(policy.update("4G", false, 36000));
         assertNull(policy.update("4G", true, 37000));
         assertEquals(0L, policy.deadline());
+    }
+
+    @Test public void outageAndRoamingHelpersRespectEnabledAndCooldownRules() {
+        assertFalse(Policy.outageDue(false, true, true, 1000, 40_000, 30_000, false));
+        assertFalse(Policy.outageDue(true, true, true, 1000, 25_000, 30_000, false));
+        assertTrue(Policy.outageDue(true, true, true, 1000, 31_000, 30_000, false));
+        assertFalse(Policy.outageDue(true, true, true, 1000, 35_000, 30_000, true));
+
+        assertFalse(Policy.roamingAlertDue(false, true, true, 1, -1, 0, 1000));
+        assertTrue(Policy.roamingAlertDue(true, true, true, 1, -1, 0, 1000));
+        assertFalse(Policy.roamingAlertDue(true, true, true, 1, 1, 1000, 60_000));
+        assertTrue(Policy.roamingAlertDue(true, true, true, 2, 1, 1000, 60_000));
     }
 
     private Policy armedPolicy() {

@@ -1,5 +1,7 @@
 # 5G Guard production redesign plan
 
+See [PHASES.md](PHASES.md) for the current status and upcoming phases. The requirements and acceptance criteria below remain the design reference.
+
 This is the proposed Android 1.0 scope. It builds on the native prototype and expands the [network feature plan](NETWORK_FEATURE_PLAN.md). The current APK demonstrates the foreground monitor and basic screens. Device behavior and release gates below determine readiness.
 
 ## Product promise

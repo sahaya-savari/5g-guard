@@ -12,7 +12,12 @@ import java.time.LocalTime;
 
 public final class GuardService extends Service {
     private static final int NOTIFY_ALERT = 2;
+    private static final int NOTIFY_BUDGET_DAILY = 3;
     private static final int NOTIFY_CHECKIN = 4;
+    private static final int NOTIFY_BUDGET_MONTHLY = 6;
+    private static final int NOTIFY_OUTAGE = 7;
+    private static final int NOTIFY_ROAMING = 8;
+    static final int NOTIFY_REBOOT = 9;
 
     enum CheckInAction { DISMISS_ORPHAN, IGNORE_STALE, APPLY }
 
@@ -24,26 +29,42 @@ public final class GuardService extends Service {
 
     private void clearCheckIn() {
         checkIn = null;
+        activeCheckIn = null;
+        nextFallbackReminderAt = 0;
         getSystemService(NotificationManager.class).cancel(NOTIFY_CHECKIN);
+    }
+
+    static boolean isCurrentCheckIn(String id) {
+        return running && id != null && id.equals(activeCheckIn);
     }
 
     static Runnable onStatusChanged;
     static final String START = "start", STOP = "stop", PAUSE = "pause", RESUME = "resume", REFRESH = "refresh",
             REFRESH_BUDGET = "refreshBudget";
-    static boolean running;
+    static volatile boolean running;
     static String status = "Monitoring is off";
+    static volatile NetworkSnapshot snapshot = NetworkSnapshot.idle();
+    private static volatile String activeCheckIn;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Policy policy = new Policy();
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
     private final Runnable tick = this::evaluate;
     private final Runnable budgetTick = this::checkBudget;
     private final Runnable observationTick = this::evaluate;
-    private long observationWall, observationElapsed;
+    private long observationWall, observationTimelineWall, observationElapsed, observationOffset;
     private String observationType;
     private long incidentRow; // Accessed only by the disk executor.
     private String radio = "Checking";
     private boolean onCall;
+    private boolean quietFallbackPending;
+    private boolean suppressNextObservationGap;
+    private boolean wasAllowed = true;
+    private long offlineSinceElapsed;
+    private boolean outageAlerted;
+    private int lastRoamingSub = -1;
+    private long lastRoamingAtElapsed;
     private int subscription = -1;
+    private String simLabel = "Data SIM";
     private TelephonyManager base, selected;
     private RadioListener listener;
     private ActiveListener activeListener;
@@ -52,17 +73,23 @@ public final class GuardService extends Service {
     private NotificationManager notifications;
     private String checkIn;
     private boolean chosen4g;
+    private long nextFallbackReminderAt;
+    private String incidentId;
     private boolean powerReceiverRegistered;
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { evaluate(); }
     };
 
     private final class RadioListener extends TelephonyCallback implements
-            TelephonyCallback.DisplayInfoListener, TelephonyCallback.CallStateListener, TelephonyCallback.ServiceStateListener {
+            TelephonyCallback.DisplayInfoListener, TelephonyCallback.CallStateListener,
+            TelephonyCallback.ServiceStateListener, TelephonyCallback.SignalStrengthsListener {
         private boolean inService;
+        private boolean roaming;
         private TelephonyDisplayInfo display;
+        private SignalStrength signalStrength;
         private void updateRadio() {
             if (listener != this) return;
+            String previous = radio;
             String next = "Checking";
             if (inService && display != null) {
                 int type = display.getNetworkType();
@@ -72,7 +99,19 @@ public final class GuardService extends Service {
                     override == TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED ? "5G" :
                     type == TelephonyManager.NETWORK_TYPE_LTE ? "4G" : "Other cellular";
             }
-            if (!next.equals(radio)) policy.changedRadio();
+            if (!next.equals(radio)) {
+                policy.changedRadio();
+                if (("5G".equals(previous) || "4G".equals(previous) || "Other cellular".equals(previous))
+                        && ("5G".equals(next) || "4G".equals(next) || "Other cellular".equals(next))
+                        && !previous.equals(next)) {
+                    int observedSubscription = subscription;
+                    String from = previous;
+                    String to = next;
+                    String linkedIncident = incidentId;
+                    persist(history -> history.transition(System.currentTimeMillis(), from, to, observedSubscription,
+                            "telephony_callback", linkedIncident));
+                }
+            }
             radio = next;
             evaluate();
         }
@@ -84,7 +123,13 @@ public final class GuardService extends Service {
         }
         public void onServiceStateChanged(ServiceState value) {
             inService = value.getState() == ServiceState.STATE_IN_SERVICE;
+            roaming = value.getRoaming();
             updateRadio();
+        }
+        public void onSignalStrengthsChanged(SignalStrength value) {
+            if (listener != this) return;
+            signalStrength = value;
+            evaluate();
         }
     }
     private final class ActiveListener extends TelephonyCallback implements TelephonyCallback.ActiveDataSubscriptionIdListener {
@@ -97,7 +142,7 @@ public final class GuardService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         String action = intent == null ? STOP : intent.getAction();
-        boolean respondingToCheckIn = "choose4g".equals(action) || "keepAlerts".equals(action);
+        boolean respondingToCheckIn = "stay4g".equals(action) || "choose4g".equals(action) || "keepAlerts".equals(action);
         if ("testAlert".equals(action)) {
             NotificationManager manager = getSystemService(NotificationManager.class);
             createDropChannel(manager);
@@ -106,6 +151,7 @@ public final class GuardService extends Service {
             return START_NOT_STICKY;
         }
         if (STOP.equals(action)) {
+            settings(this).edit().putBoolean("wasMonitoring", false).apply();
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -116,9 +162,18 @@ public final class GuardService extends Service {
             createDropChannel(notifications);
             notifications.createNotificationChannel(new NotificationChannel("budget", "Mobile data budget", NotificationManager.IMPORTANCE_DEFAULT));
             try {
+                SharedPreferences preferences = settings(this);
+                Long savedOffset = preferences.contains("observationClockOffset")
+                        ? preferences.getLong("observationClockOffset", 0) : null;
+                observationOffset = History.get(this).latestClockOffset(savedOffset);
                 startForeground(1, notification("status", "Starting monitoring", true));
                 running = true;
+                preferences.edit().putBoolean("wasMonitoring", true).apply();
+                notifications.cancel(NOTIFY_REBOOT);
+                GuardTile.requestRefresh(this);
                 startObservers();
+                persist(history -> history.add(System.currentTimeMillis(), "Monitoring started", null,
+                        "monitoring", null, null, SubscriptionManager.getActiveDataSubscriptionId()));
                 handler.post(budgetTick);
             } catch (RuntimeException error) {
                 status = "Monitoring could not start";
@@ -137,16 +192,34 @@ public final class GuardService extends Service {
             if (decision == CheckInAction.IGNORE_STALE) return START_NOT_STICKY;
             clearCheckIn();
             if (decision == CheckInAction.DISMISS_ORPHAN) return START_NOT_STICKY;
-            chosen4g = "choose4g".equals(action);
-            if (chosen4g) persist(history -> {
-                if (incidentRow != 0) history.markSuppression(incidentRow, "User chose 4G");
-            });
+            chosen4g = "stay4g".equals(action) || "choose4g".equals(action);
+            if (chosen4g) nextFallbackReminderAt = 0;
+            if (chosen4g) {
+                long actionTime = System.currentTimeMillis();
+                int actionSubscription = subscription;
+                String linkedIncident = incidentId;
+                persist(history -> {
+                    if (incidentRow != 0) history.markSuppression(incidentRow, "User chose to stay on 4G");
+                    history.add(actionTime, "Stay on 4G selected", null, "user_action",
+                            null, null, actionSubscription, "notification_action", linkedIncident);
+                });
+            }
         }
         if (PAUSE.equals(action)) {
             settings(this).edit().putLong("pauseUntil", intent.getLongExtra("until", System.currentTimeMillis() + 3600000)).apply();
+            long actionTime = System.currentTimeMillis();
+            int actionSubscription = subscription;
+            String linkedIncident = incidentId;
             clearCheckIn();
+            persist(history -> history.add(actionTime, "Alerts paused", null, "user_action",
+                    null, null, actionSubscription, "app", linkedIncident));
         } else if (RESUME.equals(action)) {
             settings(this).edit().remove("pauseUntil").apply();
+            long actionTime = System.currentTimeMillis();
+            int actionSubscription = subscription;
+            String linkedIncident = incidentId;
+            persist(history -> history.add(actionTime, "Alerts resumed", null, "user_action",
+                    null, null, actionSubscription, "app", linkedIncident));
         } else if ("refreshTiming".equals(action)) {
             policy.changedRadio();
         } else if (REFRESH_BUDGET.equals(action)) {
@@ -178,16 +251,33 @@ public final class GuardService extends Service {
     }
 
     private void bindSubscription(int id) {
+        int previousSubscription = subscription;
         if (listener != null) selected.unregisterTelephonyCallback(listener);
         listener = null;
         subscription = id;
+        if (previousSubscription != -1 && previousSubscription != id) {
+            persist(history -> history.add(System.currentTimeMillis(), "Data SIM changed", null, "sim_change",
+                    Integer.toString(previousSubscription), Integer.toString(id), id));
+        }
         endIncident(System.currentTimeMillis(), "Data SIM changed");
         policy.reset();
         chosen4g = false;
         if (checkIn != null) clearCheckIn();
         radio = SubscriptionManager.isValidSubscriptionId(id) ? "Checking" : "No active data SIM";
+        simLabel = "No active data SIM";
         onCall = false;
         if (SubscriptionManager.isValidSubscriptionId(id)) {
+            try {
+                SubscriptionInfo info = getSystemService(SubscriptionManager.class).getActiveSubscriptionInfo(id);
+                if (info != null) {
+                    CharSequence carrier = info.getCarrierName();
+                    CharSequence display = info.getDisplayName();
+                    simLabel = carrier != null && !carrier.toString().isBlank() ? carrier.toString()
+                            : display != null && !display.toString().isBlank() ? display.toString() : "Data SIM";
+                } else simLabel = "Data SIM";
+            } catch (SecurityException error) {
+                simLabel = "Data SIM";
+            }
             selected = base.createForSubscriptionId(id);
             listener = new RadioListener();
             try {
@@ -216,31 +306,43 @@ public final class GuardService extends Service {
         boolean cellular = route != null && route.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
         boolean mobile = cellular && validated && !vpn;
         boolean allowed = checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+        if (wasAllowed && !allowed) {
+            int obsSub = subscription;
+            persist(history -> history.add(wall, "Phone permission revoked", "Permission revoked",
+                    "monitoring_gap", radio, "Unavailable", obsSub, "permission_revoked", null));
+        }
+        wasAllowed = allowed;
         SharedPreferences prefs = settings(this);
         boolean powerPause = prefs.getBoolean("battery", false) && getSystemService(PowerManager.class).isPowerSaveMode();
         boolean callPause = prefs.getBoolean("call", true) && onCall;
         boolean eligible = allowed && mobile && !paused && !powerPause && !callPause;
         long drop = prefs.getInt("dropSeconds", 5) * 1000L;
         long recovery = prefs.getInt("recoverySeconds", 10) * 1000L;
-        observe(wall, now, wifi && validated && !vpn ? "Wi-Fi" : mobile ? radio : "Unknown");
+        String observation = route == null ? "Offline" : !validated || captive || vpn ? "Unknown"
+                : wifi ? "Wi-Fi" : mobile ? radio : cellular ? "Other cellular" : "Unknown";
+        observe(wall, now, observation);
         handler.postDelayed(observationTick, 30000);
         boolean hadIncident = policy.hasOpenIncident();
         long pendingDeadline = policy.deadline();
         String event = policy.update(radio, eligible, now, drop, recovery);
         if (hadIncident && !policy.hasOpenIncident() && event == null) {
+            quietFallbackPending = false;
             endIncident(wall, paused ? "Paused" : callPause ? "Call" : powerPause ? "Battery Saver" : "Connection changed");
         }
         if (!eligible) {
             chosen4g = false;
+            quietFallbackPending = false;
             if (checkIn != null) clearCheckIn();
         }
         if (event != null) {
-            LocalTime nowTime = LocalTime.now();
-            int minuteOfDay = nowTime.getHour() * 60 + nowTime.getMinute();
-            boolean quiet = prefs.getBoolean("quiet", false)
-                    && Policy.isQuiet(minuteOfDay, prefs.getInt("quietStart", 22 * 60), prefs.getInt("quietEnd", 7 * 60));
+            boolean quiet = isQuiet(prefs);
             if (event.startsWith("Recovered")) {
+                int observedSubscription = subscription;
+                String linkedIncident = incidentId;
+                persist(history -> history.add(wall, event, null, "recovery_alert", "4G", "5G",
+                        observedSubscription, "telephony_policy", linkedIncident));
                 endIncident(wall, null);
+                quietFallbackPending = false;
                 if (checkIn != null) clearCheckIn();
                 if (!quiet && !chosen4g && prefs.getBoolean("recovery", false)) {
                     notifications.notify(NOTIFY_ALERT, notification("drops", event, false));
@@ -249,22 +351,81 @@ public final class GuardService extends Service {
             } else {
                 String reason = quiet ? "Quiet hours" : event.equals("Switched to 4G") ? null : "Alert cooldown";
                 long start = pendingDeadline > 0 ? wall - (now - pendingDeadline + drop) : wall;
-                persist(history -> incidentRow = history.add(start, "Switched to 4G", reason));
+                if (event.equals("Switched to 4G") || incidentId == null) {
+                    incidentId = java.util.UUID.randomUUID().toString();
+                }
+                String linkedIncident = incidentId;
+                persist(history -> incidentRow = history.add(start, "Switched to 4G", reason,
+                        "fallback_alert", "5G", "4G", subscription, "telephony_policy", linkedIncident));
             }
             if (!quiet && event.equals("Switched to 4G")) {
                 if (prefs.getBoolean("checkIn", true)) {
-                    checkIn = "guard://incident/" + java.util.UUID.randomUUID();
-                    Notification.Builder prompt = new Notification.Builder(this, "drops")
-                            .setSmallIcon(R.drawable.ic_signal)
-                            .setContentTitle("You’re on 4G")
-                            .setContentText("Did you switch on purpose?")
-                            .setAutoCancel(true)
-                            .addAction(new Notification.Action.Builder(null, "I chose 4G", incidentAction("choose4g")).build())
-                            .addAction(new Notification.Action.Builder(null, "Keep alerts on", incidentAction("keepAlerts")).build());
-                    notifications.notify(NOTIFY_CHECKIN, prompt.build());
+                    checkIn = "guard://incident/" + incidentId;
+                    activeCheckIn = checkIn;
+                    nextFallbackReminderAt = now + prefs.getInt("reminderMinutes", 5) * 60000L;
+                    showFallbackPrompt();
                 } else {
                     notifications.notify(NOTIFY_ALERT, notification("drops", event, false));
                 }
+            } else if (quiet && event.equals("Switched to 4G")) {
+                quietFallbackPending = true;
+            }
+        }
+        boolean quietNow = isQuiet(prefs);
+        boolean eligibleEnv = allowed && !paused && !powerPause && !callPause;
+        boolean offlineNow = route == null || (!validated && !captive && !wifi && !mobile);
+        if (offlineNow) {
+            if (offlineSinceElapsed == 0) offlineSinceElapsed = now;
+            if (Policy.outageDue(prefs.getBoolean("outageAlert", false), eligibleEnv, true,
+                    offlineSinceElapsed, now, 30_000L, outageAlerted)) {
+                outageAlerted = true;
+                if (!quietNow) {
+                    notifications.notify(NOTIFY_OUTAGE, notification("drops", "No internet connection", false));
+                }
+                int obsSub = subscription;
+                persist(history -> history.add(wall, "Sustained outage detected",
+                        quietNow ? "Quiet hours" : null, "outage_alert", null, "Offline", obsSub,
+                        "connectivity_policy", null));
+            }
+        } else {
+            if (outageAlerted) {
+                notifications.cancel(NOTIFY_OUTAGE);
+                outageAlerted = false;
+                if (!quietNow && prefs.getBoolean("recovery", false)) {
+                    notifications.notify(NOTIFY_OUTAGE, notification("drops", "Internet connection restored", false));
+                }
+            }
+            offlineSinceElapsed = 0;
+        }
+        boolean roamingNow = listener != null && listener.roaming;
+        if (!roamingNow) {
+            lastRoamingSub = -1;
+        } else if (Policy.roamingAlertDue(prefs.getBoolean("roamingAlert", false), eligibleEnv, true,
+                subscription, lastRoamingSub, lastRoamingAtElapsed, now)) {
+            lastRoamingSub = subscription;
+            lastRoamingAtElapsed = now;
+            if (!quietNow) {
+                notifications.notify(NOTIFY_ROAMING, notification("drops", "Roaming active on " + simLabel, false));
+            }
+            int obsSub = subscription;
+            persist(history -> history.add(wall, "Roaming active on " + simLabel,
+                    quietNow ? "Quiet hours" : null, "roaming_alert", "Home", "Roaming", obsSub,
+                    "telephony_policy", null));
+        }
+        int[] sig = listener != null ? NetworkSnapshot.extractSignal(listener.signalStrength)
+                : new int[]{NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE};
+        String detail = listener != null ? NetworkSnapshot.radioDetailLabel(listener.inService, listener.display)
+                : (wifi ? "Wi-Fi" : offlineNow ? "Offline" : "Unavailable");
+        snapshot = new NetworkSnapshot(simLabel, detail, sig[0], sig[1], sig[2], roamingNow, wall, true);
+        if (Policy.deferredFallbackDue(quietFallbackPending, quietNow, policy.hasOpenIncident(), eligible, radio)) {
+            quietFallbackPending = false;
+            if (prefs.getBoolean("checkIn", true)) {
+                checkIn = "guard://incident/" + incidentId;
+                activeCheckIn = checkIn;
+                nextFallbackReminderAt = now + prefs.getInt("reminderMinutes", 5) * 60000L;
+                showFallbackPrompt();
+            } else {
+                notifications.notify(NOTIFY_ALERT, notification("drops", "Switched to 4G", false));
             }
         }
         String network = route == null ? "Offline" : captive ? "Sign-in required" :
@@ -274,7 +435,7 @@ public final class GuardService extends Service {
                 !mobile ? "Waiting for mobile data" : !notifications.areNotificationsEnabled() ||
                 notifications.getNotificationChannel("drops").getImportance() == NotificationManager.IMPORTANCE_NONE
                 ? "Notifications disabled" : "Monitoring";
-        String next = network + " · " + mode;
+        String next = network + " · " + mode + " · Data SIM: " + simLabel;
         if (!next.equals(status)) {
             status = next;
             notifications.notify(1, notification("status", status, true));
@@ -283,6 +444,42 @@ public final class GuardService extends Service {
         if (policy.deadline() > 0) handler.postDelayed(tick, Math.max(1, policy.deadline() - now));
         long snooze = Policy.snoozeDelay(until, wall);
         if (snooze > 0) handler.postDelayed(tick, snooze);
+        if (checkIn != null && policy.hasOpenIncident() && eligible && radio.equals("4G")) {
+            if (Policy.fallbackReminderDue(policy.hasOpenIncident(), chosen4g, eligible, radio, now, nextFallbackReminderAt)) {
+                if (!quietNow) showFallbackPrompt();
+                nextFallbackReminderAt = now + prefs.getInt("reminderMinutes", 5) * 60000L;
+            }
+            handler.postDelayed(tick, Math.max(1, nextFallbackReminderAt - now));
+        }
+        if (quietFallbackPending && quietNow) {
+            long quietEndDelay = Policy.quietEndDelayMillis(java.time.ZonedDateTime.now(),
+                    prefs.getInt("quietStart", 22 * 60), prefs.getInt("quietEnd", 7 * 60));
+            if (quietEndDelay > 0) handler.postDelayed(tick, quietEndDelay);
+        }
+        if (offlineNow && prefs.getBoolean("outageAlert", false) && !outageAlerted && eligibleEnv && offlineSinceElapsed > 0) {
+            handler.postDelayed(tick, Math.max(1, offlineSinceElapsed + 30_000L - now));
+        }
+    }
+
+    private boolean isQuiet(SharedPreferences prefs) {
+        LocalTime time = LocalTime.now();
+        int minuteOfDay = time.getHour() * 60 + time.getMinute();
+        return prefs.getBoolean("quiet", false)
+                && Policy.isQuiet(minuteOfDay, prefs.getInt("quietStart", 22 * 60), prefs.getInt("quietEnd", 7 * 60));
+    }
+
+    private void showFallbackPrompt() {
+        if (checkIn == null) return;
+        Notification prompt = new Notification.Builder(this, "drops")
+                .setSmallIcon(R.drawable.ic_signal)
+                .setContentTitle("Android reports a sustained 4G fallback")
+                .setContentText("Choose a manual Retry 5G guide or stay on 4G.")
+                .setContentIntent(recoveryGuide(checkIn))
+                .setAutoCancel(true)
+                .addAction(new Notification.Action.Builder(null, "Retry 5G", recoveryGuide(checkIn)).build())
+                .addAction(new Notification.Action.Builder(null, "Stay on 4G", incidentAction("stay4g")).build())
+                .build();
+        notifications.notify(NOTIFY_CHECKIN, prompt);
     }
 
     private void createDropChannel(NotificationManager manager) {
@@ -291,20 +488,54 @@ public final class GuardService extends Service {
 
     private void observe(long wall, long elapsed, String type) {
         if (observationType != null) {
-            long start = observationWall;
+            long start = observationTimelineWall;
             long elapsedDelta = elapsed - observationElapsed;
             String prior = observationType;
-            if (elapsedDelta >= 0 && elapsedDelta <= 90000 && Math.abs(wall - start - elapsedDelta) <= 2000) {
-                if (!prior.equals(type) || elapsedDelta >= 30000) persist(history -> history.observe(start, wall, prior));
+            boolean clockChanged = ActivityData.wallClockChanged(wall - observationWall, elapsedDelta);
+            long intervalOffset = observationOffset;
+            if (elapsedDelta >= 0 && elapsedDelta <= 90000) {
+                if (!prior.equals(type) || elapsedDelta >= 30000 || clockChanged) {
+                    long end = ActivityData.observationEnd(start, wall + intervalOffset, elapsedDelta);
+                    boolean recordGap = !clockChanged && !suppressNextObservationGap;
+                    persist(history -> history.observe(start, end, prior, intervalOffset, recordGap));
+                    suppressNextObservationGap = false;
+                    if (clockChanged) {
+                        observationOffset = end - wall;
+                    }
+                }
                 else return;
+            }
+            if (clockChanged) {
+                if (elapsedDelta > 90000) {
+                    observationOffset = start + elapsedDelta - wall;
+                    int observedSubscription = subscription;
+                    String linkedIncident = incidentId;
+                    persist(history -> history.add(wall, "Monitoring gap detected", null, "monitoring_gap",
+                            prior, type, observedSubscription, "observation_delay", linkedIncident));
+                }
+                suppressNextObservationGap = true;
+                int observedSubscription = subscription;
+                String linkedIncident = incidentId;
+                long clockOffset = observationOffset;
+                persist(history -> {
+                    history.clockAdjustment(wall, clockOffset, prior, type, observedSubscription, linkedIncident);
+                    settings(this).edit().putLong("observationClockOffset", clockOffset).apply();
+                });
+            } else if (elapsedDelta > 90000) {
+                int observedSubscription = subscription;
+                String linkedIncident = incidentId;
+                persist(history -> history.add(wall, "Monitoring gap detected", null, "monitoring_gap",
+                        prior, type, observedSubscription, "observation_delay", linkedIncident));
             }
         }
         observationType = type;
         observationWall = wall;
+        observationTimelineWall = wall + observationOffset;
         observationElapsed = elapsed;
     }
 
     private void endIncident(long wall, String reason) {
+        incidentId = null;
         persist(history -> {
             if (incidentRow != 0) history.closeIncident(incidentRow, wall, reason);
             incidentRow = 0;
@@ -323,33 +554,55 @@ public final class GuardService extends Service {
     private void checkBudget() {
         if (!running) return;
         var prefs = settings(this);
-        long limit = prefs.getLong("budgetMb", 0);
-        if (limit <= 0) return;
-        int day = prefs.getBoolean("budgetDaily", true) ? 0 : prefs.getInt("resetDay", 1);
+        long legacyLimit = prefs.getLong("budgetMb", 0);
+        boolean legacyDaily = prefs.getBoolean("budgetDaily", true);
+        long dailyLimit = prefs.getLong("budgetDailyMb", legacyDaily ? legacyLimit : 0);
+        long monthlyLimit = prefs.getLong("budgetMonthlyMb", legacyDaily ? 0 : legacyLimit);
+        if (dailyLimit <= 0 && monthlyLimit <= 0) return;
         handler.postDelayed(budgetTick, 15 * 60000L);
         disk.execute(() -> {
-            var reading = Usage.read(this, day, false);
-            if (reading.mobile() == null) return;
-            long bytes = limit * 1000000L;
-            int level = reading.mobile() >= bytes ? 100 : reading.mobile() >= bytes * 4 / 5 ? 80 : 0;
-            if (level == 0) return;
-            handler.post(() -> {
-                if (!running || prefs.getLong("budgetMb", 0) != limit ||
-                        (prefs.getBoolean("budgetDaily", true) ? 0 : prefs.getInt("resetDay", 1)) != day ||
-                        !Usage.allowed(this) || !notifications.areNotificationsEnabled() ||
-                        notifications.getNotificationChannel("budget").getImportance() == NotificationManager.IMPORTANCE_NONE) return;
-                String cycle = day + "/" + reading.from() + "/" + limit;
-                int delivered = cycle.equals(prefs.getString("budgetCycle", "")) ? prefs.getInt("budgetLevel", 0) : 0;
-                if (level <= delivered) return;
-                notifications.notify(3, notification("budget", "Mobile data budget: " + level + "% reached", false));
-                prefs.edit().putString("budgetCycle", cycle).putInt("budgetLevel", level).apply();
-            });
+            if (dailyLimit > 0) checkBudgetLimit(prefs, dailyLimit, 0, "daily");
+            if (monthlyLimit > 0) checkBudgetLimit(prefs, monthlyLimit, prefs.getInt("resetDay", 1), "monthly");
+        });
+    }
+
+    private void checkBudgetLimit(android.content.SharedPreferences prefs, long limit, int resetDay, String kind) {
+        var reading = Usage.read(this, resetDay, false);
+        if (reading.mobile() == null) return;
+        int level = Usage.threshold(reading.mobile(), limit * 1000000L);
+        if (level == 0) return;
+        handler.post(() -> {
+            long currentLimit = prefs.getLong(kind.equals("daily") ? "budgetDailyMb" : "budgetMonthlyMb", 0);
+            if (currentLimit == 0 && prefs.getLong("budgetMb", 0) > 0
+                    && prefs.getBoolean("budgetDaily", true) == kind.equals("daily")) {
+                currentLimit = prefs.getLong("budgetMb", 0);
+            }
+            if (!running || currentLimit != limit || !Usage.allowed(this) ||
+                    !notifications.areNotificationsEnabled() ||
+                    notifications.getNotificationChannel("budget").getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+            String cycle = kind + "/" + reading.from() + "/" + limit;
+            String cycleKey = kind.equals("daily") ? "budgetDailyCycle" : "budgetMonthlyCycle";
+            String levelKey = kind.equals("daily") ? "budgetDailyLevel" : "budgetMonthlyLevel";
+            int delivered = cycle.equals(prefs.getString(cycleKey, "")) ? prefs.getInt(levelKey, 0) : 0;
+            if (level <= delivered) return;
+            int notificationId = kind.equals("daily") ? NOTIFY_BUDGET_DAILY : NOTIFY_BUDGET_MONTHLY;
+            notifications.notify(notificationId, notification("budget", kind.substring(0, 1).toUpperCase(java.util.Locale.ROOT)
+                    + kind.substring(1) + " mobile budget: " + level + "% reached", false));
+            prefs.edit().putString(cycleKey, cycle).putInt(levelKey, level).apply();
         });
     }
 
     private PendingIntent incidentAction(String action) {
         Intent intent = new Intent(this, GuardService.class).setAction(action).setData(Uri.parse(checkIn));
-        return PendingIntent.getService(this, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getService(this, 4, intent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private PendingIntent recoveryGuide(String incidentId) {
+        Intent intent = new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_RECOVERY_GUIDE)
+                .setData(Uri.parse(incidentId)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(this, 3, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private Notification notification(String channel, String title, boolean ongoing) {
@@ -368,19 +621,30 @@ public final class GuardService extends Service {
     private PendingIntent command(String action, int id) {
         return PendingIntent.getService(this, id, new Intent(this, GuardService.class).setAction(action), PendingIntent.FLAG_IMMUTABLE);
     }
-    private void publish() { if (onStatusChanged != null) onStatusChanged.run(); }
+    private void publish() {
+        GuardWidgetProvider.requestUpdate(this);
+        if (onStatusChanged != null) onStatusChanged.run();
+    }
     @Override public void onDestroy() {
+        boolean wasRunning = running;
         running = false;
+        snapshot = NetworkSnapshot.idle();
         handler.removeCallbacksAndMessages(null);
-        observe(System.currentTimeMillis(), SystemClock.elapsedRealtime(), null);
-        endIncident(System.currentTimeMillis(), "Monitoring stopped");
+        if (wasRunning) {
+            GuardTile.requestRefresh(this);
+            observe(System.currentTimeMillis(), SystemClock.elapsedRealtime(), null);
+            long stoppedAt = System.currentTimeMillis();
+            endIncident(stoppedAt, "Monitoring stopped");
+            persist(history -> history.add(stoppedAt, "Monitoring stopped", null, "monitoring",
+                    null, null, subscription));
+        }
         disk.shutdown();
         if (listener != null) selected.unregisterTelephonyCallback(listener);
         if (activeListener != null) base.unregisterTelephonyCallback(activeListener);
         if (networkListener != null) connectivity.unregisterNetworkCallback(networkListener);
         if (powerReceiverRegistered) unregisterReceiver(powerReceiver);
         clearCheckIn();
-        stopForeground(STOP_FOREGROUND_REMOVE);
+        if (wasRunning) stopForeground(STOP_FOREGROUND_REMOVE);
         if (!status.equals("Monitoring could not start")) status = "Monitoring is off";
         publish();
         super.onDestroy();

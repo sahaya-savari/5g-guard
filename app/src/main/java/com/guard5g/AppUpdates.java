@@ -5,6 +5,7 @@ import android.content.pm.PackageManager;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -19,22 +20,69 @@ final class AppUpdates {
     private static final String API = "https://api.github.com/repos/sahaya-savari/5g-guard/releases/latest";
     record Release(String tag, String url, String digest, long bytes) {}
 
+    static final class Cancellation {
+        private volatile HttpsURLConnection active;
+        private volatile boolean cancelled;
+
+        void cancel() {
+            cancelled = true;
+            HttpsURLConnection request = active;
+            if (request != null) {
+                Thread disconnect = new Thread(request::disconnect, "guard-update-cancel");
+                disconnect.setDaemon(true);
+                disconnect.start();
+            }
+        }
+
+        void check() throws InterruptedIOException {
+            if (cancelled || Thread.currentThread().isInterrupted()) {
+                throw new InterruptedIOException("Update request cancelled.");
+            }
+        }
+
+        HttpsURLConnection connect(String url) throws IOException {
+            check();
+            HttpsURLConnection request = AppUpdates.connect(url);
+            active = request;
+            try {
+                check();
+                return request;
+            } catch (InterruptedIOException cancelled) {
+                disconnect(request);
+                throw cancelled;
+            }
+        }
+
+        void disconnect(HttpsURLConnection request) {
+            if (active == request) active = null;
+            request.disconnect();
+        }
+    }
+
     static Release latest() throws Exception {
-        HttpsURLConnection request = connect(API);
+        return latest(new Cancellation());
+    }
+
+    static Release latest(Cancellation cancellation) throws Exception {
+        HttpsURLConnection request = cancellation.connect(API);
         try {
-            if (request.getResponseCode() == 404) return null;
-            if (request.getResponseCode() != 200) throw new IOException("Release service is unavailable.");
+            cancellation.check();
+            int responseCode = request.getResponseCode();
+            if (responseCode == 404) return null;
+            if (responseCode != 200) throw new IOException("Release service is unavailable.");
             try (var input = request.getInputStream()) {
                 var payload = new java.io.ByteArrayOutputStream();
                 byte[] buffer = new byte[4096];
                 int count;
                 long deadline = android.os.SystemClock.elapsedRealtime() + 15000;
                 while ((count = input.read(buffer)) != -1) {
+                    cancellation.check();
                     if (payload.size() + count > 262144 || android.os.SystemClock.elapsedRealtime() > deadline) {
                         throw new IOException("Release metadata exceeded the check limit.");
                     }
                     payload.write(buffer, 0, count);
                 }
+                cancellation.check();
                 var release = new JSONObject(new String(payload.toByteArray(), StandardCharsets.UTF_8));
                 String tag = release.getString("tag_name");
                 if (!tag.matches("v?[0-9]+\\.[0-9]+\\.[0-9]+") || release.optBoolean("draft") || release.optBoolean("prerelease")) return null;
@@ -52,7 +100,7 @@ final class AppUpdates {
                 }
                 return null;
             }
-        } finally { request.disconnect(); }
+        } finally { cancellation.disconnect(request); }
     }
 
     static boolean newer(String release, String installed) {
@@ -73,42 +121,60 @@ final class AppUpdates {
     static File staged(Context context) { return new File(context.getCacheDir(), ASSET); }
 
     static File download(Context context, Release release) throws Exception {
+        return download(context, release, new Cancellation());
+    }
+
+    static File download(Context context, Release release, Cancellation cancellation) throws Exception {
+        cancellation.check();
         File partial = File.createTempFile("guard-update-", ".apk", context.getCacheDir());
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            HttpsURLConnection request = connect(release.url());
+            HttpsURLConnection request = cancellation.connect(release.url());
             try {
-                for (int hop = 0; request.getResponseCode() / 100 == 3 && hop < 3; hop++) {
+                int responseCode = request.getResponseCode();
+                for (int hop = 0; responseCode / 100 == 3 && hop < 3; hop++) {
+                    cancellation.check();
                     URL target = new URL(request.getURL(), request.getHeaderField("Location"));
                     if (!"https".equals(target.getProtocol()) ||
                             !("github.com".equals(target.getHost()) || "release-assets.githubusercontent.com".equals(target.getHost()) ||
                                     "objects.githubusercontent.com".equals(target.getHost()))) throw new IOException("Unexpected download host.");
-                    request.disconnect();
-                    request = connect(target.toString());
+                    cancellation.disconnect(request);
+                    request = cancellation.connect(target.toString());
+                    responseCode = request.getResponseCode();
                 }
-                if (request.getResponseCode() != 200) throw new IOException("Update download unavailable.");
+                if (responseCode != 200) throw new IOException("Update download unavailable.");
                 try (var input = request.getInputStream(); var output = new FileOutputStream(partial)) {
                     byte[] buffer = new byte[16384];
                     long total = 0;
                     long deadline = android.os.SystemClock.elapsedRealtime() + 120000;
                     int count;
                     while ((count = input.read(buffer)) != -1) {
+                        cancellation.check();
                         total += count;
-                        if (total > release.bytes() || android.os.SystemClock.elapsedRealtime() > deadline ||
-                                Thread.currentThread().isInterrupted()) throw new IOException("Update download interrupted.");
+                        if (total > release.bytes() || android.os.SystemClock.elapsedRealtime() > deadline) {
+                            throw new IOException("Update download interrupted.");
+                        }
                         digest.update(buffer, 0, count);
                         output.write(buffer, 0, count);
                     }
+                    cancellation.check();
                     if (total != release.bytes() || !release.digest().equals(hex(digest.digest()))) {
                         throw new IOException("The download did not match the published checksum.");
                     }
                 }
-            } finally { request.disconnect(); }
+            } finally { cancellation.disconnect(request); }
+            cancellation.check();
             if (!matchesInstalled(context, partial)) throw new IOException("This APK cannot update the installed app.");
+            cancellation.check();
             File ready = staged(context);
-            if (!partial.renameTo(ready)) throw new IOException("Could not prepare the update file.");
+            replaceStaged(partial, ready);
             return ready;
         } finally { partial.delete(); }
+    }
+
+    static void replaceStaged(File partial, File ready) throws IOException {
+        if (ready.exists() && !ready.delete()) throw new IOException("Could not remove the previous staged update.");
+        if (!partial.renameTo(ready)) throw new IOException("Could not prepare the update file.");
     }
 
     private static String hex(byte[] hash) {
