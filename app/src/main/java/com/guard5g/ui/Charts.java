@@ -15,6 +15,16 @@ public final class Charts {
 
     private Charts() { }
 
+    private static final int[] LIGHT_COLORS = {0xffad351c, 0xff2b7a78, 0xffb36b00, 0xff2768b2, 0xff8c2f5b, 0xff6e6a61};
+    private static final int[] DARK_COLORS = {0xffffac91, 0xff80cbc4, 0xffffcc80, 0xff90caf9, 0xfff48fb1, 0xffc0bcb0};
+
+    /** Centralized semantic palette shared across proportional bars, donuts, and legends. */
+    public static int semanticColor(int index, boolean dark) {
+        int[] table = dark ? DARK_COLORS : LIGHT_COLORS;
+        int safeIndex = Math.floorMod(index, table.length);
+        return table[safeIndex];
+    }
+
     public static View proportionalBar(Context context, List<Slice> slices, int trackColor,
                                        String accessibilitySummary, int heightPx) {
         View view = new View(context) {

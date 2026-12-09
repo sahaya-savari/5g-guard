@@ -58,6 +58,6 @@
     <string name="diagnostic_include_model">சாதன மாதிரியைச் சேர்க்கவும் (%s)</string>
     <string name="guide_edit_mode_note">அசல் பயன்முறை குறிப்பைச் சேமி அல்லது திருத்து</string>
     <string name="guide_no_saved_note">சேமித்த குறிப்பு இல்லை</string>
-    <string name="guide_copy_code">%s நகலெடு</string>
+    <string name="guide_copy_code">குறியீட்டை நகலெடு</string>
     <string name="guide_open_dialer">டயலரைத் திற</string>
 </resources>

@@ -101,6 +101,7 @@ public final class MainActivity extends Activity {
     private static final int BACKUP_IMPORT = 33;
     private static final int EXPORT_SPEED_TESTS = 34;
     private int paper, surface, ink, muted, accent, onAccent, hairline;
+    private ThemePalette currentPalette;
     private TextView connectionCaption, connectionName, connectionStatus;
     private TextView healthTitle, healthDetail;
     private Button healthActionBtn;
@@ -196,6 +197,7 @@ public final class MainActivity extends Activity {
         ThemePalette palette = ThemePalette.resolve(this,
                 prefs.getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM),
                 prefs.getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false));
+        currentPalette = palette;
         boolean dark = palette.dark;
         paper = palette.paper;
         surface = palette.surface;
@@ -329,6 +331,12 @@ public final class MainActivity extends Activity {
         healthActionBtn = button(healthCard, "", false, () -> { });
         healthActionBtn.setVisibility(View.GONE);
 
+        gap(page, 14);
+        TextView toolsHeading = label(page, getString(R.string.quick_tools_title), 20, ink, true);
+        toolsHeading.setAccessibilityHeading(true);
+        gap(page, 10);
+        buildTools();
+
         gap(page, 12);
         LinearLayout todayCard = card();
         label(todayCard, getString(R.string.today_title), 18, ink, true).setAccessibilityHeading(true);
@@ -379,12 +387,6 @@ public final class MainActivity extends Activity {
         gap(budgetCard, 8);
         button(budgetCard, "View usage and budgets", false, () -> navigate(() -> { tab = 1; activitySection = 1; allActivity = false; }));
         updateHome();
-
-        gap(page, 16);
-        TextView toolsHeading = label(page, getString(R.string.quick_tools_title), 20, ink, true);
-        toolsHeading.setAccessibilityHeading(true);
-        gap(page, 12);
-        buildTools();
         if (scrollToTools && currentScroll != null) {
             scrollToTools = false;
             ScrollView scroll = currentScroll;
@@ -416,12 +418,12 @@ public final class MainActivity extends Activity {
                             homeTodayBarSlot.removeAllViews();
                             if (summary.observed() > 0) {
                                 var slices = java.util.List.of(
-                                        new Charts.Slice("5G", summary.durations().getOrDefault("5G", 0L), CHART_COLORS[0]),
-                                        new Charts.Slice("4G", summary.durations().getOrDefault("4G", 0L), CHART_COLORS[1]),
-                                        new Charts.Slice("Wi-Fi", summary.durations().getOrDefault("Wi-Fi", 0L), CHART_COLORS[3]),
+                                        new Charts.Slice("5G", summary.durations().getOrDefault("5G", 0L), chartColor(0)),
+                                        new Charts.Slice("4G", summary.durations().getOrDefault("4G", 0L), chartColor(1)),
+                                        new Charts.Slice("Wi-Fi", summary.durations().getOrDefault("Wi-Fi", 0L), chartColor(3)),
                                         new Charts.Slice("Other", summary.durations().getOrDefault("Other cellular", 0L)
                                                 + summary.durations().getOrDefault("Offline", 0L)
-                                                + summary.durations().getOrDefault("Unknown", 0L), CHART_COLORS[5])
+                                                + summary.durations().getOrDefault("Unknown", 0L), chartColor(5))
                                 );
                                 homeTodayBarSlot.addView(Charts.proportionalBar(this, slices, hairline, share, dp(8)));
                             }
@@ -1143,53 +1145,65 @@ public final class MainActivity extends Activity {
                     String unstableLabel = analytics.mostUnstableHour() >= 0
                             ? String.format(java.util.Locale.getDefault(), "%02d:00-%02d:59", analytics.mostUnstableHour(), analytics.mostUnstableHour())
                             : "None";
-                    label(body, "Stability analytics: "
-                            + Math.round(analytics.coveragePercent()) + "% window observed - "
-                            + analytics.fallbackCount() + " fallbacks (" + String.format(java.util.Locale.getDefault(), "%.2f", analytics.fallbacksPerObservedHour()) + "/h) - "
-                            + "Avg fallback " + Formatters.formatDuration(analytics.averageFallbackMs()) + " - "
-                            + "Longest 5G " + Formatters.formatDuration(analytics.longestStable5gMs()) + " - "
-                            + "Unresolved " + analytics.unresolvedCount() + " - "
-                            + "Peak instability " + unstableLabel, 13, muted, false);
+                    label(body, "Stability summary", 15, ink, true);
+                    gap(body, 4);
+                    label(body, Math.round(analytics.coveragePercent()) + "% window observed - "
+                            + analytics.fallbackCount() + " fallbacks (" + String.format(java.util.Locale.getDefault(), "%.2f", analytics.fallbacksPerObservedHour()) + "/h)", 13, muted, false);
+                    label(body, "Avg fallback " + Formatters.formatDuration(analytics.averageFallbackMs())
+                            + " - Longest 5G " + Formatters.formatDuration(analytics.longestStable5gMs()), 13, muted, false);
+                    label(body, "Unresolved " + analytics.unresolvedCount() + " - Peak instability " + unstableLabel, 13, muted, false);
                     gap(body, 12);
                     if (result.observed() > 0) {
                         var donutSlices = new java.util.ArrayList<Charts.Slice>();
                         for (int ci = 0; ci < ActivityData.CONNECTIONS.size(); ci++) {
                             String conn = ActivityData.CONNECTIONS.get(ci);
                             long val = result.durations().getOrDefault(conn, 0L);
-                            if (val > 0) donutSlices.add(new Charts.Slice(conn, val, CHART_COLORS[ci % CHART_COLORS.length]));
+                            if (val > 0) donutSlices.add(new Charts.Slice(conn, val, chartColor(ci)));
                         }
                         String centerPct = Math.round(analytics.fiveGSharePercent()) + "%";
                         body.addView(Charts.donutChart(this, donutSlices, centerPct, "5G observed",
                                 hairline, ink, muted,
                                 "Connection distribution: " + centerPct + " 5G of " + duration(result.observed()) + " observed",
-                                dp(148)));
+                                dp(156)));
                         gap(body, 12);
                     }
                     addDurationChart(body, result.durations());
-                    gap(body, 10);
-                    label(body, "Hourly fallback heatmap (00h - 23h, tap hour: teal = observed 0, hairline = not monitored)", 13, muted, false);
+                    gap(body, 12);
+                    label(body, "Hourly fallback frequency (00h - 23h, tap cell)", 15, ink, true);
+                    label(body, "Teal = observed (0)   Amber/Orange = 1+ fallbacks   Muted = not monitored", 12, muted, false);
                     gap(body, 6);
-                    LinearLayout heatRow = equalHeightRow();
-                    heatRow.setOrientation(LinearLayout.HORIZONTAL);
-                    for (int h = 0; h < 24; h++) {
-                        final int hour = h;
-                        final int count = hourly[h];
-                        final boolean wasObs = observedHours[h];
-                        View cell = new View(this);
-                        int cellColor = count >= 2 ? accent : count == 1 ? 0xFFB36B00 : wasObs ? 0xFF2B7A78 : hairline;
-                        cell.setBackgroundColor(cellColor);
-                        String hourDesc = count > 0
-                                ? String.format(java.util.Locale.getDefault(), "%02d:00: %d fallback(s)", hour, count)
-                                : wasObs
-                                        ? String.format(java.util.Locale.getDefault(), "%02d:00: Observed, 0 fallbacks", hour)
-                                        : String.format(java.util.Locale.getDefault(), "%02d:00: Not monitored", hour);
-                        cell.setContentDescription(hourDesc);
-                        cell.setOnClickListener(v -> Toast.makeText(this, hourDesc, Toast.LENGTH_SHORT).show());
-                        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(20), 1);
-                        clp.setMarginEnd(h < 23 ? dp(2) : 0);
-                        heatRow.addView(cell, clp);
+                    for (int rowStart = 0; rowStart < 24; rowStart += 12) {
+                        LinearLayout heatRow = equalHeightRow();
+                        heatRow.setOrientation(LinearLayout.HORIZONTAL);
+                        for (int h = rowStart; h < rowStart + 12; h++) {
+                            final int hour = h;
+                            final int count = hourly[h];
+                            final boolean wasObs = observedHours[h];
+                            TextView cell = new TextView(this);
+                            int cellColor = count >= 2 ? chartColor(0) : count == 1 ? chartColor(2) : wasObs ? chartColor(1) : hairline;
+                            GradientDrawable cellBg = new GradientDrawable();
+                            cellBg.setColor(cellColor);
+                            cellBg.setCornerRadius(dp(4));
+                            cell.setBackground(cellBg);
+                            cell.setGravity(Gravity.CENTER);
+                            cell.setTextSize(10);
+                            cell.setTypeface(UiComponents.typeface(true, false));
+                            cell.setTextColor(count > 0 ? onAccent : ink);
+                            cell.setText(count > 0 ? String.valueOf(count) : (h % 3 == 0 ? String.format(java.util.Locale.getDefault(), "%02d", h) : ""));
+                            String hourDesc = count > 0
+                                    ? String.format(java.util.Locale.getDefault(), "%02d:00: %d fallback(s)", hour, count)
+                                    : wasObs
+                                            ? String.format(java.util.Locale.getDefault(), "%02d:00: Observed, 0 fallbacks", hour)
+                                            : String.format(java.util.Locale.getDefault(), "%02d:00: Not monitored", hour);
+                            cell.setContentDescription(hourDesc);
+                            cell.setOnClickListener(v -> Toast.makeText(this, hourDesc, Toast.LENGTH_SHORT).show());
+                            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(32), 1);
+                            clp.setMarginEnd(h < rowStart + 11 ? dp(3) : 0);
+                            heatRow.addView(cell, clp);
+                        }
+                        body.addView(heatRow);
+                        if (rowStart == 0) gap(body, 4);
                     }
-                    body.addView(heatRow);
                     gap(body, 10);
                     button(body, "Export activity CSV", false, this::previewExport);
                     restoreLoadedScroll();
@@ -1498,8 +1512,8 @@ public final class MainActivity extends Activity {
         int columns = toolColumns();
         toolGroup("Essential shortcuts", columns,
                 new int[]{R.drawable.ic_tool_usage, R.drawable.ic_tool_speed, R.drawable.ic_tool_network, R.drawable.ic_tool_check},
-                new String[]{"App usage & budgets", "Speed test", "Network mode & 5G guide", "Connection & data tools"},
-                new String[]{"UID mobile/Wi-Fi usage & budgets", "LibreSpeed HTTPS throughput test", "Safe *#*#4636#*#* & restore guide", "Connection check, calculator & diagnostics"},
+                new String[]{"App usage", "Speed test", "5G settings", "Connection check"},
+                new String[]{"UID mobile/Wi-Fi usage & budgets", "LibreSpeed HTTPS throughput test", "Safe *#*#4636#*#* & restore guide", "Reachability, calculator & diagnostics"},
                 new Runnable[]{
                         () -> navigate(() -> { tab = 1; activitySection = 1; allActivity = false; }),
                         this::showSpeedTest,
@@ -1664,22 +1678,23 @@ public final class MainActivity extends Activity {
                     if (filteredApps.isEmpty()) {
                         label(body, "No application usage found for this filter.", 14, muted, false);
                     } else {
+                        String denomLabel = usageSearch.trim().isEmpty()
+                                ? (usageShowSystem ? "all listed UIDs" : "listed user apps")
+                                : "matching apps";
                         var topApp = filteredApps.get(0);
-                        double topPct = measuredSum > 0 ? (topApp.totalFor(usageTransport) * 100.0 / measuredSum) : 0.0;
+                        double topPct = AppUsageRepository.sharePercent(topApp.totalFor(usageTransport), measuredSum);
+                        label(body, "Listed subtotal (" + denomLabel + "): " + bytes(measuredSum), 13, muted, false);
                         label(body, "Top consumer: " + topApp.label() + " (" + bytes(topApp.totalFor(usageTransport))
-                                + ", " + String.format(java.util.Locale.getDefault(), "%.1f%%", topPct) + ")", 14, accent, true);
+                                + ", " + String.format(java.util.Locale.getDefault(), "%.1f%%", topPct) + " of " + denomLabel + ")", 14, accent, true);
                         gap(body, 6);
                         int maxApps = Math.min(40, filteredApps.size());
                         for (int i = 0; i < maxApps; i++) {
                             if (i > 0) divider(body);
                             var app = filteredApps.get(i);
                             long used = app.totalFor(usageTransport);
-                            double sharePct = measuredSum > 0 ? (used * 100.0 / measuredSum) : 0.0;
-                            String sub = bytes(used) + " (" + String.format(java.util.Locale.getDefault(), "%.1f%%", sharePct) + ")"
+                            double sharePct = AppUsageRepository.sharePercent(used, measuredSum);
+                            String sub = bytes(used) + " (" + String.format(java.util.Locale.getDefault(), "%.1f%%", sharePct) + " of listed)"
                                     + " - Rx " + bytes(app.rxFor(usageTransport)) + " / Tx " + bytes(app.txFor(usageTransport));
-                            if (appQuery.foregroundBreakdownSupported()) {
-                                sub += " - FG " + bytes(app.foregroundBytes()) + " / BG " + bytes(app.backgroundBytes());
-                            }
                             for (var b : appBudgets) {
                                 if (b.uid() == app.uid() && (b.dailyMb() > 0 || b.monthlyMb() > 0)) {
                                     sub += " - Budget active";
@@ -1688,7 +1703,7 @@ public final class MainActivity extends Activity {
                             }
                             settingsRow(body, app.label(), sub, () -> showAppUsageDetails(app, appQuery.foregroundBreakdownSupported()));
                             if (measuredSum > 0 && used > 0) {
-                                int barColor = app.systemApp() ? CHART_COLORS[5] : CHART_COLORS[0];
+                                int barColor = app.systemApp() ? chartColor(5) : chartColor(0);
                                 var barSlices = java.util.List.of(new Charts.Slice(app.label(), used, barColor));
                                 long rest = Math.max(0L, measuredSum - used);
                                 var fullSlices = rest > 0
@@ -1892,7 +1907,8 @@ public final class MainActivity extends Activity {
     }
 
     private int chartColor(int index) {
-        return getResources().getConfiguration().isNightModeActive() ? new int[]{0xffffac91, 0xff80cbc4, 0xffffcc80, 0xff90caf9, 0xfff48fb1, 0xffc0bcb0}[index] : CHART_COLORS[index];
+        boolean dark = currentPalette != null ? currentPalette.dark : getResources().getConfiguration().isNightModeActive();
+        return Charts.semanticColor(index, dark);
     }
 
     private void addUsageChart(LinearLayout parent, java.util.List<Usage.DayReading> days) {
@@ -2031,15 +2047,17 @@ public final class MainActivity extends Activity {
         long monthlyValue = prefs.getLong("budgetMonthlyMb", legacyDaily ? 0 : legacy);
         if (monthlyValue > 0) monthly.setText(String.format(java.util.Locale.getDefault(), "%d", monthlyValue));
         form.addView(monthly);
+        label(form, "Billing-cycle reset day (1-31)", 14, muted, false);
         EditText day = new EditText(this);
         day.setHint("Monthly reset day (1-31)");
         day.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         day.setText(String.format(java.util.Locale.getDefault(), "%d", prefs.getInt("resetDay", 1)));
         form.addView(day);
         label(form, "80% and 100% reminders are checked every 15 minutes while monitoring is on and Usage Access is enabled. Budgets warn only; Android controls hard limits. Totals can be delayed and may combine SIMs.", 14, muted, false);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Mobile data budget").setView(form)
+        AlertDialog dialog = UiComponents.showThemed(UiComponents.dialogBuilder(this, currentPalette)
+                .setTitle("Mobile data budget").setView(form)
                 .setPositiveButton("Save", null).setNegativeButton("Cancel", null)
-                .setNeutralButton("Remove", (d, w) -> removeBudgets(prefs)).show();
+                .setNeutralButton("Remove", (d, w) -> removeBudgets(prefs)), currentPalette);
         dialog.setOnDismissListener(ignored -> render());
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             try {
@@ -3177,7 +3195,7 @@ public final class MainActivity extends Activity {
         view.setText(text);
         view.setAllCaps(false);
         view.setTextSize(16);
-        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setTypeface(UiComponents.typeface(true, false));
         view.setMinHeight(dp(52));
         view.setTextColor(primary ? onAccent : ink);
         GradientDrawable shape = background(primary ? accent : surface);

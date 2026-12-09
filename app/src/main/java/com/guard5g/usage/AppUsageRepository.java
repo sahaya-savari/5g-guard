@@ -206,6 +206,12 @@ public final class AppUsageRepository {
         return out;
     }
 
+    /** Returns percentage of the provided denominator bytes, or 0.0 when denominator is non-positive. */
+    public static double sharePercent(long appBytes, long denominatorBytes) {
+        if (appBytes <= 0L || denominatorBytes <= 0L) return 0.0;
+        return (appBytes * 100.0) / denominatorBytes;
+    }
+
     public static String exportCsv(List<AppEntry> entries, TransportFilter filter, String rangeLabel, boolean fgSupported) {
         StringBuilder sb = new StringBuilder();
         sb.append(ActivityData.csv("App or UID group", "Package", "Date range", "Transport",

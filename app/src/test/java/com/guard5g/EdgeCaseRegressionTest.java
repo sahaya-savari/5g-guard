@@ -76,4 +76,17 @@ public final class EdgeCaseRegressionTest {
         assertFalse(Double.isNaN(emptyAnalytics.mobileFiveGSharePercent()));
         assertEquals("No budget set", Charts.formatBudgetStatus(5000L, 0L));
     }
+
+    @Test public void usageShareDenominatorAndSemanticColorsAreConsistent() {
+        // 1.09 GB out of 2.40 GB listed subtotal = ~45.4%, zero/negative denominator -> 0.0
+        assertEquals(45.416, com.guard5g.usage.AppUsageRepository.sharePercent(1_090_000_000L, 2_400_000_000L), 0.01);
+        assertEquals(0.0, com.guard5g.usage.AppUsageRepository.sharePercent(1_000L, 0L), 0.001);
+        assertEquals(0.0, com.guard5g.usage.AppUsageRepository.sharePercent(0L, 1_000L), 0.001);
+
+        // Semantic colors must be distinct across 5G, 4G, Other cellular, Wi-Fi, Offline, Unknown and wrap safely
+        assertTrue(Charts.semanticColor(0, false) != Charts.semanticColor(1, false));
+        assertTrue(Charts.semanticColor(0, true) != Charts.semanticColor(1, true));
+        assertEquals(Charts.semanticColor(0, true), Charts.semanticColor(6, true));
+        assertEquals(Charts.semanticColor(5, false), Charts.semanticColor(-1, false));
+    }
 }

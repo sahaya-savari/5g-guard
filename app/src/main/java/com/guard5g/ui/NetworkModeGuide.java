@@ -33,7 +33,7 @@ public final class NetworkModeGuide {
     private NetworkModeGuide() { }
 
     public static void showEntry(Context context, ThemePalette palette, Runnable openRecommendedSettings) {
-        new AlertDialog.Builder(context)
+        UiComponents.showThemed(UiComponents.dialogBuilder(context, palette)
                 .setTitle("Important: Advanced network settings")
                 .setMessage("Selecting 5G Only (NR Only) may prevent your phone from switching to 4G or other supported networks.\n\n"
                         + "Depending on your phone, carrier, VoNR support, and coverage, incoming calls, outgoing calls, SMS, mobile connectivity, or access to emergency services may be affected.\n\n"
@@ -41,8 +41,7 @@ public final class NetworkModeGuide {
                         + "5G Guard does not automatically change or guarantee your network mode.")
                 .setPositiveButton("Continue to guide", (d, w) -> showTutorial(context, palette, openRecommendedSettings))
                 .setNeutralButton("Recommended settings", (d, w) -> openRecommendedSettings.run())
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null), palette);
     }
 
     public static void showRestoreGuide(Context context, Runnable openRecommendedSettings) {
@@ -117,11 +116,27 @@ public final class NetworkModeGuide {
                         + "Some manufacturers or carriers block this code.",
                 "Dialer: " + DIALER_CODE);
 
+        TextView codeBox = UiComponents.text(context, DIALER_CODE, 18, palette.ink, true);
+        codeBox.setTypeface(android.graphics.Typeface.MONOSPACE);
+        codeBox.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable codeBg = new android.graphics.drawable.GradientDrawable();
+        codeBg.setColor(palette.surface);
+        codeBg.setCornerRadius(10 * density);
+        codeBg.setStroke(Math.max(1, Math.round(density)), palette.hairline);
+        codeBox.setBackground(codeBg);
+        codeBox.setPadding(Math.round(12 * density), Math.round(10 * density), Math.round(12 * density), Math.round(10 * density));
+        codeBox.setContentDescription("Android testing dialer code " + DIALER_CODE);
+        LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(-1, -2);
+        codeLp.topMargin = Math.round(6 * density);
+        codeLp.bottomMargin = Math.round(6 * density);
+        body.addView(codeBox, codeLp);
+
         LinearLayout actionRow = new LinearLayout(context);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         Button copyBtn = new Button(context);
-        copyBtn.setText(context.getString(R.string.guide_copy_code, DIALER_CODE));
+        copyBtn.setText(R.string.guide_copy_code);
         copyBtn.setAllCaps(false);
+        copyBtn.setSingleLine(true);
         copyBtn.setMinHeight(Math.round(48 * density));
         copyBtn.setOnClickListener(v -> copyCode(context, DIALER_CODE));
         actionRow.addView(copyBtn, new LinearLayout.LayoutParams(0, -2, 1));
@@ -129,6 +144,7 @@ public final class NetworkModeGuide {
         Button dialBtn = new Button(context);
         dialBtn.setText(R.string.guide_open_dialer);
         dialBtn.setAllCaps(false);
+        dialBtn.setSingleLine(true);
         dialBtn.setMinHeight(Math.round(48 * density));
         dialBtn.setOnClickListener(v -> openDialerSafely(context));
         actionRow.addView(dialBtn, new LinearLayout.LayoutParams(0, -2, 1));
@@ -153,13 +169,12 @@ public final class NetworkModeGuide {
                 "Some OEMs and carriers disable *#*#4636#*#* or hide Phone information. Use Android's standard SIM & Mobile Network settings instead.",
                 null);
 
-        new AlertDialog.Builder(context)
+        UiComponents.showThemed(UiComponents.dialogBuilder(context, palette)
                 .setTitle("Safe Network-Mode Guide")
                 .setView(scroll)
                 .setPositiveButton("Network settings", (d, w) -> openRecommendedSettings.run())
                 .setNeutralButton("Restore guide", (d, w) -> showRestoreGuide(context, openRecommendedSettings))
-                .setNegativeButton("Close", null)
-                .show();
+                .setNegativeButton("Close", null), palette);
     }
 
     private static void addStep(Context context, LinearLayout parent, ThemePalette palette,
@@ -199,11 +214,10 @@ public final class NetworkModeGuide {
                 full.setAdjustViewBounds(true);
                 ScrollView fullScroll = new ScrollView(context);
                 fullScroll.addView(full);
-                new AlertDialog.Builder(context)
+                UiComponents.showThemed(UiComponents.dialogBuilder(context, palette)
                         .setTitle("OnePlus Phone info (redacted)")
                         .setView(fullScroll)
-                        .setPositiveButton("Close", null)
-                        .show();
+                        .setPositiveButton("Close", null), palette);
             });
             LinearLayout.LayoutParams imgLp = new LinearLayout.LayoutParams(-1, Math.round(220 * density));
             imgLp.topMargin = Math.round(6 * density);

@@ -1,8 +1,10 @@
 package com.guard5g.ui;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.guard5g.R;
@@ -17,13 +19,53 @@ public final class UiComponents {
         return layout;
     }
 
+    public static Typeface typeface(boolean emphasized, boolean heading) {
+        int weight = emphasized ? (heading ? 600 : 500) : 400;
+        return Typeface.create(Typeface.SANS_SERIF, weight, false);
+    }
+
     public static TextView text(Context context, String text, int size, int color, boolean emphasized) {
         TextView view = new TextView(context);
         view.setText(text);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setTypeface(Typeface.create(emphasized ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        view.setTypeface(typeface(emphasized, size >= 20));
         return view;
+    }
+
+    public static AlertDialog.Builder dialogBuilder(Context context, ThemePalette palette) {
+        int themeRes = palette.dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        return new AlertDialog.Builder(context, themeRes);
+    }
+
+    public static AlertDialog applyDialogTheme(AlertDialog dialog, ThemePalette palette) {
+        if (dialog == null) return null;
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(surface(dialog.getContext(), palette.surface));
+        }
+        int[] btnIds = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL};
+        for (int id : btnIds) {
+            Button btn = dialog.getButton(id);
+            if (btn != null) {
+                btn.setTextColor(palette.accent);
+                btn.setTypeface(typeface(true, false));
+                btn.setAllCaps(false);
+            }
+        }
+        TextView msg = dialog.findViewById(android.R.id.message);
+        if (msg != null) {
+            msg.setTextColor(palette.muted);
+            msg.setTypeface(typeface(false, false));
+        }
+        return dialog;
+    }
+
+    public static AlertDialog showThemed(AlertDialog.Builder builder, ThemePalette palette) {
+        AlertDialog dialog = builder.create();
+        dialog.show();
+        return applyDialogTheme(dialog, palette);
     }
 
     public static GradientDrawable surface(Context context, int color) {

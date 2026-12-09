@@ -57,6 +57,6 @@
     <string name="diagnostic_include_model">Include device model (%s)</string>
     <string name="guide_edit_mode_note">Save or edit original mode note</string>
     <string name="guide_no_saved_note">No saved note yet</string>
-    <string name="guide_copy_code">Copy %s</string>
+    <string name="guide_copy_code">Copy code</string>
     <string name="guide_open_dialer">Open dialer</string>
 </resources>

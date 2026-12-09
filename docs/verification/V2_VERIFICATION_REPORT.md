@@ -2,15 +2,15 @@
 
 ## Automated Verification
 
-- **Unit Tests (`.\gradlew.bat test`)**: **54 tests** across 24 test classes passed (0 failures, 0 errors, 0 skipped).
+- **Unit Tests (`.\gradlew.bat test`)**: **55 tests** across 24 test classes passed (0 failures, 0 errors, 0 skipped).
 - **Android Lint (`.\gradlew.bat lintDebug`)**: **0 errors, 0 warnings** (all 23 prior `UnusedResources` and `SetTextI18n` warnings resolved).
 - **Instrumentation Tests (`.\gradlew.bat connectedDebugAndroidTest`)**: Executed `MainActivityInstrumentationTest` on `Medium_Phone_API_37.0(AVD) - 17` (`1/1 completed`, `0 skipped`, `0 failed`).
   - **Emulator ANR Root Cause**: `System UI isn't responding` and `Pixel Launcher isn't responding` during emulator screenshot capture were caused by running Android 17 AVD under CPU software OpenGL (`-gpu swiftshader_indirect`) on Windows; `com.guard5g` had **0 ANRs** on both the emulator and `CPH2569` (confirmed via `dumpsys dropbox` and `logcat`).
 - **Website Validation (`python tools/build_website.py`)**: Validated 8 pages, 15 files, canonical URLs, descriptions, relative links, and `sitemap.xml`.
 - **Typography Scan**: 0 em-dashes or en-dashes in maintained v2.0.0 app, website, and documentation files.
 - **Signed Release Candidate Artifacts**:
-  - `app-release.apk`: `2,811,834` bytes, SHA-256 `FD9F4F8AA830209EE34337F38BD5D8E9D5753BCE21977C87C273176C26CCD332`, `apksigner verify` passed (`v2 scheme: true`, `CN=5G Guard Release`, cert SHA-256 `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`).
-  - `app-release.aab`: `1,113,123` bytes, SHA-256 `634BFAC00301AF670D5C32BDD7BA717EFD755EEC837A8214F466468682641EC4`, `jarsigner -verify` passed (`jar verified.`).
+  - `app-release.apk`: `2,813,806` bytes, SHA-256 `EEC1034BCA231FB5A8314F320F6EBA2FBD8E6069BF2B1493CAFAC6144978BBB7`, `apksigner verify` passed (`v2 scheme: true`, `CN=5G Guard Release`, cert SHA-256 `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`).
+  - `app-release.aab`: `1,114,309` bytes, SHA-256 `019AAF79995A8E1BDB4279AA5B288764DB987AE1B5C1D9932A3B52E44D9C4B29`, `jarsigner -verify` passed (`jar verified.`).
 
 ## Physical-Device Verification (`CPH2569`, Android 15, `font_scale=1.15`, `Night mode: yes`)
 
@@ -18,7 +18,7 @@
 - **Monitoring & Health**: `Start monitoring` started `GuardService` in foreground (`isForeground=true`, `foregroundId=1`, `vis=PRIVATE`); `MonitoringHealth` transitioned to active/paused states accurately.
 - **App-Wise Usage & Totals**: Verified `Activity -> Usage` (`Combined 13.54 GB`, `Mobile 13.47 GB`, `Wi-Fi 75.66 MB`, `Top consumer: Amazon Music (1.09 GB, 45.4%)`, search/sort/system toggle).
 - **Safe 5G Only & `*#*#4636#*#*` Guide**: Verified safety warning gate, text-wrapping fix on `[Illustration]` cards, and embedded genuine redacted OnePlus `Phone info` screenshot (`guide_oneplus_phone_info.png`, IMEI/phone/IMSI/subID redacted).
-- **Device Screenshots**: 17 real-device screenshots captured and inspected in `docs/verification/device-screenshots/` with 0 fatal exceptions in `logcat`. Temporary device settings were not altered (`font_scale=1.15`, `Night mode: yes` preserved).
+- **Visual Audit & Screenshot Deduplication**: State-verified and SHA-256 pixel-deduplicated export in `docs/verification/final-device-screenshots/` containing **50** pixel-distinct screenshots across **21** categories (`22` contact sheets, `5G_Guard_Final_UI_Review.pdf`, `5G_Guard_Final_Visual_Audit.zip`). Temporary device settings were restored (`font_scale=1.15`, `Night mode: yes`, portrait, English). Note: Tamil and Hindi localizations translate core string resources (`values-ta`, `values-hi`), while dynamic analytics/diagnostics labels in `MainActivity.java` remain in English.
 
 - **In-Place Upgrade & Data Preservation**: Upgraded `versionCode 10 (1.2.0)` -> `versionCode 11 (2.0.0)` cleanly; existing history (`8 h 28 min` observed, `81%` 5G, `3` fallbacks) and Usage Access grant survived intact.
 - **Monitoring & Health**: `MonitoringHealth` detected `Monitoring interrupted` after upgrade and transitioned to `Healthy` upon tapping `Resume monitoring`; `GuardService` confirmed running in foreground (`foregroundId=1`).
