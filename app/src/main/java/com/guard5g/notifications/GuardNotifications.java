@@ -40,6 +40,8 @@ public final class GuardNotifications {
                 .setSmallIcon(R.drawable.ic_signal)
                 .setContentTitle(title)
                 .setContentIntent(open)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setCategory(ongoing ? Notification.CATEGORY_SERVICE : Notification.CATEGORY_STATUS)
                 .setOnlyAlertOnce(ongoing)
                 .setOngoing(ongoing)
                 .setAutoCancel(!ongoing);

@@ -4,14 +4,10 @@ This document tracks what has **not** been verified on real hardware yet and wha
 
 ---
 
-## 1. Verified on Physical Device (`CPH2569`, Android 15, v2.0.0 `versionCode 11`)
+## 1. Prior Physical-Device Baseline & Current Polish Hold (`CPH2569`, Android 15, v2.0.0 `versionCode 11`)
 
-- In-place upgrade from `v1.2.0 (versionCode 10)` -> `v2.0.0 (versionCode 11)` preserving history (`8 h 35 min` observed) and Usage Access grant.
-- `MonitoringHealth` (`INTERRUPTED` -> `Healthy`), `GuardService` foreground monitoring, `5G SA reported` (`Jio True5G`), `RSRP`/`RSRQ`/`SINR`, and per-callback freshness.
-- `Activity -> Overview` donut chart, 24-hour hourly fallback heatmap, stability analytics, and `200%` font scaling.
-- `Activity -> Usage` Mobile/Wi-Fi/Combined totals and UID-resolved app-wise usage (`WhatsApp`, `X`, `Amazon`, `ChatGPT`, etc.) with Rx/Tx and FG/BG breakdown.
-- Live `LibreSpeedDirectory` server fetch and `Data saver` (20 MB) HTTPS speed test (`21.7 Mbps` DL / `1.85 Mbps` UL / `14.1 MB` consumed) + `Activity -> Speed tests` persistence.
-- `Connection check` (`3 of 3`, `53 ms` median) and `Privacy-safe diagnostic report` preview.
+- Prior `feat/v2.0.0` baseline was verified on `CPH2569` (upgrade from `v1.2.0` -> `v2.0.0`, `MonitoringHealth`, `5G SA reported`, `Activity -> Overview`, `Activity -> Usage`, `LibreSpeed` 20 MB test, `Connection check`, `DiagnosticReport`).
+- Current `polish/v2.0.0-ux` changes (Activity tab word-wrap fix, `Essential shortcuts`, `NetworkModeGuide` `*#*#4636#*#*` safety gate & 7-step tutorial, `AboutAndHelp` FAQ/Sponsors, `GuardNotifications` `VISIBILITY_PRIVATE`, `History` `.corrupt` recovery, `Top consumer` summary) are **verified locally** via unit tests, Android lint, and `Medium_Phone_API_37.0` emulator instrumentation + screenshots, and are **pending final physical-device acceptance** on `CPH2569` (including OnePlus-specific `*#*#4636#*#*` screenshots).
 
 ---
 

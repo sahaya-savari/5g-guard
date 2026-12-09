@@ -2,12 +2,13 @@
 
 ## Pre-Physical-Device Gates (Stage 1 & 2)
 
-- [x] Unit tests pass (`.\gradlew.bat test`)
+- [x] Unit tests pass (`.\gradlew.bat test` - 54 tests across 24 classes)
+- [x] Emulator instrumentation tests pass (`.\gradlew.bat connectedDebugAndroidTest` - 1/1 on `Medium_Phone_API_37.0`)
 - [x] Android Lint passes with 0 errors (`.\gradlew.bat lintDebug`)
 - [x] Debug APK builds (`.\gradlew.bat assembleDebug`)
 - [x] Signed release APK & AAB build (`.\gradlew.bat -PrequireReleaseSigning=true assembleRelease bundleRelease`)
 - [x] Website validation passes (`python tools/build_website.py`)
-- [x] Typography scan passes (0 em/en-dashes in maintained files)
+- [x] Typography scan passes (0 em/en-dashes in maintained v2.0.0 files)
 
 ## Consolidated Physical-Device Checklist (Stage 3 - Connect CPH2569 via ADB)
 

@@ -44,4 +44,23 @@ public class AppUpdatesTest {
             Files.deleteIfExists(directory.toPath());
         }
     }
+
+    @Test public void rejectsMissingUnpublishedOrInvalidReleaseAssets() {
+        String validDigest = "sha256:" + "a".repeat(64);
+        String validUrl = AppUpdates.REPO + "/releases/download/v2.0.0/" + AppUpdates.ASSET;
+
+        assertNull(AppUpdates.validateReleaseAsset("v2.0.0", false, false, "other.apk", "uploaded", validUrl, 1024, validDigest));
+        assertNull(AppUpdates.validateReleaseAsset("v2.0.0", false, false, AppUpdates.ASSET, "starter", validUrl, 1024, validDigest));
+        assertNull(AppUpdates.validateReleaseAsset("v2.0.0", true, false, AppUpdates.ASSET, "uploaded", validUrl, 1024, validDigest));
+        assertNull(AppUpdates.validateReleaseAsset("v2.0.0", false, true, AppUpdates.ASSET, "uploaded", validUrl, 1024, validDigest));
+        assertNull(AppUpdates.validateReleaseAsset("v2.0.0", false, false, AppUpdates.ASSET, "uploaded", validUrl, 0, validDigest));
+        assertNull(AppUpdates.validateReleaseAsset("v2.0.0", false, false, AppUpdates.ASSET, "uploaded", validUrl, 1024, "sha256:short"));
+
+        AppUpdates.Release ok = AppUpdates.validateReleaseAsset(
+                "v2.0.0", false, false, AppUpdates.ASSET, "uploaded", validUrl, 2048, validDigest);
+        assertNotNull(ok);
+        assertEquals("v2.0.0", ok.tag());
+        assertEquals("a".repeat(64), ok.digest());
+        assertEquals(2048, ok.bytes());
+    }
 }

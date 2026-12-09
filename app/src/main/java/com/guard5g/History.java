@@ -62,7 +62,16 @@ public final class History extends SQLiteOpenHelper {
         return instance;
     }
     private History(Context context) {
-        super(context, "history.db", null, DATABASE_VERSION);
+        super(context, "history.db", null, DATABASE_VERSION, db -> {
+            try {
+                java.io.File src = new java.io.File(db.getPath());
+                if (src.isFile()) {
+                    java.io.File bak = new java.io.File(src.getParentFile(), "history.db.corrupt");
+                    java.nio.file.Files.copy(src.toPath(), bak.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (java.io.IOException | RuntimeException ignored) { }
+            new android.database.DefaultDatabaseErrorHandler().onCorruption(db);
+        });
         int days = com.guard5g.preferences.GuardPrefs.get(context)
                 .getInt(com.guard5g.preferences.GuardPrefs.KEY_RETENTION_DAYS,
                         com.guard5g.preferences.GuardPrefs.DEFAULT_RETENTION_DAYS);

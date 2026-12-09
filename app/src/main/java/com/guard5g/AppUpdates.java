@@ -85,22 +85,44 @@ public final class AppUpdates {
                 cancellation.check();
                 var release = new JSONObject(new String(payload.toByteArray(), StandardCharsets.UTF_8));
                 String tag = release.getString("tag_name");
-                if (!tag.matches("v?[0-9]+\\.[0-9]+\\.[0-9]+") || release.optBoolean("draft") || release.optBoolean("prerelease")) return null;
+                boolean draft = release.optBoolean("draft");
+                boolean prerelease = release.optBoolean("prerelease");
                 var assets = release.getJSONArray("assets");
                 for (int i = 0; i < assets.length(); i++) {
                     var asset = assets.getJSONObject(i);
-                    if (!ASSET.equals(asset.optString("name")) || !"uploaded".equals(asset.optString("state"))) continue;
-                    String url = asset.optString("browser_download_url");
-                    long bytes = asset.optLong("size");
-                    String digest = asset.optString("digest");
-                    if (url.equals(REPO + "/releases/download/" + tag + "/" + ASSET)
-                            && bytes > 0 && bytes <= MAX_APK && digest.matches("sha256:[0-9a-f]{64}")) {
-                        return new Release(tag, url, digest.substring(7), bytes);
-                    }
+                    Release validated = validateReleaseAsset(
+                            tag,
+                            draft,
+                            prerelease,
+                            asset.optString("name"),
+                            asset.optString("state"),
+                            asset.optString("browser_download_url"),
+                            asset.optLong("size"),
+                            asset.optString("digest"));
+                    if (validated != null) return validated;
                 }
                 return null;
             }
         } finally { cancellation.disconnect(request); }
+    }
+
+    static Release validateReleaseAsset(
+            String tag,
+            boolean draft,
+            boolean prerelease,
+            String name,
+            String state,
+            String url,
+            long bytes,
+            String digest) {
+        if (tag == null || !tag.matches("v?[0-9]+\\.[0-9]+\\.[0-9]+") || draft || prerelease) return null;
+        if (!ASSET.equals(name) || !"uploaded".equals(state)) return null;
+        if (url == null || digest == null) return null;
+        if (url.equals(REPO + "/releases/download/" + tag + "/" + ASSET)
+                && bytes > 0 && bytes <= MAX_APK && digest.matches("sha256:[0-9a-f]{64}")) {
+            return new Release(tag, url, digest.substring(7), bytes);
+        }
+        return null;
     }
 
     static boolean newer(String release, String installed) {

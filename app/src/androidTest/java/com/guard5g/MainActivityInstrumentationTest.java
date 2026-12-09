@@ -18,7 +18,7 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public final class MainActivityInstrumentationTest {
     @Test
-    public void launchesMainActivityAndVerifiesBackupAndPrefs() {
+    public void launchesMainActivityNavigatesAndVerifiesBackupAndDb() {
         Context context = ApplicationProvider.getApplicationContext();
         var prefs = GuardService.settings(context);
         boolean hadOnboarding = prefs.getBoolean(GuardPrefs.KEY_ONBOARDING_DONE, false);

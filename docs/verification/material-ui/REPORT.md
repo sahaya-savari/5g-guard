@@ -6,7 +6,7 @@
 - Responsive Home tool grid via `UiComponents.toolColumns`: 1 column (`<320dp` content width or `>130%` font scale), 2 columns (standard phones), 3 columns (`>=600dp` content width). Speed test remains visible with `Unavailable · no reviewed server`.
 - Activity consists of `Overview` / `Usage` only with compact equal-width segmented controls (`4dp` inner padding, `0dp` external gaps, `48dp+` touch targets, `selected` accessibility state, horizontal scrolling when `<320dp` or `>130%` font scale). Restored legacy `activitySection == 2` ("Tools") state redirects to Home scrolled to `Tools`.
 - Bottom navigation uses equal-width items without raised backgrounds or oversized pill styling.
-- Warm accent used for usage bars and active controls; connection categories keep distinguishable colors and labels; monitoring gaps remain visually separated and missing data (`—`) remains distinct from measured zero.
+- Warm accent used for usage bars and active controls; connection categories keep distinguishable colors and labels; monitoring gaps remain visually separated and missing data (`-`) remains distinct from measured zero.
 - No database, service, permission, dependency, or public API changes. Updated plan saved in `docs/planning/MATERIAL_UI_ANDROID_17_PLAN.md`.
 
 ## Passed
@@ -26,7 +26,7 @@
 
 - **Physical device (`CPH2569` / `5a1f8528`, Android 15)**:
   - Upgraded in place from `v1.1.0/code 8` to release-signed `v1.1.0/code 9` (`app-release.apk`) with user data and runtime permissions (`READ_PHONE_STATE`, `POST_NOTIFICATIONS`) preserved.
-  - Verified live Home connection card (`5G reported`, `Monitoring · Data SIM: Jio True5G — Jio`), `Start monitoring`, `Pause alerts` (`30 minutes`), `Resume alerts`, 2-column square tool grid (`160dp x 149.7dp`, equal row height), and all 9 Home tools (`Live traffic` `48 kB/s`, live HTTPS `Connection check` `3 of 3 requests succeeded` / `93 ms` median, `Network mode`, `Monitoring diagnostics`, `Streaming guide`, `Data calculator` `2.25 decimal GB/hour`, `Data usage and budgets`, `Export activity` CSV preview, `Speed test` `Unavailable`).
+  - Verified live Home connection card (`5G reported`, `Monitoring · Data SIM: Jio True5G - Jio`), `Start monitoring`, `Pause alerts` (`30 minutes`), `Resume alerts`, 2-column square tool grid (`160dp x 149.7dp`, equal row height), and all 9 Home tools (`Live traffic` `48 kB/s`, live HTTPS `Connection check` `3 of 3 requests succeeded` / `93 ms` median, `Network mode`, `Monitoring diagnostics`, `Streaming guide`, `Data calculator` `2.25 decimal GB/hour`, `Data usage and budgets`, `Export activity` CSV preview, `Speed test` `Unavailable`).
   - Verified `Activity` `Overview` (`48dp` segmented bar, `selected` accessibility state, preserved `Observed: 2 h 46 min`, `5G share: 62%`, `Monitoring gaps: 9 h 15 min`, `Show chart details`, `7 days`, `All activity` -> Android `Back` scroll restoration) and `Usage` (`Usage Access is off`).
   - Verified `Settings` categories, `Alerts and sounds` + `Test notification` (posted notification ID `5` on `drops` channel, importance `4`) + Android `Back`, `Quiet hours and pauses` + `Quiet hours schedule`, `About` showing `1.1.0 (9)`, foreground `GuardService` (`isForeground=true foregroundId=1`, `status` channel), and zero `AndroidRuntime` crashes in `logcat`.
 

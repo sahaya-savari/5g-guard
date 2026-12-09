@@ -1662,6 +1662,11 @@ public final class MainActivity extends Activity {
                     if (filteredApps.isEmpty()) {
                         label(body, "No application usage found for this filter.", 14, muted, false);
                     } else {
+                        var topApp = filteredApps.get(0);
+                        double topPct = measuredSum > 0 ? (topApp.totalFor(usageTransport) * 100.0 / measuredSum) : 0.0;
+                        label(body, "Top consumer: " + topApp.label() + " (" + bytes(topApp.totalFor(usageTransport))
+                                + ", " + String.format(java.util.Locale.getDefault(), "%.1f%%", topPct) + ")", 14, accent, true);
+                        gap(body, 6);
                         int maxApps = Math.min(40, filteredApps.size());
                         for (int i = 0; i < maxApps; i++) {
                             if (i > 0) divider(body);
