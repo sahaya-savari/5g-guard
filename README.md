@@ -63,6 +63,6 @@ Monitoring history, alert preferences, and budgets stay on your device. The opti
 
 ## Contributing and license
 
-See the [contribution guide](CONTRIBUTING.md), [project plans](docs/planning/), and [changelog](CHANGELOG.md). Report bugs and device compatibility through [GitHub Issues](https://github.com/sahaya-savari/5g-guard/issues). Use the [security policy](SECURITY.md) to report vulnerabilities privately.
+See the [contribution guide](CONTRIBUTING.md), [project plans](docs/planning/), [unverified scenarios and future scope](NOT_VERIFIED.md), and [changelog](CHANGELOG.md). Report bugs and device compatibility through [GitHub Issues](https://github.com/sahaya-savari/5g-guard/issues). Use the [security policy](SECURITY.md) to report vulnerabilities privately.
 
 Maintained by [Sahaya Savari F](https://github.com/sahaya-savari). Project code is available under the [MIT License](LICENSE). Third-party components retain their own terms.

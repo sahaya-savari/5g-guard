@@ -320,7 +320,7 @@ public final class MainActivity extends Activity {
                 android.util.Log.w("MainActivity", "Could not record recovery guide", error);
             }
         });
-        showRecoveryGuideDialog(new AlertDialog.Builder(this).setTitle("Retry 5G — manual steps")
+        showRecoveryGuideDialog(new AlertDialog.Builder(this).setTitle("Retry 5G - manual steps")
                 .setMessage("Automatic preferred-network changes are not available to an ordinary app on this phone. No network mode has been changed.\n\n"
                         + "Manual sequence: 5G/4G/3G -> 4G/3G -> 5G/4G/3G. Check that the correct data SIM is selected and no call is active. Wait for the radio to reconnect after each change. Android may use different labels, such as Automatic or 5G preferred.\n\n"
                         + "Do not choose NR-only. Changing modes can briefly interrupt data or calls. 5G availability and calling support depend on your phone and carrier. Monitoring continues; the app will report only observed network changes.")
@@ -1065,7 +1065,7 @@ public final class MainActivity extends Activity {
     private void addUsageChart(LinearLayout parent, java.util.List<Usage.DayReading> days) {
         if (days.isEmpty()) { label(parent, "No historical usage bins are available.", 14, muted, false); return; }
         label(parent, "Daily usage \u00b7 tap a bar for details", 16, ink, true);
-        label(parent, "Mobile \u00b7 solid     Wi-Fi \u00b7 outlined     — \u00b7 unavailable", 14, muted, false);
+        label(parent, "Mobile \u00b7 solid     Wi-Fi \u00b7 outlined     - \u00b7 unavailable", 14, muted, false);
         long max = 0;
         for (var day : days) { if (day.mobile() != null) max = Math.max(max, day.mobile()); if (day.wifi() != null) max = Math.max(max, day.wifi()); }
         HorizontalScrollView scroller = new HorizontalScrollView(this);
@@ -1081,7 +1081,7 @@ public final class MainActivity extends Activity {
                 FrameLayout track = new FrameLayout(this);
                 if (amount == null) {
                     TextView missing = new TextView(this);
-                    missing.setText("\u2014");
+                    missing.setText("-");
                     missing.setTextSize(12);
                     missing.setTextColor(muted);
                     missing.setGravity(Gravity.CENTER);
@@ -1199,7 +1199,7 @@ public final class MainActivity extends Activity {
         if (monthlyValue > 0) monthly.setText(String.format(java.util.Locale.getDefault(), "%d", monthlyValue));
         form.addView(monthly);
         EditText day = new EditText(this);
-        day.setHint("Monthly reset day (1–31)");
+        day.setHint("Monthly reset day (1-31)");
         day.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         day.setText(String.format(java.util.Locale.getDefault(), "%d", prefs.getInt("resetDay", 1)));
         form.addView(day);
@@ -1347,7 +1347,7 @@ public final class MainActivity extends Activity {
         divider(pauseCard);
         int quietStart = prefs.getInt("quietStart", 22 * 60);
         int quietEnd = prefs.getInt("quietEnd", 7 * 60);
-        settingsRow(pauseCard, "Quiet hours schedule", formatTime(quietStart) + " – " + formatTime(quietEnd), this::quietSchedule);
+        settingsRow(pauseCard, "Quiet hours schedule", formatTime(quietStart) + " - " + formatTime(quietEnd), this::quietSchedule);
 
         gap(page, 16);
         }
