@@ -9,6 +9,8 @@ import com.guard5g.history.IncidentGroup;
 import com.guard5g.monitoring.MonitoringHealth;
 import com.guard5g.preferences.AlertProfile;
 import com.guard5g.preferences.GuardPrefs;
+import com.guard5g.speedtest.LibreSpeedHttpEngine;
+import com.guard5g.speedtest.SpeedTestProvider;
 import com.guard5g.ui.ThemePalette;
 import com.guard5g.ui.UiComponents;
 import com.guard5g.usage.AppUsageRepository;
@@ -81,6 +83,8 @@ public final class MainActivity extends Activity {
     private int usageDateFilter; // 0=Today, 1=Yesterday, 2=7d, 3=Cycle, 4=Custom
     private long customUsageFrom, customUsageUntil;
     private String pendingAppUsageCsv;
+    private String pendingSpeedTestCsv;
+    private SpeedTestProvider activeSpeedTest;
     private final java.util.Set<String> expandedIncidents = new java.util.HashSet<>();
     private Handler liveTrafficHandler;
     private Runnable liveTrafficUpdate;
@@ -89,6 +93,7 @@ public final class MainActivity extends Activity {
     private static final int EXPORT_APP_USAGE = 31;
     private static final int BACKUP_EXPORT = 32;
     private static final int BACKUP_IMPORT = 33;
+    private static final int EXPORT_SPEED_TESTS = 34;
     private int paper, surface, ink, muted, accent, onAccent, hairline;
     private TextView connectionCaption, connectionName, connectionStatus;
     private TextView healthTitle, healthDetail;
@@ -159,6 +164,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (currentCheck != null) currentCheck.cancel();
+        if (activeSpeedTest != null) activeSpeedTest.cancel();
         stopLiveTraffic();
         cancelUpdateWork();
         io.shutdown();
@@ -606,6 +612,7 @@ public final class MainActivity extends Activity {
                         + "\nMethod: up to 3 HTTPS HEAD requests\nBody budget: 0 bytes. Connection and header traffic still use data."
                         + "\nTime budget: 15 seconds. The endpoint can see your IP address.")
                 .setNegativeButton("Cancel", null)
+                .setNeutralButton("Speed test", (dialog, which) -> showSpeedTest())
                 .setPositiveButton("Run check", (dialog, which) -> runConnectionCheck())
                 .show();
     }
@@ -697,10 +704,155 @@ public final class MainActivity extends Activity {
     }
 
     private void showSpeedTest() {
-        new AlertDialog.Builder(this).setTitle("Speed test unavailable")
-                .setMessage("No reviewed private test server is configured. 5G Guard will not contact a public or unreviewed speed-test server, and no results are fabricated.\n\nA speed test needs an audited client and endpoint plus verified server, hosting, proxy/CDN logging, telemetry, IP handling, and retention settings. Any server would transiently see your IP and test traffic. No server has been selected or deployed, and no test request was made.")
-                .setPositiveButton("Privacy details", (d, w) -> document("Privacy policy", "privacy.txt"))
-                .setNegativeButton("Done", null).show();
+        var prefs = GuardService.settings(this);
+        String savedUrl = prefs.getString(GuardPrefs.KEY_SPEED_TEST_SERVER_URL, "");
+        String savedName = prefs.getString(GuardPrefs.KEY_SPEED_TEST_SERVER_NAME, "");
+
+        LinearLayout form = column();
+        form.setPadding(dp(20), dp(12), dp(20), dp(4));
+        label(form, "Configure an approved or self-hosted LibreSpeed-compatible HTTPS server. No unauthorized third-party server is contacted by default. The configured server receives your public IP address and request metadata.", 13, muted, false);
+        gap(form, 8);
+        EditText urlInput = new EditText(this);
+        urlInput.setHint("https://speedtest.example.com/");
+        urlInput.setText(savedUrl);
+        urlInput.setInputType(android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        urlInput.setSingleLine(true);
+        form.addView(urlInput);
+        EditText nameInput = new EditText(this);
+        nameInput.setHint("Server label (optional)");
+        nameInput.setText(savedName);
+        nameInput.setSingleLine(true);
+        form.addView(nameInput);
+        gap(form, 8);
+        String[] modeNames = {
+                "Data saver (max 20 MB payload)",
+                "Balanced (max 100 MB payload)",
+                "Full test (max 300 MB payload)"
+        };
+        Spinner modeSpinner = new Spinner(this);
+        ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, modeNames);
+        modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        modeSpinner.setAdapter(modeAdapter);
+        modeSpinner.setSelection(1);
+        form.addView(modeSpinner);
+        gap(form, 6);
+        label(form, "Note: protocol overhead may increase actual data use. Small tests may underestimate very fast 5G connections.", 12, muted, false);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.speedtest_title)
+                .setView(form)
+                .setPositiveButton(R.string.speedtest_start, (d, w) -> {
+                    String rawUrl = urlInput.getText().toString();
+                    String sName = nameInput.getText().toString().trim();
+                    SpeedTestProvider.DataMode mode = SpeedTestProvider.DataMode.values()[modeSpinner.getSelectedItemPosition()];
+                    try {
+                        String validUrl = LibreSpeedHttpEngine.normalizeAndValidateServerUrl(rawUrl);
+                        prefs.edit()
+                                .putString(GuardPrefs.KEY_SPEED_TEST_SERVER_URL, validUrl)
+                                .putString(GuardPrefs.KEY_SPEED_TEST_SERVER_NAME, sName)
+                                .apply();
+                        confirmAndRunSpeedTest(validUrl, sName, mode);
+                    } catch (IllegalArgumentException err) {
+                        Toast.makeText(this, err.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton(R.string.speedtest_cancel, null)
+                .show();
+    }
+
+    private void confirmAndRunSpeedTest(String serverUrl, String serverName, SpeedTestProvider.DataMode mode) {
+        var cm = getSystemService(android.net.ConnectivityManager.class);
+        var caps = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+        boolean onMobile = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
+        if (onMobile && mode != SpeedTestProvider.DataMode.DATA_SAVER) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Confirm mobile data test")
+                    .setMessage("You are on mobile data. " + mode.label + " mode can transfer up to "
+                            + Formatters.formatDecimalBytes(mode.maxTotalBytes)
+                            + " plus protocol overhead.\n\nServer: " + serverUrl)
+                    .setPositiveButton("Start", (d, w) -> executeSpeedTest(serverUrl, serverName, mode))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        } else {
+            executeSpeedTest(serverUrl, serverName, mode);
+        }
+    }
+
+    private void executeSpeedTest(String serverUrl, String serverName, SpeedTestProvider.DataMode mode) {
+        var engine = new LibreSpeedHttpEngine();
+        activeSpeedTest = engine;
+
+        LinearLayout box = column();
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        TextView phaseLabel = label(box, "Starting...", 16, ink, true);
+        gap(box, 6);
+        TextView detailLabel = label(box, "Server: " + serverUrl, 13, muted, false);
+        gap(box, 8);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(12)));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.speedtest_title)
+                .setView(box)
+                .setNegativeButton(R.string.speedtest_cancel, (d, w) -> engine.cancel())
+                .setCancelable(false)
+                .create();
+        dialog.show();
+
+        var cm = getSystemService(android.net.ConnectivityManager.class);
+        var snap = GuardService.snapshot;
+        String connType = snap.monitoring ? snap.radioDetail : "Active network";
+        String carrier = snap.monitoring ? snap.carrier : "Unknown";
+
+        io.execute(() -> {
+            try {
+                var result = engine.run(cm, serverUrl, serverName, connType, carrier, mode, progress -> runOnUiThread(() -> {
+                    if (!dialog.isShowing() || isDestroyed()) return;
+                    phaseLabel.setText(progress.phase().name() + " - " + Formatters.formatSpeedMbps(progress.currentMbps()));
+                    detailLabel.setText("Transferred: " + Formatters.formatDecimalBytes(progress.bytesTransferred()));
+                    bar.setProgress(progress.percent());
+                }));
+                History.get(this).addSpeedTest(result);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    dialog.dismiss();
+                    activeSpeedTest = null;
+                    showSpeedTestResultDialog(result);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    dialog.dismiss();
+                    activeSpeedTest = null;
+                    new AlertDialog.Builder(this)
+                            .setTitle("Speed test stopped")
+                            .setMessage(error.getMessage() == null ? "Could not complete speed test." : error.getMessage())
+                            .setPositiveButton("Retry", (d, w) -> showSpeedTest())
+                            .setNegativeButton("Close", null)
+                            .show();
+                });
+            }
+        });
+    }
+
+    private void showSpeedTestResultDialog(SpeedTestProvider.Result r) {
+        String msg = "Download: " + Formatters.formatSpeedMbps(r.downloadMbps())
+                + "\nUpload: " + Formatters.formatSpeedMbps(r.uploadMbps())
+                + "\nHTTP latency: " + String.format(java.util.Locale.getDefault(), "%.1f ms", r.latencyMs())
+                + "\nJitter: " + String.format(java.util.Locale.getDefault(), "%.1f ms", r.jitterMs())
+                + "\nData consumed: " + Formatters.formatDecimalBytes(r.bytesTransferred())
+                + "\nDuration: " + Formatters.formatDuration(r.durationMs())
+                + "\nServer: " + r.serverName() + " (" + r.providerName() + ")"
+                + "\nConnection: " + r.connectionType() + " (" + r.carrier() + ")"
+                + "\nMode: " + r.mode().label
+                + "\n\nThroughput depends on server, route, device, carrier, and current network load.";
+        new AlertDialog.Builder(this)
+                .setTitle("Speed test result")
+                .setMessage(msg)
+                .setPositiveButton("Test again", (d, w) -> showSpeedTest())
+                .setNegativeButton("Done", (d, w) -> render())
+                .show();
     }
 
     private void showStreamingGuide() {
@@ -914,8 +1066,92 @@ public final class MainActivity extends Activity {
     private void buildSpeedTestHistorySection() {
         LinearLayout card = card();
         label(card, "Speed-test history", 20, ink, true).setAccessibilityHeading(true);
+        label(card, "User-initiated tests only. Results depend on server, route, mode, and network conditions.", 13, muted, false);
         gap(card, 8);
-        label(card, "No speed tests recorded yet. Speed testing is pending provider review and implementation.", 14, muted, false);
+        button(card, "Run speed test", true, this::showSpeedTest);
+        LinearLayout body = column();
+        card.addView(body);
+        label(body, "Loading speed tests...", 14, muted, false);
+        int revision = generation;
+        io.execute(() -> {
+            try {
+                var tests = History.get(this).speedTests();
+                runOnUiThread(() -> {
+                    if (revision != generation || isDestroyed()) return;
+                    body.removeAllViews();
+                    if (tests.isEmpty()) {
+                        gap(body, 8);
+                        label(body, "No speed tests recorded yet.", 14, muted, false);
+                        return;
+                    }
+                    for (int i = 0; i < tests.size(); i++) {
+                        if (i > 0) divider(body);
+                        var t = tests.get(i);
+                        String title = "DL " + Formatters.formatSpeedMbps(t.downloadMbps())
+                                + " / UL " + Formatters.formatSpeedMbps(t.uploadMbps());
+                        String sub = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(t.time()))
+                                + " - " + t.connectionType() + " - " + t.mode() + " - " + t.serverName();
+                        settingsRow(body, title, sub, () -> {
+                            String detail = "Download: " + Formatters.formatSpeedMbps(t.downloadMbps())
+                                    + "\nUpload: " + Formatters.formatSpeedMbps(t.uploadMbps())
+                                    + "\nHTTP latency: " + String.format(java.util.Locale.getDefault(), "%.1f ms", t.latencyMs())
+                                    + "\nJitter: " + String.format(java.util.Locale.getDefault(), "%.1f ms", t.jitterMs())
+                                    + "\nData consumed: " + Formatters.formatDecimalBytes(t.bytesTransferred())
+                                    + "\nDuration: " + Formatters.formatDuration(t.durationMs())
+                                    + "\nServer: " + t.serverName() + " (" + t.serverUrl() + ")"
+                                    + "\nConnection: " + t.connectionType() + (t.carrier() != null ? " (" + t.carrier() + ")" : "")
+                                    + "\nMode: " + t.mode();
+                            new AlertDialog.Builder(this)
+                                    .setTitle("Speed test details")
+                                    .setMessage(detail)
+                                    .setPositiveButton("Share", (d, w) -> startActivity(Intent.createChooser(
+                                            new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, detail),
+                                            "Share speed test")))
+                                    .setNeutralButton("Delete", (d, w) -> io.execute(() -> {
+                                        History.get(this).deleteSpeedTest(t.id());
+                                        runOnUiThread(this::render);
+                                    }))
+                                    .setNegativeButton("Close", null)
+                                    .show();
+                        });
+                    }
+                    gap(body, 10);
+                    button(body, "Export speed tests CSV", false, () -> {
+                        StringBuilder csv = new StringBuilder();
+                        csv.append(ActivityData.csv("timestamp_utc", "provider", "server_name", "server_url",
+                                "connection", "carrier", "mode", "download_mbps", "upload_mbps",
+                                "http_latency_ms", "jitter_ms", "bytes_transferred", "duration_ms"));
+                        for (var t : tests) {
+                            csv.append(ActivityData.csv(
+                                    java.time.Instant.ofEpochMilli(t.time()).toString(),
+                                    t.provider(), t.serverName(), t.serverUrl(), t.connectionType(), t.carrier(),
+                                    t.mode(), String.format(java.util.Locale.US, "%.2f", t.downloadMbps()),
+                                    String.format(java.util.Locale.US, "%.2f", t.uploadMbps()),
+                                    String.format(java.util.Locale.US, "%.1f", t.latencyMs()),
+                                    String.format(java.util.Locale.US, "%.1f", t.jitterMs()),
+                                    Long.toString(t.bytesTransferred()), Long.toString(t.durationMs())));
+                        }
+                        pendingSpeedTestCsv = csv.toString();
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("text/csv")
+                                .putExtra(Intent.EXTRA_TITLE, "5g-guard-speed-tests.csv"), EXPORT_SPEED_TESTS);
+                    });
+                    gap(body, 6);
+                    button(body, "Clear speed-test history", false, () -> new AlertDialog.Builder(this)
+                            .setTitle("Clear all speed-test results?")
+                            .setPositiveButton("Clear", (d, w) -> io.execute(() -> {
+                                History.get(this).clearSpeedTests();
+                                runOnUiThread(this::render);
+                            }))
+                            .setNegativeButton("Cancel", null)
+                            .show());
+                    restoreLoadedScroll();
+                });
+            } catch (RuntimeException error) {
+                showLoadError(body, revision, "Speed-test history unavailable.");
+            }
+        });
     }
 
     private void sectionChoices(LinearLayout parent, String[] labels, int selection, java.util.function.IntConsumer selected) {
@@ -2564,6 +2800,24 @@ public final class MainActivity extends Activity {
         if (request == BACKUP_IMPORT) {
             android.net.Uri source = data.getData();
             io.execute(() -> previewBackupFromUri(source));
+            return;
+        }
+        if (request == EXPORT_SPEED_TESTS) {
+            android.net.Uri destination = data.getData();
+            String csvPayload = pendingSpeedTestCsv == null ? "" : pendingSpeedTestCsv;
+            pendingSpeedTestCsv = null;
+            io.execute(() -> {
+                String message;
+                try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
+                     var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
+                    writer.write(csvPayload);
+                    message = "Speed tests exported";
+                } catch (java.io.IOException | RuntimeException error) {
+                    message = "Could not export speed tests";
+                }
+                String outcome = message;
+                runOnUiThread(() -> Toast.makeText(this, outcome, Toast.LENGTH_SHORT).show());
+            });
             return;
         }
         if (request != EXPORT_HISTORY) return;

@@ -49,6 +49,9 @@ public final class GuardPrefs {
     public static final String KEY_BUDGET_DAILY_MB = "budgetDailyMb";
     public static final String KEY_BUDGET_MONTHLY_MB = "budgetMonthlyMb";
 
+    public static final String KEY_SPEED_TEST_SERVER_URL = "speedTestServerUrl";
+    public static final String KEY_SPEED_TEST_SERVER_NAME = "speedTestServerName";
+
     private GuardPrefs() { }
 
     public static SharedPreferences get(Context context) {

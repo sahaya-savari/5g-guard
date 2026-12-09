@@ -9,9 +9,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class History extends SQLiteOpenHelper {
-    private static final int DATABASE_VERSION = 7;
+    private static final int DATABASE_VERSION = 8;
     public record Entry(long time, String title, Long end, String suppression, String eventType,
                  String oldState, String newState, Integer subscription, String source, String incidentId) {}
+    public record SpeedTestEntry(long id, long time, String provider, String serverName, String serverUrl,
+                          String connectionType, String carrier, String mode,
+                          double downloadMbps, double uploadMbps, double latencyMs, double jitterMs,
+                          long bytesTransferred, long durationMs) {}
     static final String[] V2 = {
             "ALTER TABLE events ADD COLUMN end_time INTEGER",
             "ALTER TABLE events ADD COLUMN suppression TEXT",
@@ -41,6 +45,10 @@ public final class History extends SQLiteOpenHelper {
             "CREATE TABLE clock_state (id INTEGER PRIMARY KEY CHECK (id=1), clock_offset INTEGER NOT NULL, needs_reconcile INTEGER NOT NULL)",
             "INSERT INTO clock_state (id,clock_offset,needs_reconcile) VALUES (1,COALESCE((SELECT clock_offset FROM (SELECT clock_offset,end AS timeline_position,1 AS priority,start AS tie_breaker FROM observations UNION ALL SELECT clock_offset,end AS timeline_position,0 AS priority,start AS tie_breaker FROM observation_gaps UNION ALL SELECT clock_offset,time+clock_offset AS timeline_position,2 AS priority,id AS tie_breaker FROM events WHERE event_type='clock_adjustment') ORDER BY timeline_position DESC,priority DESC,tie_breaker DESC LIMIT 1),0),1)"
     };
+    static final String[] V8 = {
+            "CREATE TABLE speed_tests (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, provider TEXT NOT NULL, server_name TEXT NOT NULL, server_url TEXT NOT NULL, connection_type TEXT NOT NULL, carrier TEXT, mode TEXT NOT NULL, download_mbps REAL NOT NULL, upload_mbps REAL NOT NULL, latency_ms REAL NOT NULL, jitter_ms REAL NOT NULL, bytes_transferred INTEGER NOT NULL, duration_ms INTEGER NOT NULL)",
+            "CREATE INDEX speed_tests_time_idx ON speed_tests(time)"
+    };
     private static final long DEFAULT_RETENTION_MS = 30L * 24 * 60 * 60 * 1000;
     private volatile long retentionMs = DEFAULT_RETENTION_MS;
     private static History instance;
@@ -69,6 +77,7 @@ public final class History extends SQLiteOpenHelper {
             db.delete("events", "time < ?", new String[]{Long.toString(cutoff)});
             db.delete("observations", "end < ?", new String[]{Long.toString(cutoff)});
             db.delete("observation_gaps", "end < ?", new String[]{Long.toString(cutoff)});
+            db.delete("speed_tests", "time < ?", new String[]{Long.toString(cutoff)});
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
@@ -87,6 +96,7 @@ public final class History extends SQLiteOpenHelper {
         if (oldVersion < 5 && newVersion >= 5) for (String statement : V5) statements.add(statement);
         if (oldVersion < 6 && newVersion >= 6) for (String statement : V6) statements.add(statement);
         if (oldVersion < 7 && newVersion >= 7) for (String statement : V7) statements.add(statement);
+        if (oldVersion < 8 && newVersion >= 8) for (String statement : V8) statements.add(statement);
         return statements;
     }
     synchronized void add(String title) {
@@ -354,6 +364,51 @@ public final class History extends SQLiteOpenHelper {
     public static long databaseSizeBytes(Context context) {
         java.io.File dbFile = context.getDatabasePath("history.db");
         return dbFile != null && dbFile.isFile() ? dbFile.length() : 0L;
+    }
+
+    public synchronized long addSpeedTest(com.guard5g.speedtest.SpeedTestProvider.Result r) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put("time", r.timestampWall());
+        v.put("provider", r.providerName());
+        v.put("server_name", r.serverName());
+        v.put("server_url", r.serverUrl());
+        v.put("connection_type", r.connectionType());
+        v.put("carrier", r.carrier());
+        v.put("mode", r.mode().label);
+        v.put("download_mbps", r.downloadMbps());
+        v.put("upload_mbps", r.uploadMbps());
+        v.put("latency_ms", r.latencyMs());
+        v.put("jitter_ms", r.jitterMs());
+        v.put("bytes_transferred", r.bytesTransferred());
+        v.put("duration_ms", r.durationMs());
+        return db.insertOrThrow("speed_tests", null, v);
+    }
+
+    public synchronized List<SpeedTestEntry> speedTests() {
+        List<SpeedTestEntry> list = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().query("speed_tests",
+                new String[]{"id", "time", "provider", "server_name", "server_url", "connection_type",
+                        "carrier", "mode", "download_mbps", "upload_mbps", "latency_ms", "jitter_ms",
+                        "bytes_transferred", "duration_ms"},
+                null, null, null, null, "time DESC, id DESC", "100")) {
+            while (rows.moveToNext()) {
+                list.add(new SpeedTestEntry(
+                        rows.getLong(0), rows.getLong(1), rows.getString(2), rows.getString(3),
+                        rows.getString(4), rows.getString(5), rows.getString(6), rows.getString(7),
+                        rows.getDouble(8), rows.getDouble(9), rows.getDouble(10), rows.getDouble(11),
+                        rows.getLong(12), rows.getLong(13)));
+            }
+        }
+        return list;
+    }
+
+    public synchronized void deleteSpeedTest(long id) {
+        getWritableDatabase().delete("speed_tests", "id=?", new String[]{Long.toString(id)});
+    }
+
+    public synchronized void clearSpeedTests() {
+        getWritableDatabase().delete("speed_tests", null, null);
     }
 
     public synchronized void clearEventsOnly() {
