@@ -6,6 +6,13 @@ import android.content.pm.PackageManager;
 import android.net.*;
 import android.os.*;
 import android.telephony.*;
+import com.guard5g.analytics.StabilityAnalytics;
+import com.guard5g.analytics.WeeklySummary;
+import com.guard5g.budget.AppBudgetStore;
+import com.guard5g.preferences.GuardPrefs;
+import com.guard5g.usage.AppUsageRepository;
+import com.guard5g.usage.FallbackTrafficEstimator;
+import com.guard5g.util.Formatters;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.time.LocalTime;
@@ -77,6 +84,7 @@ public final class GuardService extends Service {
     private boolean chosen4g;
     private long nextFallbackReminderAt;
     private String incidentId;
+    private final FallbackTrafficEstimator fallbackEstimator = new FallbackTrafficEstimator();
     private boolean powerReceiverRegistered;
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { evaluate(); }
@@ -342,6 +350,9 @@ public final class GuardService extends Service {
                 : wifi ? "Wi-Fi" : mobile ? radio : cellular ? "Other cellular" : "Unknown";
         observe(wall, now, observation);
         handler.postDelayed(observationTick, 30000);
+        if (fallbackEstimator.isActive()) {
+            fallbackEstimator.sample(TrafficStats.getMobileRxBytes(), TrafficStats.getMobileTxBytes(), mobile);
+        }
         boolean hadIncident = policy.hasOpenIncident();
         long pendingDeadline = policy.deadline();
         String event = policy.update(radio, eligible, now, drop, recovery);
@@ -373,6 +384,7 @@ public final class GuardService extends Service {
                 long start = pendingDeadline > 0 ? wall - (now - pendingDeadline + drop) : wall;
                 if (event.equals("Switched to 4G") || incidentId == null) {
                     incidentId = java.util.UUID.randomUUID().toString();
+                    fallbackEstimator.start(TrafficStats.getMobileRxBytes(), TrafficStats.getMobileTxBytes());
                 }
                 String linkedIncident = incidentId;
                 persist(history -> incidentRow = history.add(start, "Switched to 4G", reason,
@@ -578,9 +590,15 @@ public final class GuardService extends Service {
     }
 
     private void endIncident(long wall, String reason) {
+        String closingIncident = incidentId;
+        long estBytes = fallbackEstimator.finishAndReset();
         incidentId = null;
         persist(history -> {
             if (incidentRow != 0) history.closeIncident(incidentRow, wall, reason);
+            if (closingIncident != null && estBytes >= 0L) {
+                history.add(wall, "Estimated fallback mobile traffic: " + Formatters.formatDecimalBytes(estBytes),
+                        "Estimate only", "fallback_traffic", null, null, subscription, "traffic_stats", closingIncident);
+            }
             incidentRow = 0;
         });
     }
@@ -601,11 +619,84 @@ public final class GuardService extends Service {
         boolean legacyDaily = prefs.getBoolean("budgetDaily", true);
         long dailyLimit = prefs.getLong("budgetDailyMb", legacyDaily ? legacyLimit : 0);
         long monthlyLimit = prefs.getLong("budgetMonthlyMb", legacyDaily ? 0 : legacyLimit);
-        if (dailyLimit <= 0 && monthlyLimit <= 0) return;
+        var appBudgets = AppBudgetStore.list(this);
+        boolean weeklyDue = WeeklySummary.isDue(
+                prefs.getBoolean(GuardPrefs.KEY_WEEKLY_SUMMARY, false),
+                prefs.getLong(GuardPrefs.KEY_LAST_WEEKLY_SUMMARY, 0L),
+                System.currentTimeMillis());
+        if (dailyLimit <= 0 && monthlyLimit <= 0 && appBudgets.isEmpty() && !weeklyDue) return;
         handler.postDelayed(budgetTick, 15 * 60000L);
         disk.execute(() -> {
             if (dailyLimit > 0) checkBudgetLimit(prefs, dailyLimit, 0, "daily");
             if (monthlyLimit > 0) checkBudgetLimit(prefs, monthlyLimit, prefs.getInt("resetDay", 1), "monthly");
+            if (!appBudgets.isEmpty()) checkAppBudgets(prefs, appBudgets);
+            if (weeklyDue) deliverWeeklySummary(prefs);
+        });
+    }
+
+    private void checkAppBudgets(SharedPreferences prefs, java.util.List<AppBudgetStore.AppBudget> budgets) {
+        if (!Usage.allowed(this)) return;
+        var now = java.time.ZonedDateTime.now();
+        long dayFrom = Usage.periodStart(now, 0).toInstant().toEpochMilli();
+        long monthFrom = Usage.periodStart(now, prefs.getInt("resetDay", 1)).toInstant().toEpochMilli();
+        long until = now.toInstant().toEpochMilli();
+        var dayUsage = AppUsageRepository.query(this, dayFrom, until);
+        var monthUsage = AppUsageRepository.query(this, monthFrom, until);
+        handler.post(() -> {
+            if (!running || !notifications.areNotificationsEnabled()
+                    || notifications.getNotificationChannel("budget").getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+            for (var budget : budgets) {
+                if (budget.dailyMb() > 0 && dayUsage.available()) {
+                    for (var entry : dayUsage.entries()) {
+                        if (entry.uid() == budget.uid()) {
+                            int level = AppBudgetStore.threshold(entry.mobileTotal(), budget.dailyMb(), budget.warnPercent());
+                            String cycle = "daily/" + dayFrom + "/" + budget.dailyMb();
+                            if (AppBudgetStore.shouldNotify(this, budget.uid(), "daily", cycle, level)) {
+                                notifications.notify(100 + Math.abs(budget.uid() % 1000),
+                                        notification("budget", budget.label() + " daily mobile budget: " + level + "% reached", false));
+                            }
+                            break;
+                        }
+                    }
+                }
+                if (budget.monthlyMb() > 0 && monthUsage.available()) {
+                    for (var entry : monthUsage.entries()) {
+                        if (entry.uid() == budget.uid()) {
+                            int level = AppBudgetStore.threshold(entry.mobileTotal(), budget.monthlyMb(), budget.warnPercent());
+                            String cycle = "monthly/" + monthFrom + "/" + budget.monthlyMb();
+                            if (AppBudgetStore.shouldNotify(this, budget.uid(), "monthly", cycle, level)) {
+                                notifications.notify(200 + Math.abs(budget.uid() % 1000),
+                                        notification("budget", budget.label() + " monthly mobile budget: " + level + "% reached", false));
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private void deliverWeeklySummary(SharedPreferences prefs) {
+        long until = System.currentTimeMillis();
+        long from = until - 7L * 24L * 60L * 60L * 1000L;
+        var history = History.get(this);
+        var summary = history.summary(from, until);
+        var intervals = history.observations(from, until);
+        var entries = history.recent();
+        var report = StabilityAnalytics.compute(summary, intervals, entries, from, until, java.time.ZoneId.systemDefault());
+        var usage = Usage.readRange(this, from, until);
+        String topApp = null;
+        if (Usage.allowed(this)) {
+            var appQuery = AppUsageRepository.query(this, from, until);
+            var sorted = AppUsageRepository.filterAndSort(appQuery.entries(),
+                    AppUsageRepository.TransportFilter.MOBILE, AppUsageRepository.SortOrder.HIGHEST, false, "");
+            if (!sorted.isEmpty()) topApp = sorted.get(0).label();
+        }
+        String body = WeeklySummary.formatNotificationBody(report, usage.mobile(), topApp);
+        handler.post(() -> {
+            if (!running || isQuiet(prefs) || !notifications.areNotificationsEnabled()) return;
+            prefs.edit().putLong(GuardPrefs.KEY_LAST_WEEKLY_SUMMARY, until).apply();
+            notifications.notify(10, notification("status", "Weekly 5G summary: " + body, false));
         });
     }
 

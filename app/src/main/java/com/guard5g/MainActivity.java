@@ -1,10 +1,15 @@
 package com.guard5g;
 
 import android.Manifest;
+import com.guard5g.analytics.StabilityAnalytics;
+import com.guard5g.budget.AppBudgetStore;
+import com.guard5g.history.IncidentGroup;
 import com.guard5g.monitoring.MonitoringHealth;
+import com.guard5g.preferences.AlertProfile;
 import com.guard5g.preferences.GuardPrefs;
 import com.guard5g.ui.ThemePalette;
 import com.guard5g.ui.UiComponents;
+import com.guard5g.usage.AppUsageRepository;
 import com.guard5g.util.Formatters;
 import android.app.*;
 import android.content.*;
@@ -67,10 +72,19 @@ public final class MainActivity extends Activity {
     }
 
     private String activityFilter = "All activity";
+    private AppUsageRepository.TransportFilter usageTransport = AppUsageRepository.TransportFilter.COMBINED;
+    private AppUsageRepository.SortOrder usageSort = AppUsageRepository.SortOrder.HIGHEST;
+    private boolean usageShowSystem;
+    private String usageSearch = "";
+    private int usageDateFilter; // 0=Today, 1=Yesterday, 2=7d, 3=Cycle, 4=Custom
+    private long customUsageFrom, customUsageUntil;
+    private String pendingAppUsageCsv;
+    private final java.util.Set<String> expandedIncidents = new java.util.HashSet<>();
     private Handler liveTrafficHandler;
     private Runnable liveTrafficUpdate;
     private AlertDialog liveTrafficDialog;
     private static final int EXPORT_HISTORY = 30;
+    private static final int EXPORT_APP_USAGE = 31;
     private int paper, surface, ink, muted, accent, onAccent, hairline;
     private TextView connectionCaption, connectionName, connectionStatus;
     private TextView healthTitle, healthDetail;
@@ -851,12 +865,17 @@ public final class MainActivity extends Activity {
         io.execute(() -> {
             try {
                 long from = selectedPeriodStart(period);
-                var result = History.get(this).summary(from, System.currentTimeMillis());
+                long now = System.currentTimeMillis();
+                var historyDb = History.get(this);
+                var result = historyDb.summary(from, now);
+                var intervals = historyDb.observations(from, now);
+                var entries = historyDb.recent();
+                var analytics = StabilityAnalytics.compute(result, intervals, entries, from, now, java.time.ZoneId.systemDefault());
                 runOnUiThread(() -> {
                     if (revision != generation || isDestroyed()) return;
                     body.removeAllViews(); gap(body, 12);
                     String share = result.observed() == 0 ? "Not enough observations"
-                            : Math.round(result.durations().getOrDefault("5G", 0L) * 100.0 / result.observed()) + "% of observed";
+                            : Math.round(analytics.fiveGSharePercent()) + "% of observed";
                     boolean horizontal = getResources().getConfiguration().fontScale <= 1.3f;
                     LinearLayout metrics = horizontal ? equalHeightRow() : column();
                     metrics.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -865,6 +884,17 @@ public final class MainActivity extends Activity {
                     metrics.addView(statTile("5G share", share), new LinearLayout.LayoutParams(horizontal ? 0 : -1, -2, horizontal ? 1 : 0));
                     body.addView(metrics); gap(body, 8);
                     body.addView(statTile("Monitoring gaps (not observed time)", duration(result.gaps())));
+                    gap(body, 10);
+                    String unstableLabel = analytics.mostUnstableHour() >= 0
+                            ? String.format(java.util.Locale.getDefault(), "%02d:00-%02d:59", analytics.mostUnstableHour(), analytics.mostUnstableHour())
+                            : "None";
+                    label(body, "Stability analytics: "
+                            + Math.round(analytics.coveragePercent()) + "% window observed - "
+                            + analytics.fallbackCount() + " fallbacks (" + String.format(java.util.Locale.getDefault(), "%.2f", analytics.fallbacksPerObservedHour()) + "/h) - "
+                            + "Avg fallback " + Formatters.formatDuration(analytics.averageFallbackMs()) + " - "
+                            + "Longest 5G " + Formatters.formatDuration(analytics.longestStable5gMs()) + " - "
+                            + "Unresolved " + analytics.unresolvedCount() + " - "
+                            + "Peak instability " + unstableLabel, 13, muted, false);
                     gap(body, 12);
                     addDurationChart(body, result.durations());
                     gap(body, 10);
@@ -1005,30 +1035,52 @@ public final class MainActivity extends Activity {
         var matching = new java.util.ArrayList<History.Entry>();
         for (var event : entries) if (ActivityData.matchesFilter(event, filterIndex)) matching.add(event);
         if (matching.isEmpty()) { label(target, entries.isEmpty() ? "Connection changes will appear here." : "No events match this filter.", 16, muted, false); return; }
-        int limit = allActivity ? historyLimit : 5;
+        var groups = IncidentGroup.group(matching);
+        int limit = allActivity || activitySection == 2 ? historyLimit : 5;
         String previousDate = "";
-        for (int i = 0; i < Math.min(limit, matching.size()); i++) {
-            var event = matching.get(i);
-            if (allActivity) {
-                var date = java.time.Instant.ofEpochMilli(event.time()).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        for (int i = 0; i < Math.min(limit, groups.size()); i++) {
+            var group = groups.get(i);
+            if (allActivity || activitySection == 2) {
+                var date = java.time.Instant.ofEpochMilli(group.startTime).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
                 var today = java.time.LocalDate.now();
                 String heading = date.equals(today) ? "Today" : date.equals(today.minusDays(1)) ? "Yesterday" : date.toString();
                 if (!heading.equals(previousDate)) { gap(target, 12); label(target, heading, 14, accent, true); previousDate = heading; }
             }
             if (i > 0) divider(target);
-            String subtitle = DateFormat.getDateTimeInstance().format(new Date(event.time()));
-            if ("monitoring_gap".equals(event.eventType()) || "clock_adjustment".equals(event.eventType())) {
-                subtitle += " · " + ActivityData.gapReasonLabel(event);
-            } else if ("fallback_alert".equals(event.eventType())) {
-                String outcome = ActivityData.incidentOutcome(event, entries);
-                if (outcome != null) subtitle += " · " + outcome;
+            String subtitle = DateFormat.getDateTimeInstance().format(new Date(group.startTime));
+            if (group.endTime != null && group.endTime >= group.startTime) {
+                subtitle += " - " + Formatters.formatDuration(group.endTime - group.startTime);
             }
-            settingsRow(target, event.title(), subtitle, () -> showEvent(event));
+            if (group.outcome != null) subtitle += " - " + group.outcome;
+            boolean expandable = group.incidentId != null && group.timeline.size() > 1;
+            if (expandable) {
+                boolean expanded = expandedIncidents.contains(group.incidentId);
+                settingsRow(target, group.summaryTitle + (expanded ? " (hide)" : " (" + group.timeline.size() + " events)"), subtitle, () -> {
+                    if (expandedIncidents.contains(group.incidentId)) expandedIncidents.remove(group.incidentId);
+                    else expandedIncidents.add(group.incidentId);
+                    render();
+                });
+                if (expanded) {
+                    LinearLayout tl = column();
+                    tl.setPaddingRelative(dp(16), dp(4), dp(8), dp(8));
+                    for (var step : group.timeline) {
+                        String stepTime = DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(step.time()));
+                        label(tl, stepTime + " - " + step.title() + (step.suppression() != null ? " (" + step.suppression() + ")" : ""), 13, muted, false);
+                    }
+                    target.addView(tl);
+                }
+            } else {
+                var single = group.timeline.get(0);
+                if ("monitoring_gap".equals(single.eventType()) || "clock_adjustment".equals(single.eventType())) {
+                    subtitle += " - " + ActivityData.gapReasonLabel(single);
+                }
+                settingsRow(target, group.summaryTitle, subtitle, () -> showEvent(single));
+            }
         }
-        if (matching.size() > limit) {
+        if (groups.size() > limit) {
             gap(target, 8);
-            button(target, allActivity ? "Load more activity" : "View all activity", false, () -> {
-                if (allActivity) { historyLimit += 20; render(); }
+            button(target, allActivity || activitySection == 2 ? "Load more activity" : "View all activity", false, () -> {
+                if (allActivity || activitySection == 2) { historyLimit += 20; render(); }
                 else navigate(() -> { allActivity = true; historyLimit = 20; });
             });
         }
@@ -1129,30 +1181,232 @@ public final class MainActivity extends Activity {
             gap(usage, 12); label(usage, "Usage Access is off. Monitoring remains available; no usage amount is inferred.", 16, muted, false);
             button(usage, "Enable Usage Access", false, () -> systemSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)); return;
         }
+        gap(usage, 10);
+        sectionChoices(usage, new String[]{"Combined", "Mobile", "Wi-Fi"}, usageTransport.ordinal(),
+                idx -> { usageTransport = AppUsageRepository.TransportFilter.values()[idx]; render(); });
+        gap(usage, 8);
+        String[] dateLabels = {"Today", "Yesterday", "7 days", "Cycle", "Custom"};
+        sectionChoices(usage, dateLabels, usageDateFilter, idx -> {
+            if (idx == 4) { pickCustomUsageRange(); return; }
+            usageDateFilter = idx;
+            render();
+        });
         LinearLayout body = column(); usage.addView(body); label(body, "Loading usage...", 14, muted, false);
-        int revision = generation, period = activityPeriod;
+        int revision = generation;
+        var range = resolveUsageRange();
+        long from = range[0], until = range[1];
+        String rangeLabel = dateLabels[usageDateFilter];
         io.execute(() -> {
             try {
-                long from = selectedPeriodStart(period);
                 var days = Usage.daysSince(this, from);
-                var totals = Usage.readRange(this, from, System.currentTimeMillis());
+                var totals = Usage.readRange(this, from, until);
                 var daily = Usage.read(this, 0, false);
                 var monthly = Usage.read(this, GuardService.settings(this).getInt("resetDay", 1), false);
+                var appQuery = AppUsageRepository.query(this, from, until);
+                var filteredApps = AppUsageRepository.filterAndSort(appQuery.entries(), usageTransport, usageSort, usageShowSystem, usageSearch);
+                var appBudgets = AppBudgetStore.list(this);
                 runOnUiThread(() -> {
                     if (revision != generation || isDestroyed()) return;
                     body.removeAllViews(); gap(body, 12);
+                    long combinedTotal = (totals.mobile() != null ? totals.mobile() : 0L) + (totals.wifi() != null ? totals.wifi() : 0L);
+                    body.addView(statTile("Combined", totals.mobile() == null && totals.wifi() == null ? "Unavailable" : bytes(combinedTotal))); gap(body, 8);
                     body.addView(statTile("Mobile", totals.mobile() == null ? "Unavailable" : bytes(totals.mobile()))); gap(body, 8);
-                    body.addView(statTile("Wi-Fi", totals.wifi() == null ? "Unavailable" : bytes(totals.wifi()))); gap(body, 16);
+                    body.addView(statTile("Wi-Fi", totals.wifi() == null ? "Unavailable" : bytes(totals.wifi()))); gap(body, 12);
                     addUsageChart(body, days);
-                    gap(body, 16); label(body, "Budgets \u00b7 reminders only", 20, ink, true);
+                    gap(body, 16); label(body, "Budgets - reminders only", 20, ink, true);
                     budgetProgress(body, "Daily", daily.mobile(), savedBudgetMb(true));
                     budgetProgress(body, "Monthly", monthly.mobile(), savedBudgetMb(false));
-                    button(body, "Edit budgets", false, this::budget);
+                    button(body, "Edit overall budgets", false, this::budget);
                     button(body, "Android data limit", false, () -> systemSettings(Settings.ACTION_DATA_USAGE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS));
+
+                    gap(body, 16);
+                    label(body, "Application-wise usage", 20, ink, true).setAccessibilityHeading(true);
+                    label(body, "UID-based Android stats. Shared UIDs cannot be split per package. Last updated: "
+                            + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(appQuery.queriedAtWall())), 13, muted, false);
+                    gap(body, 8);
+                    EditText searchBox = new EditText(this);
+                    searchBox.setHint("Search apps or packages");
+                    searchBox.setText(usageSearch);
+                    searchBox.setTextColor(ink);
+                    searchBox.setHintTextColor(muted);
+                    searchBox.setSingleLine(true);
+                    searchBox.setMinHeight(dp(48));
+                    body.addView(searchBox);
+                    LinearLayout filterRow = equalHeightRow();
+                    filterRow.setOrientation(LinearLayout.HORIZONTAL);
+                    Button applySearch = action("Search", false, () -> {
+                        usageSearch = searchBox.getText().toString();
+                        render();
+                    });
+                    filterRow.addView(applySearch, new LinearLayout.LayoutParams(0, -2, 1));
+                    filterRow.addView(new Space(this), new LinearLayout.LayoutParams(dp(8), 1));
+                    Button sortBtn = action("Sort: " + usageSort.name().toLowerCase(java.util.Locale.ROOT), false, () -> {
+                        String[] sortNames = {"Highest usage", "Lowest usage", "Alphabetical", "Background usage"};
+                        new AlertDialog.Builder(this).setTitle("Sort applications").setItems(sortNames, (d, w) -> {
+                            usageSort = AppUsageRepository.SortOrder.values()[w];
+                            render();
+                        }).show();
+                    });
+                    filterRow.addView(sortBtn, new LinearLayout.LayoutParams(0, -2, 1));
+                    body.addView(filterRow);
+                    gap(body, 6);
+                    Button sysBtn = button(body, usageShowSystem ? "Hide system apps" : "Show system apps", false, () -> {
+                        usageShowSystem = !usageShowSystem;
+                        render();
+                    });
+                    sysBtn.setMinHeight(dp(48));
+                    gap(body, 8);
+                    long measuredSum = 0L;
+                    for (var app : filteredApps) measuredSum += app.totalFor(usageTransport);
+                    if (filteredApps.isEmpty()) {
+                        label(body, "No application usage found for this filter.", 14, muted, false);
+                    } else {
+                        int maxApps = Math.min(40, filteredApps.size());
+                        for (int i = 0; i < maxApps; i++) {
+                            if (i > 0) divider(body);
+                            var app = filteredApps.get(i);
+                            long used = app.totalFor(usageTransport);
+                            double sharePct = measuredSum > 0 ? (used * 100.0 / measuredSum) : 0.0;
+                            String sub = bytes(used) + " (" + String.format(java.util.Locale.getDefault(), "%.1f%%", sharePct) + ")"
+                                    + " - Rx " + bytes(app.rxFor(usageTransport)) + " / Tx " + bytes(app.txFor(usageTransport));
+                            if (appQuery.foregroundBreakdownSupported()) {
+                                sub += " - FG " + bytes(app.foregroundBytes()) + " / BG " + bytes(app.backgroundBytes());
+                            }
+                            for (var b : appBudgets) {
+                                if (b.uid() == app.uid() && (b.dailyMb() > 0 || b.monthlyMb() > 0)) {
+                                    sub += " - Budget active";
+                                    break;
+                                }
+                            }
+                            settingsRow(body, app.label(), sub, () -> showAppUsageDetails(app, appQuery.foregroundBreakdownSupported()));
+                        }
+                        if (filteredApps.size() > maxApps) {
+                            label(body, "Showing top " + maxApps + " of " + filteredApps.size() + " UIDs. Use search or CSV export for full list.", 13, muted, false);
+                        }
+                    }
+                    gap(body, 10);
+                    button(body, "Export app usage CSV", false, () -> {
+                        pendingAppUsageCsv = AppUsageRepository.exportCsv(filteredApps, usageTransport, rangeLabel, appQuery.foregroundBreakdownSupported());
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("text/csv")
+                                .putExtra(Intent.EXTRA_TITLE, "5g-guard-app-usage.csv"), EXPORT_APP_USAGE);
+                    });
                     restoreLoadedScroll();
                 });
             } catch (RuntimeException error) { showLoadError(body, revision, "Usage is unavailable. Check Usage Access and try again."); }
         });
+    }
+
+    private long[] resolveUsageRange() {
+        var now = java.time.ZonedDateTime.now();
+        long until = now.toInstant().toEpochMilli();
+        if (usageDateFilter == 1) {
+            var yStart = now.toLocalDate().minusDays(1).atStartOfDay(now.getZone());
+            var yEnd = now.toLocalDate().atStartOfDay(now.getZone());
+            return new long[]{yStart.toInstant().toEpochMilli(), yEnd.toInstant().toEpochMilli()};
+        }
+        if (usageDateFilter == 2) {
+            return new long[]{now.toLocalDate().minusDays(6).atStartOfDay(now.getZone()).toInstant().toEpochMilli(), until};
+        }
+        if (usageDateFilter == 3) {
+            return new long[]{Usage.periodStart(now, GuardService.settings(this).getInt("resetDay", 1)).toInstant().toEpochMilli(), until};
+        }
+        if (usageDateFilter == 4 && customUsageFrom > 0 && customUsageUntil > customUsageFrom) {
+            return new long[]{customUsageFrom, customUsageUntil};
+        }
+        return new long[]{Usage.periodStart(now, 0).toInstant().toEpochMilli(), until};
+    }
+
+    private void pickCustomUsageRange() {
+        var cal = java.util.Calendar.getInstance();
+        new DatePickerDialog(this, (v, y, m, d) -> {
+            var start = java.time.LocalDate.of(y, m + 1, d).atStartOfDay(java.time.ZoneId.systemDefault());
+            new DatePickerDialog(this, (v2, y2, m2, d2) -> {
+                var end = java.time.LocalDate.of(y2, m2 + 1, d2).plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault());
+                if (end.isAfter(start)) {
+                    customUsageFrom = start.toInstant().toEpochMilli();
+                    customUsageUntil = Math.min(System.currentTimeMillis(), end.toInstant().toEpochMilli());
+                    usageDateFilter = 4;
+                    render();
+                } else {
+                    Toast.makeText(this, "End date must be on or after start date.", Toast.LENGTH_SHORT).show();
+                }
+            }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show();
+        }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void showAppUsageDetails(AppUsageRepository.AppEntry app, boolean fgSupported) {
+        StringBuilder msg = new StringBuilder();
+        if (app.packageName() != null) msg.append("Package: ").append(app.packageName()).append("\n");
+        msg.append("UID: ").append(app.uid()).append(app.sharedUid() ? " (Shared across " + app.packageCount() + " packages)" : "").append("\n\n");
+        msg.append("Mobile: ").append(bytes(app.mobileTotal())).append(" (Rx ").append(bytes(app.mobileRx())).append(" / Tx ").append(bytes(app.mobileTx())).append(")\n");
+        msg.append("Wi-Fi: ").append(bytes(app.wifiTotal())).append(" (Rx ").append(bytes(app.wifiRx())).append(" / Tx ").append(bytes(app.wifiTx())).append(")\n");
+        msg.append("Combined: ").append(bytes(app.combinedTotal())).append("\n");
+        if (fgSupported) {
+            msg.append("Foreground: ").append(bytes(app.foregroundBytes())).append("\n");
+            msg.append("Background: ").append(bytes(app.backgroundBytes())).append("\n");
+        } else {
+            msg.append("Foreground/Background: Unavailable on this device/range\n");
+        }
+        var existing = AppBudgetStore.find(this, app.uid());
+        if (existing != null && (existing.dailyMb() > 0 || existing.monthlyMb() > 0)) {
+            msg.append("\nApp mobile budget: ");
+            if (existing.dailyMb() > 0) msg.append("Daily ").append(existing.dailyMb()).append(" MB ");
+            if (existing.monthlyMb() > 0) msg.append("Monthly ").append(existing.monthlyMb()).append(" MB");
+        }
+        var builder = new AlertDialog.Builder(this)
+                .setTitle(app.label())
+                .setMessage(msg.toString())
+                .setPositiveButton("Set app budget", (d, w) -> editAppBudget(app, existing))
+                .setNegativeButton("Close", null);
+        if (app.packageName() != null && !"android".equals(app.packageName())) {
+            builder.setNeutralButton("App info", (d, w) -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            .setData(android.net.Uri.parse("package:" + app.packageName())));
+                } catch (ActivityNotFoundException | SecurityException ignored) {
+                    Toast.makeText(this, "App settings unavailable.", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+        builder.show();
+    }
+
+    private void editAppBudget(AppUsageRepository.AppEntry app, AppBudgetStore.AppBudget existing) {
+        LinearLayout form = column();
+        form.setPadding(dp(20), dp(12), dp(20), dp(4));
+        EditText dailyInput = new EditText(this);
+        dailyInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        dailyInput.setHint("Daily mobile limit (decimal MB, 0 = off)");
+        if (existing != null && existing.dailyMb() > 0) dailyInput.setText(String.format(java.util.Locale.US, "%d", existing.dailyMb()));
+        form.addView(dailyInput);
+        EditText monthlyInput = new EditText(this);
+        monthlyInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        monthlyInput.setHint("Monthly mobile limit (decimal MB, 0 = off)");
+        if (existing != null && existing.monthlyMb() > 0) monthlyInput.setText(String.format(java.util.Locale.US, "%d", existing.monthlyMb()));
+        form.addView(monthlyInput);
+        new AlertDialog.Builder(this)
+                .setTitle("Mobile budget for " + app.label())
+                .setView(form)
+                .setPositiveButton("Save", (d, w) -> {
+                    long daily = parseLongOrZero(dailyInput.getText().toString());
+                    long monthly = parseLongOrZero(monthlyInput.getText().toString());
+                    AppBudgetStore.save(this, new AppBudgetStore.AppBudget(app.uid(), app.label(), daily, monthly, 80));
+                    if (GuardService.running) send(GuardService.REFRESH_BUDGET, 0);
+                    render();
+                })
+                .setNeutralButton("Remove", (d, w) -> {
+                    AppBudgetStore.remove(this, app.uid());
+                    render();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static long parseLongOrZero(String text) {
+        try { return Math.max(0L, Long.parseLong(text.trim())); }
+        catch (NumberFormatException ignored) { return 0L; }
     }
 
     private long savedBudgetMb(boolean daily) {
@@ -1481,6 +1735,8 @@ public final class MainActivity extends Activity {
         divider(alertsCard);
         toggle(alertsCard, "Roaming reminder", "Notify once when active data SIM enters roaming", "roamingAlert", false);
         divider(alertsCard);
+        toggle(alertsCard, "Weekly connection summary", "Local weekly digest of 5G share, fallbacks, and usage", GuardPrefs.KEY_WEEKLY_SUMMARY, false);
+        divider(alertsCard);
         settingsRow(alertsCard, "Alert timing",
                 "Drop: " + prefs.getInt("dropSeconds", 5) + " s - Recovery: " + prefs.getInt("recoverySeconds", 10) + " s",
                 this::alertTiming);
@@ -1508,9 +1764,19 @@ public final class MainActivity extends Activity {
         LinearLayout profileCard = card();
         label(profileCard, "Alert profiles", 18, ink, true).setAccessibilityHeading(true);
         gap(profileCard, 6);
-        label(profileCard, "Preset timing profiles for fallback, recovery, and reminders. Individual changes switch to Custom.", 14, muted, false);
+        String activeProfile = AlertProfile.resolveProfile(prefs);
+        label(profileCard, "Active profile: " + activeProfile + ". Modifying individual timings or recovery/outage toggles switches to Custom.", 14, muted, false);
         gap(profileCard, 8);
-        settingsRow(profileCard, "Current profile", prefs.getString(GuardPrefs.KEY_ALERT_PROFILE, GuardPrefs.PROFILE_BALANCED), this::alertTiming);
+        for (AlertProfile.Config preset : AlertProfile.presets()) {
+            boolean selected = preset.id().equals(activeProfile);
+            settingsRow(profileCard, preset.label() + (selected ? " (Active)" : ""), preset.summary(), () -> {
+                AlertProfile.apply(prefs, preset);
+                if (GuardService.running) send("refreshTiming", 0);
+                render();
+            });
+            divider(profileCard);
+        }
+        settingsRow(profileCard, "Custom", "Configure drop, recovery, and reminder delays manually", this::alertTiming);
         gap(page, 16);
         }
         if (settingsCategory.equals(CATEGORY_NAMES[3])) {
@@ -1619,7 +1885,7 @@ public final class MainActivity extends Activity {
                     GuardPrefs.markOnboardingDone(prefs);
                     if (!hasPhone) {
                         requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, 1);
-                    } else if (!hasNotif && Build.VERSION.SDK_INT >= 33) {
+                    } else if (!hasNotif) {
                         requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
                     } else {
                         requestStart();
@@ -1678,6 +1944,7 @@ public final class MainActivity extends Activity {
                 .setMessage("Reminders repeat only while monitoring reports the same active 4G incident. Stay on 4G suppresses them until stable recovery or a data-SIM change.")
                 .setSingleChoiceItems(options, selected, (dialog, index) -> {
                     GuardService.settings(this).edit().putInt("reminderMinutes", values[index]).apply();
+                    AlertProfile.markCustom(GuardService.settings(this));
                     if (GuardService.running) send(GuardService.REFRESH, 0);
                     dialog.dismiss();
                     render();
@@ -1735,6 +2002,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < seconds.length; i++) if (seconds[i] == current) selected = i;
         new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(names, selected, (dialog, index) -> {
             prefs.edit().putInt(key, seconds[index]).apply();
+            AlertProfile.markCustom(prefs);
             if (GuardService.running) send("refreshTiming", 0);
             dialog.dismiss();
             render();
@@ -2039,7 +2307,26 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != EXPORT_HISTORY || result != RESULT_OK || data == null || data.getData() == null) return;
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (request == EXPORT_APP_USAGE) {
+            android.net.Uri destination = data.getData();
+            String csvPayload = pendingAppUsageCsv == null ? "" : pendingAppUsageCsv;
+            pendingAppUsageCsv = null;
+            io.execute(() -> {
+                String message;
+                try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
+                     var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
+                    writer.write(csvPayload);
+                    message = "App usage exported";
+                } catch (java.io.IOException | RuntimeException error) {
+                    message = "Could not export app usage";
+                }
+                String outcome = message;
+                runOnUiThread(() -> Toast.makeText(this, outcome, Toast.LENGTH_SHORT).show());
+            });
+            return;
+        }
+        if (request != EXPORT_HISTORY) return;
         android.net.Uri destination = data.getData();
         io.execute(() -> {
             String message;

@@ -8,9 +8,9 @@ import android.database.sqlite.SQLiteOpenHelper;
 import java.util.ArrayList;
 import java.util.List;
 
-final class History extends SQLiteOpenHelper {
+public final class History extends SQLiteOpenHelper {
     private static final int DATABASE_VERSION = 7;
-    record Entry(long time, String title, Long end, String suppression, String eventType,
+    public record Entry(long time, String title, Long end, String suppression, String eventType,
                  String oldState, String newState, Integer subscription, String source, String incidentId) {}
     static final String[] V2 = {
             "ALTER TABLE events ADD COLUMN end_time INTEGER",
@@ -43,7 +43,7 @@ final class History extends SQLiteOpenHelper {
     };
     private static final long RETENTION = 30L * 24 * 60 * 60 * 1000;
     private static History instance;
-    static synchronized History get(Context context) {
+    public static synchronized History get(Context context) {
         if (instance == null) instance = new History(context.getApplicationContext());
         return instance;
     }
@@ -199,7 +199,25 @@ final class History extends SQLiteOpenHelper {
         } finally { db.endTransaction(); }
     }
 
-    synchronized ActivityData.Summary summary(long from, long until) {
+    public synchronized List<ActivityData.Interval> observations(long from, long until) {
+        List<ActivityData.Interval> intervals = new ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+        long minimumOffset = 0, maximumOffset = 0;
+        try (Cursor offsets = db.rawQuery("SELECT MIN(clock_offset),MAX(clock_offset) FROM observations", null)) {
+            if (offsets.moveToFirst() && !offsets.isNull(0)) {
+                minimumOffset = offsets.getLong(0);
+                maximumOffset = offsets.getLong(1);
+            }
+        }
+        try (Cursor rows = db.rawQuery("SELECT start,end,connection,clock_offset FROM observations WHERE end>? AND start<? ORDER BY start",
+                new String[]{Long.toString(from + minimumOffset), Long.toString(until + maximumOffset)})) {
+            while (rows.moveToNext()) intervals.add(ActivityData.observationInterval(
+                    rows.getLong(0), rows.getLong(1), rows.getLong(3), rows.getString(2)));
+        }
+        return intervals;
+    }
+
+    public synchronized ActivityData.Summary summary(long from, long until) {
         List<ActivityData.Interval> intervals = new ArrayList<>();
         SQLiteDatabase db = getReadableDatabase();
         long minimumOffset = 0, maximumOffset = 0;
@@ -221,7 +239,7 @@ final class History extends SQLiteOpenHelper {
         gaps.sort(java.util.Comparator.comparingLong(ActivityData.Gap::start));
         return ActivityData.summarize(intervals, gaps, from, until);
     }
-    synchronized List<Entry> recent() {
+    public synchronized List<Entry> recent() {
         List<Entry> items = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().query("events",
                 new String[]{"time", "title", "end_time", "suppression", "event_type", "old_state", "new_state",

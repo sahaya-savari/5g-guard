@@ -48,7 +48,7 @@ public final class ThemePalette {
         int onAccent = themed.getColor(R.color.guard_on_accent);
         int hairline = themed.getColor(R.color.guard_hairline);
 
-        if (dynamicColor && Build.VERSION.SDK_INT >= 31) {
+        if (dynamicColor) {
             if (dark) {
                 paper = themed.getColor(android.R.color.system_neutral1_900);
                 surface = themed.getColor(android.R.color.system_neutral1_800);
