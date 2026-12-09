@@ -2,6 +2,14 @@
 
 All notable changes to **5G Guard** are documented here.
 
+## [2.0.0] - Release Candidate
+
+- **Monitoring & Freshness**: Tracked per-callback monotonic/wall timestamps (`display`, `signal`, `serviceState`) in `NetworkSnapshot`, reset stale readings on SIM changes, and unified deferred quiet-hours delivery across fallback, outage, and roaming alerts.
+- **UI/UX Simplification**: Added skippable first-launch onboarding, centralized 12-state `MonitoringHealth` indicator, simplified Home with today's summary and 4 consolidated tool categories (integrating Live signal & Live traffic into Network details), 4-section Activity (`Overview`, `Usage`, `Incidents`, `Speed tests`), and 8-category Settings with Light/Dark/System + Dynamic Color + Reduced Motion.
+- **Intelligent Monitoring & App Usage**: Added `AlertProfile` presets (`Sensitive`, `Balanced`, `Minimal`, `Custom`), local `StabilityAnalytics`, expandable grouped `IncidentGroup` cards, `FallbackTrafficEstimator`, `AppUsageRepository` (UID-level Mobile/Wi-Fi/Combined stats, search, sort, foreground/background breakdown, CSV export), `AppBudgetStore` (per-app daily/monthly budgets), and opt-in `WeeklySummary`.
+- **Privacy, Backup & Localization**: Added `BackupManager` (versioned `5GGUARD-BACKUP-V1` export/preview/merge/replace), configurable history retention (7 / 30 / 90 days / Unlimited), privacy-safe `DiagnosticReport`, and English, Tamil, and Hindi string resources.
+- **Speed Testing & Per-SIM History**: Added `SpeedTestProvider` abstraction with MIT-licensed `LibreSpeedHttpEngine` (user-configured HTTPS server, 20/100/300 MB payload modes, route-change detection, cancellation, DB v8 `speed_tests` history & CSV export) and DB v9 per-SIM observed radio history (`sim_labels` & SIM filter).
+
 ## [1.2.0] - Unreleased
 
 - Added a collapsible **Network details** panel on Home (carrier/data SIM, `5G SA` / `5G NSA` / `4G` detail, device-reported `RSRP`/`RSRQ`/`SINR`, roaming, and callback freshness) plus a foreground-only **Live signal** Home tool.
