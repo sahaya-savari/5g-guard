@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">5G Guard</string>
     <string name="streaming_estimate">Estimated use: %1$.2f decimal GB/hour</string>
     <string name="streaming_estimate_with_remaining">Estimated use: %1$.2f decimal GB/hour\nEstimated time remaining: %2$.1f hours\n\nAssumes constant bitrate; adaptive streaming and protocol overhead vary.</string>
     <string name="calculate_to_update">Calculate to update the estimate.</string>
@@ -7,4 +8,25 @@
     <string name="widget_default_status">Monitoring stopped</string>
     <string name="widget_default_detail">Tap Start to watch 5G/4G switches</string>
     <string name="widget_default_action">Start</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_start_monitoring">Start monitoring</string>
+    <string name="action_stop_monitoring">Stop monitoring</string>
+    <string name="action_pause_alerts">Pause alerts</string>
+    <string name="action_resume_alerts">Resume alerts</string>
+    <string name="onboarding_title">Welcome to 5G Guard</string>
+    <string name="speedtest_title">Speed test</string>
+    <string name="speedtest_start">Start test</string>
+    <string name="speedtest_cancel">Cancel</string>
+    <string name="a11y_selected">%1$s, selected</string>
+    <plurals name="fallback_count">
+        <item quantity="one">%d fallback</item>
+        <item quantity="other">%d fallbacks</item>
+    </plurals>
+    <plurals name="retention_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
 </resources>

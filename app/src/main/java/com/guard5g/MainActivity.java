@@ -2,7 +2,9 @@ package com.guard5g;
 
 import android.Manifest;
 import com.guard5g.analytics.StabilityAnalytics;
+import com.guard5g.backup.BackupManager;
 import com.guard5g.budget.AppBudgetStore;
+import com.guard5g.diagnostics.DiagnosticReport;
 import com.guard5g.history.IncidentGroup;
 import com.guard5g.monitoring.MonitoringHealth;
 import com.guard5g.preferences.AlertProfile;
@@ -85,6 +87,8 @@ public final class MainActivity extends Activity {
     private AlertDialog liveTrafficDialog;
     private static final int EXPORT_HISTORY = 30;
     private static final int EXPORT_APP_USAGE = 31;
+    private static final int BACKUP_EXPORT = 32;
+    private static final int BACKUP_IMPORT = 33;
     private int paper, surface, ink, muted, accent, onAccent, hairline;
     private TextView connectionCaption, connectionName, connectionStatus;
     private TextView healthTitle, healthDetail;
@@ -240,7 +244,7 @@ public final class MainActivity extends Activity {
         nav.setBackgroundColor(surface);
         nav.setPadding(dp(4), dp(2), dp(4), dp(2));
         root.addView(nav);
-        String[] names = {"Home", "Activity", "Settings"};
+        String[] names = {getString(R.string.nav_home), getString(R.string.nav_activity), getString(R.string.nav_settings)};
         int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_activity, R.drawable.ic_nav_settings};
         for (int index = 0; index < names.length; index++) {
             int destination = index;
@@ -1838,20 +1842,60 @@ public final class MainActivity extends Activity {
         LinearLayout historyCard = card();
         label(historyCard, "History, backup & privacy", 18, ink, true).setAccessibilityHeading(true);
         gap(historyCard, 6);
-        settingsRow(historyCard, "Export activity", "Preview fields and save as CSV", this::previewExport);
+        int retDays = prefs.getInt(GuardPrefs.KEY_RETENTION_DAYS, GuardPrefs.DEFAULT_RETENTION_DAYS);
+        String retLabel = retDays <= 0 ? "Unlimited" : getResources().getQuantityString(R.plurals.retention_days, retDays, retDays);
+        settingsRow(historyCard, "History retention", retLabel + " - DB size " + Formatters.formatDecimalBytes(History.databaseSizeBytes(this)), () -> {
+            int[] dayOptions = {7, 30, 90, GuardPrefs.RETENTION_UNLIMITED};
+            String[] dayNames = {"7 days", "30 days (default)", "90 days", "Unlimited"};
+            int sel = 1;
+            for (int i = 0; i < dayOptions.length; i++) if (dayOptions[i] == retDays) sel = i;
+            new AlertDialog.Builder(this).setTitle("History retention")
+                    .setSingleChoiceItems(dayNames, sel, (d, w) -> {
+                        int chosen = dayOptions[w];
+                        prefs.edit().putInt(GuardPrefs.KEY_RETENTION_DAYS, chosen).apply();
+                        io.execute(() -> {
+                            History h = History.get(this);
+                            h.setRetentionDays(chosen);
+                            h.pruneNow(System.currentTimeMillis());
+                        });
+                        d.dismiss();
+                        render();
+                    }).setNegativeButton("Cancel", null).show();
+        });
+        divider(historyCard);
+        settingsRow(historyCard, "Back up local data", "Export preferences, budgets, and history to a file", this::startBackupExport);
+        divider(historyCard);
+        settingsRow(historyCard, "Restore from backup", "Preview and import a local 5G Guard backup file", () -> {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), BACKUP_IMPORT);
+        });
+        divider(historyCard);
+        settingsRow(historyCard, "Privacy-safe diagnostic report", "Preview, redact device model, and share or copy", this::showDiagnosticReportDialog);
+        divider(historyCard);
+        settingsRow(historyCard, "Export activity CSV", "Preview fields and save as CSV", this::previewExport);
         divider(historyCard);
         settingsRow(historyCard, "On-device data and network requests", "No ads, tracking, analytics, or remote result storage", () ->
                 document("Privacy policy", "privacy.txt"));
         divider(historyCard);
-        settingsRow(historyCard, "Clear activity", "Remove saved events and keep preferences", () -> new AlertDialog.Builder(this)
-                .setTitle("Clear activity history?").setMessage("Your alert preferences will be kept.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Clear", (dialog, which) -> io.execute(() -> {
+        settingsRow(historyCard, "Clear history or events", "Choose events only or all history; preferences stay", () -> new AlertDialog.Builder(this)
+                .setTitle("Clear local history?")
+                .setMessage("Your alert preferences and budgets will be kept.")
+                .setPositiveButton("Clear all history", (dialog, which) -> io.execute(() -> {
                     String message;
-                    try { History.get(this).clear(); message = "Activity cleared"; }
-                    catch (RuntimeException error) { message = "Could not clear activity"; }
+                    try { History.get(this).clear(); message = "All history cleared"; }
+                    catch (RuntimeException error) { message = "Could not clear history"; }
                     String result = message;
-                    runOnUiThread(() -> Toast.makeText(this, result, Toast.LENGTH_SHORT).show());
-                })).show());
+                    runOnUiThread(() -> { Toast.makeText(this, result, Toast.LENGTH_SHORT).show(); render(); });
+                }))
+                .setNeutralButton("Clear events only", (dialog, which) -> io.execute(() -> {
+                    String message;
+                    try { History.get(this).clearEventsOnly(); message = "Events cleared; observations kept"; }
+                    catch (RuntimeException error) { message = "Could not clear events"; }
+                    String result = message;
+                    runOnUiThread(() -> { Toast.makeText(this, result, Toast.LENGTH_SHORT).show(); render(); });
+                }))
+                .setNegativeButton("Cancel", null).show());
 
         gap(page, 16);
         }
@@ -2305,6 +2349,192 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void startBackupExport() {
+        new AlertDialog.Builder(this)
+                .setTitle("Back up local data")
+                .setMessage("The backup file includes your alert preferences, budgets, connection observations, monitoring gaps, and incident history.\n\nNo signing credentials, tokens, or hardware identifiers are included. Keep the file private, as it reflects your network and app usage history.")
+                .setPositiveButton("Choose file", (d, w) -> startActivityForResult(
+                        new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TITLE, "5g-guard-backup.txt"), BACKUP_EXPORT))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void writeBackupToUri(android.net.Uri destination) {
+        String message;
+        try {
+            var prefs = GuardService.settings(this);
+            java.util.Map<String, String> prefMap = new java.util.LinkedHashMap<>();
+            for (var entry : prefs.getAll().entrySet()) {
+                Object v = entry.getValue();
+                if (v instanceof Boolean) prefMap.put("B:" + entry.getKey(), Boolean.toString((Boolean) v));
+                else if (v instanceof Integer) prefMap.put("I:" + entry.getKey(), Integer.toString((Integer) v));
+                else if (v instanceof Long) prefMap.put("L:" + entry.getKey(), Long.toString((Long) v));
+                else if (v instanceof String) prefMap.put("S:" + entry.getKey(), (String) v);
+            }
+            var history = History.get(this);
+            var data = new BackupManager.BackupData(
+                    BackupManager.CURRENT_SCHEMA,
+                    getPackageInfoVersion(),
+                    System.currentTimeMillis(),
+                    prefMap,
+                    AppBudgetStore.toJson(AppBudgetStore.list(this)),
+                    history.allEventsForBackup(),
+                    history.observations(0L, Long.MAX_VALUE / 2),
+                    history.allGapsForBackup());
+            String payload = BackupManager.serialize(data);
+            try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
+                 var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
+                writer.write(payload);
+            }
+            message = "Backup saved";
+        } catch (java.io.IOException | RuntimeException error) {
+            message = "Could not save backup";
+        }
+        String outcome = message;
+        runOnUiThread(() -> Toast.makeText(this, outcome, Toast.LENGTH_SHORT).show());
+    }
+
+    private void previewBackupFromUri(android.net.Uri source) {
+        try {
+            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+            try (var input = java.util.Objects.requireNonNull(getContentResolver().openInputStream(source))) {
+                byte[] chunk = new byte[8192];
+                int read;
+                int total = 0;
+                while ((read = input.read(chunk)) != -1) {
+                    total += read;
+                    if (total > BackupManager.MAX_BACKUP_BYTES) {
+                        throw new IllegalArgumentException("Backup file exceeds the 8 MB safety limit.");
+                    }
+                    buffer.write(chunk, 0, read);
+                }
+            }
+            var data = BackupManager.parse(new String(buffer.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+            var preview = BackupManager.preview(data);
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("Restore backup?")
+                    .setMessage("Schema v" + preview.schemaVersion() + " from app " + preview.appVersion() + "\n"
+                            + "Preferences: " + preview.preferenceCount() + "\n"
+                            + "Events: " + preview.eventCount() + "\n"
+                            + "Observations: " + preview.observationCount() + "\n"
+                            + "Gaps: " + preview.gapCount() + "\n\n"
+                            + "Merge keeps existing records and skips duplicates. Replace overwrites current history and preferences.")
+                    .setPositiveButton("Merge", (d, w) -> io.execute(() -> applyBackup(data, false)))
+                    .setNeutralButton("Replace", (d, w) -> io.execute(() -> applyBackup(data, true)))
+                    .setNegativeButton("Cancel", null)
+                    .show());
+        } catch (Exception error) {
+            String msg = error.getMessage() == null ? "Invalid backup file." : error.getMessage();
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("Could not read backup")
+                    .setMessage(msg)
+                    .setPositiveButton("OK", null)
+                    .show());
+        }
+    }
+
+    private void applyBackup(BackupManager.BackupData data, boolean replace) {
+        String message;
+        try {
+            History.get(this).restore(data.events(), data.observations(), data.gaps(), replace);
+            var editor = GuardService.settings(this).edit();
+            if (replace) editor.clear();
+            for (var entry : data.preferences().entrySet()) {
+                String typedKey = entry.getKey();
+                String val = entry.getValue();
+                if (typedKey.startsWith("B:")) editor.putBoolean(typedKey.substring(2), Boolean.parseBoolean(val));
+                else if (typedKey.startsWith("I:")) editor.putInt(typedKey.substring(2), Integer.parseInt(val));
+                else if (typedKey.startsWith("L:")) editor.putLong(typedKey.substring(2), Long.parseLong(val));
+                else if (typedKey.startsWith("S:")) editor.putString(typedKey.substring(2), val);
+            }
+            editor.apply();
+            if (data.appBudgetsRaw() != null && !data.appBudgetsRaw().isEmpty()) {
+                if (replace) AppBudgetStore.clearAll(this);
+                for (var b : AppBudgetStore.parseJson(data.appBudgetsRaw())) {
+                    AppBudgetStore.save(this, b);
+                }
+            }
+            message = replace ? "Backup restored (replaced)" : "Backup merged";
+        } catch (RuntimeException error) {
+            message = "Restore failed; existing history preserved";
+        }
+        String outcome = message;
+        runOnUiThread(() -> {
+            Toast.makeText(this, outcome, Toast.LENGTH_LONG).show();
+            render();
+        });
+    }
+
+    private void showDiagnosticReportDialog() {
+        var prefs = GuardService.settings(this);
+        long nowWall = System.currentTimeMillis();
+        long nowElapsed = SystemClock.elapsedRealtime();
+        var health = evaluateMonitoringHealth(prefs, nowWall, nowElapsed);
+        boolean phonePerm = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        boolean notifEnabled = nm != null && nm.areNotificationsEnabled();
+        var drops = nm != null ? nm.getNotificationChannel("drops") : null;
+        boolean channelEnabled = drops == null || drops.getImportance() != NotificationManager.IMPORTANCE_NONE;
+
+        final boolean[] includeModel = {false};
+        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities caps = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+        String transport = caps == null ? "Offline"
+                : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ? "Wi-Fi"
+                : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ? "Cellular" : "Other";
+
+        java.util.function.Supplier<String> buildText = () -> DiagnosticReport.format(new DiagnosticReport.Input(
+                getPackageInfoVersion(),
+                Build.VERSION.SDK_INT,
+                Build.VERSION.RELEASE,
+                Build.MODEL,
+                includeModel[0],
+                phonePerm,
+                notifEnabled,
+                channelEnabled,
+                Usage.allowed(this),
+                health,
+                transport,
+                AlertProfile.resolveProfile(prefs),
+                prefs.getInt(GuardPrefs.KEY_RETENTION_DAYS, GuardPrefs.DEFAULT_RETENTION_DAYS),
+                7
+        ));
+
+        LinearLayout box = column();
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        TextView preview = label(box, buildText.get(), 13, ink, false);
+        CheckBox modelBox = new CheckBox(this);
+        modelBox.setText("Include device model (" + Build.MODEL + ")");
+        modelBox.setTextColor(ink);
+        modelBox.setMinHeight(dp(48));
+        modelBox.setOnCheckedChangeListener((btn, checked) -> {
+            includeModel[0] = checked;
+            preview.setText(buildText.get());
+        });
+        box.addView(modelBox);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Diagnostic report preview")
+                .setView(box)
+                .setPositiveButton("Share", (d, w) -> {
+                    Intent share = new Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, "5G Guard Diagnostic Report")
+                            .putExtra(Intent.EXTRA_TEXT, buildText.get());
+                    startActivity(Intent.createChooser(share, "Share diagnostic report"));
+                })
+                .setNeutralButton("Copy", (d, w) -> {
+                    var cmgr = getSystemService(ClipboardManager.class);
+                    if (cmgr != null) cmgr.setPrimaryClip(ClipData.newPlainText("5G Guard Diagnostics", buildText.get()));
+                    Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
@@ -2324,6 +2554,16 @@ public final class MainActivity extends Activity {
                 String outcome = message;
                 runOnUiThread(() -> Toast.makeText(this, outcome, Toast.LENGTH_SHORT).show());
             });
+            return;
+        }
+        if (request == BACKUP_EXPORT) {
+            android.net.Uri destination = data.getData();
+            io.execute(() -> writeBackupToUri(destination));
+            return;
+        }
+        if (request == BACKUP_IMPORT) {
+            android.net.Uri source = data.getData();
+            io.execute(() -> previewBackupFromUri(source));
             return;
         }
         if (request != EXPORT_HISTORY) return;

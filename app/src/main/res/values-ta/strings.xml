@@ -1,0 +1,33 @@
+<resources>
+    <!-- Tamil translation: requires native speaker review -->
+    <string name="app_name">5G Guard</string>
+    <string name="streaming_estimate">மதிப்பிடப்பட்ட பயன்பாடு: மணிக்கு %1$.2f ஜிபி</string>
+    <string name="streaming_estimate_with_remaining">மதிப்பிடப்பட்ட பயன்பாடு: மணிக்கு %1$.2f ஜிபி\nமீதமுள்ள நேரம்: %2$.1f மணி\n\nநிலையான பிட்ரேட்டை அடிப்படையாகக் கொண்டது; நெட்வொர்க் நிலைமைகள் மாறுபடலாம்.</string>
+    <string name="calculate_to_update">மதிப்பீட்டைப் புதுப்பிக்க கணக்கிடவும்.</string>
+    <string name="enter_valid_estimate">மதிப்பீட்டைக் கணக்கிட சரியான மதிப்புகளை உள்ளிடவும்.</string>
+    <string name="widget_brand">5G GUARD</string>
+    <string name="widget_default_status">கண்காணிப்பு நிறுத்தப்பட்டது</string>
+    <string name="widget_default_detail">5G/4G மாற்றங்களைக் காண Start என்பதைத் தட்டவும்</string>
+    <string name="widget_default_action">தொடங்கு</string>
+
+    <string name="nav_home">முகப்பு</string>
+    <string name="nav_activity">செயல்பாடு</string>
+    <string name="nav_settings">அமைப்புகள்</string>
+    <string name="action_start_monitoring">கண்காணிப்பைத் தொடங்கு</string>
+    <string name="action_stop_monitoring">கண்காணிப்பை நிறுத்து</string>
+    <string name="action_pause_alerts">அறிவிப்புகளை இடைநிறுத்து</string>
+    <string name="action_resume_alerts">அறிவிப்புகளைத் தொடர்</string>
+    <string name="onboarding_title">5G Guard-க்கு வரவேற்கிறோம்</string>
+    <string name="speedtest_title">வேக சோதனை</string>
+    <string name="speedtest_start">சோதனையைத் தொடங்கு</string>
+    <string name="speedtest_cancel">ரத்துசெய்</string>
+    <string name="a11y_selected">%1$s, தேர்ந்தெடுக்கப்பட்டது</string>
+    <plurals name="fallback_count">
+        <item quantity="one">%d பின்னடைவு</item>
+        <item quantity="other">%d பின்னடைவுகள்</item>
+    </plurals>
+    <plurals name="retention_days">
+        <item quantity="one">%d நாள்</item>
+        <item quantity="other">%d நாட்கள்</item>
+    </plurals>
+</resources>

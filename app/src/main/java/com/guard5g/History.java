@@ -41,13 +41,37 @@ public final class History extends SQLiteOpenHelper {
             "CREATE TABLE clock_state (id INTEGER PRIMARY KEY CHECK (id=1), clock_offset INTEGER NOT NULL, needs_reconcile INTEGER NOT NULL)",
             "INSERT INTO clock_state (id,clock_offset,needs_reconcile) VALUES (1,COALESCE((SELECT clock_offset FROM (SELECT clock_offset,end AS timeline_position,1 AS priority,start AS tie_breaker FROM observations UNION ALL SELECT clock_offset,end AS timeline_position,0 AS priority,start AS tie_breaker FROM observation_gaps UNION ALL SELECT clock_offset,time+clock_offset AS timeline_position,2 AS priority,id AS tie_breaker FROM events WHERE event_type='clock_adjustment') ORDER BY timeline_position DESC,priority DESC,tie_breaker DESC LIMIT 1),0),1)"
     };
-    private static final long RETENTION = 30L * 24 * 60 * 60 * 1000;
+    private static final long DEFAULT_RETENTION_MS = 30L * 24 * 60 * 60 * 1000;
+    private volatile long retentionMs = DEFAULT_RETENTION_MS;
     private static History instance;
     public static synchronized History get(Context context) {
         if (instance == null) instance = new History(context.getApplicationContext());
         return instance;
     }
-    private History(Context context) { super(context, "history.db", null, DATABASE_VERSION); }
+    private History(Context context) {
+        super(context, "history.db", null, DATABASE_VERSION);
+        int days = com.guard5g.preferences.GuardPrefs.get(context)
+                .getInt(com.guard5g.preferences.GuardPrefs.KEY_RETENTION_DAYS,
+                        com.guard5g.preferences.GuardPrefs.DEFAULT_RETENTION_DAYS);
+        retentionMs = com.guard5g.preferences.GuardPrefs.retentionMillis(days);
+    }
+
+    public synchronized void setRetentionDays(int days) {
+        retentionMs = com.guard5g.preferences.GuardPrefs.retentionMillis(days);
+    }
+
+    public synchronized void pruneNow(long nowWall) {
+        if (retentionMs == Long.MAX_VALUE) return;
+        long cutoff = nowWall - retentionMs;
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete("events", "time < ?", new String[]{Long.toString(cutoff)});
+            db.delete("observations", "end < ?", new String[]{Long.toString(cutoff)});
+            db.delete("observation_gaps", "end < ?", new String[]{Long.toString(cutoff)});
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE events (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, title TEXT NOT NULL)");
         for (String statement : migrations(1, DATABASE_VERSION)) db.execSQL(statement);
@@ -114,7 +138,9 @@ public final class History extends SQLiteOpenHelper {
             if ("clock_adjustment".equals(eventType)) {
                 db.execSQL("UPDATE clock_state SET clock_offset=?,needs_reconcile=0 WHERE id=1", new Object[]{clockOffset});
             }
-            db.delete("events", "time < ?", new String[]{Long.toString(now - RETENTION)});
+            if (retentionMs != Long.MAX_VALUE) {
+                db.delete("events", "time < ?", new String[]{Long.toString(now - retentionMs)});
+            }
             db.setTransactionSuccessful();
             return id;
         } finally {
@@ -193,8 +219,10 @@ public final class History extends SQLiteOpenHelper {
             }
             db.execSQL("INSERT OR REPLACE INTO observations (start,end,connection,clock_offset) VALUES (?,?,?,?)",
                     new Object[]{start, end, connection, clockOffset});
-            db.delete("observations", "end < ?", new String[]{Long.toString(end - RETENTION)});
-            db.delete("observation_gaps", "end < ?", new String[]{Long.toString(end - RETENTION)});
+            if (retentionMs != Long.MAX_VALUE) {
+                db.delete("observations", "end < ?", new String[]{Long.toString(end - retentionMs)});
+                db.delete("observation_gaps", "end < ?", new String[]{Long.toString(end - retentionMs)});
+            }
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
@@ -241,11 +269,13 @@ public final class History extends SQLiteOpenHelper {
     }
     public synchronized List<Entry> recent() {
         List<Entry> items = new ArrayList<>();
+        String selection = retentionMs == Long.MAX_VALUE ? null : "time >= ?";
+        String[] args = retentionMs == Long.MAX_VALUE ? null
+                : new String[]{Long.toString(System.currentTimeMillis() - retentionMs)};
         try (Cursor rows = getReadableDatabase().query("events",
                 new String[]{"time", "title", "end_time", "suppression", "event_type", "old_state", "new_state",
                         "subscription_id", "source", "incident_id"},
-                "time >= ?",
-                new String[]{Long.toString(System.currentTimeMillis() - RETENTION)}, null, null, "time DESC, id DESC", "200")) {
+                selection, args, null, null, "time DESC, id DESC", "200")) {
             while (rows.moveToNext()) items.add(new Entry(rows.getLong(0), rows.getString(1),
                     rows.isNull(2) ? null : rows.getLong(2), rows.getString(3), rows.getString(4),
                     rows.getString(5), rows.getString(6), rows.isNull(7) ? null : rows.getInt(7),
@@ -253,7 +283,84 @@ public final class History extends SQLiteOpenHelper {
         }
         return items;
     }
-    synchronized void clear() {
+
+    public synchronized List<Entry> allEventsForBackup() {
+        List<Entry> items = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().query("events",
+                new String[]{"time", "title", "end_time", "suppression", "event_type", "old_state", "new_state",
+                        "subscription_id", "source", "incident_id"},
+                null, null, null, null, "time ASC, id ASC")) {
+            while (rows.moveToNext()) items.add(new Entry(rows.getLong(0), rows.getString(1),
+                    rows.isNull(2) ? null : rows.getLong(2), rows.getString(3), rows.getString(4),
+                    rows.getString(5), rows.getString(6), rows.isNull(7) ? null : rows.getInt(7),
+                    rows.getString(8), rows.getString(9)));
+        }
+        return items;
+    }
+
+    public synchronized List<ActivityData.Gap> allGapsForBackup() {
+        List<ActivityData.Gap> gaps = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().rawQuery("SELECT start,end,clock_offset FROM observation_gaps ORDER BY start", null)) {
+            while (rows.moveToNext()) gaps.add(new ActivityData.Gap(rows.getLong(0), rows.getLong(1), rows.getLong(2)));
+        }
+        return gaps;
+    }
+
+    public synchronized void restore(List<Entry> events, List<ActivityData.Interval> intervals,
+                                     List<ActivityData.Gap> gaps, boolean replace) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (replace) {
+                db.delete("events", null, null);
+                db.delete("observations", null, null);
+                db.delete("observation_gaps", null, null);
+            }
+            for (Entry e : events) {
+                if (!replace) {
+                    try (Cursor dup = db.rawQuery("SELECT 1 FROM events WHERE time=? AND title=? LIMIT 1",
+                            new String[]{Long.toString(e.time()), e.title()})) {
+                        if (dup.moveToFirst()) continue;
+                    }
+                }
+                ContentValues v = new ContentValues();
+                v.put("time", e.time());
+                v.put("title", e.title());
+                if (e.end() == null) v.putNull("end_time"); else v.put("end_time", e.end());
+                v.put("suppression", e.suppression());
+                v.put("event_type", e.eventType());
+                v.put("old_state", e.oldState());
+                v.put("new_state", e.newState());
+                if (e.subscription() == null) v.putNull("subscription_id"); else v.put("subscription_id", e.subscription());
+                v.put("source", e.source());
+                v.put("incident_id", e.incidentId());
+                v.put("clock_offset", 0L);
+                db.insertOrThrow("events", null, v);
+            }
+            for (ActivityData.Interval iv : intervals) {
+                db.execSQL("INSERT OR IGNORE INTO observations (start,end,connection,clock_offset) VALUES (?,?,?,?)",
+                        new Object[]{iv.start(), iv.end(), iv.connection(), iv.clockOffset()});
+            }
+            for (ActivityData.Gap g : gaps) {
+                db.execSQL("INSERT OR IGNORE INTO observation_gaps (start,end,clock_offset) VALUES (?,?,?)",
+                        new Object[]{g.start(), g.end(), g.clockOffset()});
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public static long databaseSizeBytes(Context context) {
+        java.io.File dbFile = context.getDatabasePath("history.db");
+        return dbFile != null && dbFile.isFile() ? dbFile.length() : 0L;
+    }
+
+    public synchronized void clearEventsOnly() {
+        getWritableDatabase().delete("events", null, null);
+    }
+
+    public synchronized void clear() {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {

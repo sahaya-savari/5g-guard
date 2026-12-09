@@ -1,0 +1,33 @@
+<resources>
+    <!-- Hindi translation: requires native speaker review -->
+    <string name="app_name">5G Guard</string>
+    <string name="streaming_estimate">अनुमानित उपयोग: %1$.2f जीबी/घंटा</string>
+    <string name="streaming_estimate_with_remaining">अनुमानित उपयोग: %1$.2f जीबी/घंटा\nअनुमानित शेष समय: %2$.1f घंटे\n\nयह स्थिर बिटरेट पर आधारित है; नेटवर्क की स्थिति के अनुसार बदल सकता है।</string>
+    <string name="calculate_to_update">अनुमान अपडेट करने के लिए गणना करें।</string>
+    <string name="enter_valid_estimate">अनुमान की गणना के लिए सही मान दर्ज करें।</string>
+    <string name="widget_brand">5G GUARD</string>
+    <string name="widget_default_status">निगरानी बंद है</string>
+    <string name="widget_default_detail">5G/4G बदलाव देखने के लिए Start दबाएं</string>
+    <string name="widget_default_action">शुरू करें</string>
+
+    <string name="nav_home">होम</string>
+    <string name="nav_activity">गतिविधि</string>
+    <string name="nav_settings">सेटिंग्स</string>
+    <string name="action_start_monitoring">निगरानी शुरू करें</string>
+    <string name="action_stop_monitoring">निगरानी बंद करें</string>
+    <string name="action_pause_alerts">अलर्ट रोकें</string>
+    <string name="action_resume_alerts">अलर्ट फिर शुरू करें</string>
+    <string name="onboarding_title">5G Guard में आपका स्वागत है</string>
+    <string name="speedtest_title">स्पीड टेस्ट</string>
+    <string name="speedtest_start">टेस्ट शुरू करें</string>
+    <string name="speedtest_cancel">रद्द करें</string>
+    <string name="a11y_selected">%1$s, चयनित</string>
+    <plurals name="fallback_count">
+        <item quantity="one">%d फ़ॉलबैक</item>
+        <item quantity="other">%d फ़ॉलबैक</item>
+    </plurals>
+    <plurals name="retention_days">
+        <item quantity="one">%d दिन</item>
+        <item quantity="other">%d दिन</item>
+    </plurals>
+</resources>
