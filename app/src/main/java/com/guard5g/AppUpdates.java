@@ -13,8 +13,8 @@ import java.util.Arrays;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
-final class AppUpdates {
-    static final String REPO = "https://github.com/sahaya-savari/5g-guard";
+public final class AppUpdates {
+    public static final String REPO = "https://github.com/sahaya-savari/5g-guard";
     static final String ASSET = "5g-guard.apk";
     private static final long MAX_APK = 64 * 1024 * 1024L;
     private static final String API = "https://api.github.com/repos/sahaya-savari/5g-guard/releases/latest";

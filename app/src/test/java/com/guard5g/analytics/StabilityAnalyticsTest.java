@@ -13,7 +13,7 @@ public final class StabilityAnalyticsTest {
     @Test public void computesStabilityMetricsFromObservationsAndIncidents() {
         long from = 0L;
         long until = 2 * 3_600_000L;
-        var summary = new ActivityData.Summary(Map.of("5G", 3_000_000L, "4G", 600_000L), 3_600_000L, 120_000L);
+        var summary = new ActivityData.Summary(Map.of("5G", 3_000_000L, "4G", 600_000L, "Wi-Fi", 3_600_000L), 7_200_000L, 120_000L);
         var intervals = List.of(
                 new ActivityData.Interval(0L, 1_200_000L, "5G"),
                 new ActivityData.Interval(1_200_000L, 1_800_000L, "4G"),
@@ -26,14 +26,21 @@ public final class StabilityAnalyticsTest {
         );
 
         var report = StabilityAnalytics.compute(summary, intervals, entries, from, until, ZoneOffset.UTC);
-        assertEquals(50.0, report.coveragePercent(), 0.01);
-        assertEquals(83.33, report.fiveGSharePercent(), 0.05);
+        assertEquals(100.0, report.coveragePercent(), 0.01);
+        assertEquals(41.67, report.fiveGSharePercent(), 0.05);
+        assertEquals(83.33, report.mobileFiveGSharePercent(), 0.05);
+        assertEquals(3_600_000L, report.observedMobileMs());
         assertEquals(2, report.fallbackCount());
-        assertEquals(2.0, report.fallbacksPerObservedHour(), 0.01);
+        assertEquals(1.0, report.fallbacksPerObservedHour(), 0.01);
         assertEquals(300_000L, report.averageFallbackMs());
         assertEquals(1_800_000L, report.longestStable5gMs());
         assertEquals(1, report.recoveryCount());
         assertEquals(1, report.unresolvedCount());
         assertEquals(0, report.mostUnstableHour());
+
+        var emptyReport = StabilityAnalytics.compute(
+                new ActivityData.Summary(Map.of(), 0L, 0L), List.of(), List.of(), 0L, 0L, ZoneOffset.UTC);
+        assertEquals(0.0, emptyReport.fiveGSharePercent(), 0.01);
+        assertEquals(0.0, emptyReport.mobileFiveGSharePercent(), 0.01);
     }
 }

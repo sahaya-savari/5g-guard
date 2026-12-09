@@ -1,14 +1,26 @@
-5G Guard privacy policy
-Reviewed 8 December 2026 for the unreleased v1.1.0 source
+5G Guard Privacy Policy (v2.0.0)
 
-5G Guard has no accounts, ads, payments, analytics, or advertising SDKs. Monitoring observations, incident history, alert preferences, retry actions, and budgets are stored on your device. History is retained locally for up to 30 days. You can clear or explicitly export it using Android’s file picker.
+1. Local-First Commitments
+5G Guard has no advertisements, no mandatory accounts, no subscriptions, and no analytics or tracking SDKs.
 
-Phone access is used while monitoring is enabled to read Android-reported cellular state, the active data SIM and supported call state. Notifications show monitoring status and alerts. Optional Usage Access reads Android-reported device-level mobile and Wi-Fi totals for charts and budgets. Totals can be delayed or aggregate SIMs; they are not exact carrier-billed 4G/5G usage. These features do not send history, SIM identifiers, budgets, or usage totals to a server.
+2. Information Stored Locally on Your Device
+- Android-reported 5G/4G connection observations, monitoring gaps, incident timelines, and per-SIM radio labels.
+- Alert profiles, quiet hours, overall and per-app data budgets, theme preferences, and optional user-entered network-mode notes.
+- User-initiated speed-test results (when you run a speed test).
+- Retention is configurable (7, 30, 90 days, or Unlimited; default 30 days). You can export CSVs, create or restore local backups, or delete stored history at any time.
 
-Passive monitoring uses Android telephony and connectivity callbacks and local storage. It does not run internet checks, speed tests, location services, or background update checks. Live traffic reads Android byte counters locally.
+3. Android Permissions & APIs
+- Phone State (READ_PHONE_STATE): Used only while monitoring is active to read Android-reported cellular network type, active data SIM, and supported call suppression.
+- Notifications (POST_NOTIFICATIONS): Optional for fallback, recovery, outage, roaming, budget, and weekly summary alerts.
+- Usage Access (PACKAGE_USAGE_STATS): Optional; reads Android-reported device and UID-level mobile/Wi-Fi totals. Totals may lag or combine shared UIDs and are not carrier-billed accuracy.
+- Package Visibility (<queries> launcher intent): Used locally to display installed app names for Usage Access entries. No installed app list is transmitted off-device.
 
-If you choose Run connection check, the app sends up to three HTTPS HEAD requests to connectivitycheck.gstatic.com. If you request Check for updates, the app contacts the GitHub Releases API; choosing Download fetches the APK from GitHub. Those services necessarily receive your source IP address and ordinary request metadata and may process or retain it under their own policies. 5G Guard sends no local history, usage, budget, SIM, or test-result data with these requests. These external services are not controlled by the app, so the app cannot promise their retention behavior. Android asks before installing a downloaded update.
+4. User-Initiated Network Requests
+Passive monitoring makes no app-originated internet requests. External servers are contacted only when you explicitly start an action:
+- Connection Check: Sends up to 3 HTTPS HEAD requests to connectivitycheck.gstatic.com.
+- Check for Updates / Download APK: Contacts GitHub Releases API and GitHub asset servers.
+- Speed Test & Server Discovery: Contacts the LibreSpeed public server directory (librespeed.org) only if you tap Load LibreSpeed public servers, and contacts the selected HTTPS speed-test server only when you start a test.
+These external services necessarily receive your public-facing IP address and ordinary HTTPS request metadata under their own policies. 5G Guard never transmits local history, app usage, budgets, or diagnostic reports automatically.
 
-Speed test is unavailable in this build. No public or unreviewed speed-test server is contacted, and no test results are uploaded or generated. A future endpoint would transiently see your IP address and test traffic; it must pass a separate client, hosting, proxy/CDN logging, telemetry, retention, and data-cap review before the feature is enabled.
-
-Support and privacy contact: https://github.com/sahaya-savari
+5. Diagnostic Reports & Exports
+Diagnostic reports preview all included fields (with device model redacted by default) and exclude phone numbers, IMSI, IMEI, location, private IPs, tokens, and personal history. Sharing or exporting happens only when you confirm.

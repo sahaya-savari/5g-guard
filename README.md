@@ -21,11 +21,11 @@
 
 Available readings and network modes depend on your phone, carrier, and Android version. Usage totals may be delayed or combine SIMs.
 
-The current source targets **v2.0.0 (`versionCode 11`)** on `main`. See the [signed v2.0.0 release](https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.0) (and [GitLab releases](https://gitlab.com/sahaya-savari/5g-guard/-/releases)) for the signed APK, AAB, and SHA-256 checksums.
+The current source targets **v2.0.0 (`versionCode 11`)** (local polish candidate pending final physical-device verification). The currently published stable release is [v1.0.0](https://github.com/sahaya-savari/5g-guard/releases/tag/v1.0.0).
 
 ## Installation
 
-The signed [5G Guard v2.0.0 release](https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.0) includes the Android APK, app bundle, and SHA-256 checksums. You can also build a debug APK with the steps below.
+The signed [5G Guard v1.0.0 release](https://github.com/sahaya-savari/5g-guard/releases/tag/v1.0.0) includes the published Android APK, app bundle, and SHA-256 checksums. You can also build a debug APK with the steps below.
 
 On supported direct APK builds, **Settings > Check for updates** checks GitHub Releases. Automatic checks require publicly reachable release metadata and assets. The app verifies the downloaded APK's SHA-256 digest, package ID, version code, and signing certificate before opening Android's installer for confirmation. [Release signing and verification](docs/NATIVE_ANDROID.md#release-signing--checksums)
 

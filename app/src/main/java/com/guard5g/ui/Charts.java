@@ -159,6 +159,24 @@ public final class Charts {
         return counts;
     }
 
+    public static boolean[] observedHours(List<com.guard5g.ActivityData.Interval> intervals,
+                                          long from, long until, java.time.ZoneId zone) {
+        boolean[] observed = new boolean[24];
+        for (var iv : intervals) {
+            long start = Math.max(iv.start(), from + iv.clockOffset());
+            long end = Math.min(iv.end(), until + iv.clockOffset());
+            if (end <= start) continue;
+            var zStart = java.time.Instant.ofEpochMilli(start - iv.clockOffset()).atZone(zone);
+            var zEnd = java.time.Instant.ofEpochMilli(end - iv.clockOffset()).atZone(zone);
+            long hoursSpan = Math.min(24L, java.time.Duration.between(zStart, zEnd).toHours() + 1L);
+            for (int step = 0; step < hoursSpan; step++) {
+                int h = (zStart.getHour() + step) % 24;
+                observed[h] = true;
+            }
+        }
+        return observed;
+    }
+
     public static String formatBudgetStatus(long usedBytes, long limitMb) {
         if (limitMb <= 0) return "No budget set";
         if (usedBytes < 0) return "Unavailable / " + Formatters.formatDecimalBytes(limitMb * 1_000_000L);

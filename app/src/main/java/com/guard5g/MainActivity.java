@@ -12,8 +12,10 @@ import com.guard5g.preferences.GuardPrefs;
 import com.guard5g.speedtest.LibreSpeedDirectory;
 import com.guard5g.speedtest.LibreSpeedHttpEngine;
 import com.guard5g.speedtest.SpeedTestProvider;
+import com.guard5g.ui.AboutAndHelp;
 import com.guard5g.ui.Charts;
 import com.guard5g.ui.DialogHelper;
+import com.guard5g.ui.NetworkModeGuide;
 import com.guard5g.ui.ThemePalette;
 import com.guard5g.ui.UiComponents;
 import com.guard5g.usage.AppUsageRepository;
@@ -612,12 +614,20 @@ public final class MainActivity extends Activity {
     }
 
     private void networkMode() {
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Network mode")
-                .setMessage(GuardService.status + "\n\nThis opens a manual Android settings page; it does not retry or change the preferred mode. Select the correct data SIM. Prefer Automatic or 5G/4G/3G. Avoid NR-only: calls can fail on devices or carriers without supported 5G voice. Manual changes may interrupt data or calls; restore Automatic if service becomes unreliable.")
-                .setPositiveButton("Open network settings", (d, w) ->
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Network mode & 5G guide")
+                .setMessage(GuardService.status + "\n\n5G Guard does not automatically switch your network mode. "
+                        + "For everyday reliability, use Android's recommended automatic mode (5G/4G/3G/2G Auto). "
+                        + "Before opening the advanced *#*#4636#*#* Testing menu guide, read the safety warning.")
+                .setPositiveButton("Android network settings", (d, w) ->
                         systemSettings(Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS))
-                .setNegativeButton("Close", null);
-        if (GuardService.running) dialog.setNeutralButton("Pause alerts first", (d, w) -> pauseOptions());
+                .setNeutralButton("Safe 5G Only guide", (d, w) ->
+                        NetworkModeGuide.showEntry(this, ThemePalette.resolve(this,
+                                GuardService.settings(this).getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM),
+                                GuardService.settings(this).getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false)),
+                                () -> systemSettings(Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)))
+                .setNegativeButton("Restore normal mode", (d, w) ->
+                        NetworkModeGuide.showRestoreGuide(this,
+                                () -> systemSettings(Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)));
         dialog.show();
     }
 
@@ -727,6 +737,10 @@ public final class MainActivity extends Activity {
     }
 
     private void showSpeedTest() {
+        if (activeSpeedTest != null) {
+            Toast.makeText(this, "A speed test is already running.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         var prefs = GuardService.settings(this);
         String savedUrl = prefs.getString(GuardPrefs.KEY_SPEED_TEST_SERVER_URL, "");
         String savedName = prefs.getString(GuardPrefs.KEY_SPEED_TEST_SERVER_NAME, "");
@@ -1057,7 +1071,7 @@ public final class MainActivity extends Activity {
             return;
         }
         int section = Math.min(3, Math.max(0, activitySection));
-        sectionChoices(page, new String[]{"Overview", "Usage", "Incidents", "Speed tests"}, section,
+        sectionChoices(page, new String[]{"Overview", "Usage", "Incidents", "Speed"}, section,
                 selected -> navigate(() -> { activitySection = selected; allActivity = false; }));
         gap(page, 8);
         if (section != 1 && section != 3) {
@@ -1090,6 +1104,7 @@ public final class MainActivity extends Activity {
                 }
                 var analytics = StabilityAnalytics.compute(result, intervals, entries, from, now, java.time.ZoneId.systemDefault());
                 int[] hourly = Charts.hourlyFallbacks(entries, from, now, java.time.ZoneId.systemDefault());
+                boolean[] observedHours = Charts.observedHours(intervals, from, now, java.time.ZoneId.systemDefault());
                 runOnUiThread(() -> {
                     if (revision != generation || isDestroyed()) return;
                     body.removeAllViews(); gap(body, 12);
@@ -1111,7 +1126,9 @@ public final class MainActivity extends Activity {
                         gap(body, 8);
                     }
                     String share = result.observed() == 0 ? "Not enough observations"
-                            : Math.round(analytics.fiveGSharePercent()) + "% of observed";
+                            : analytics.observedMobileMs() > 0
+                                    ? Math.round(analytics.mobileFiveGSharePercent()) + "% of mobile (" + Math.round(analytics.fiveGSharePercent()) + "% total)"
+                                    : Math.round(analytics.fiveGSharePercent()) + "% of observed";
                     boolean horizontal = getResources().getConfiguration().fontScale <= 1.3f;
                     LinearLayout metrics = horizontal ? equalHeightRow() : column();
                     metrics.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -1148,20 +1165,24 @@ public final class MainActivity extends Activity {
                     }
                     addDurationChart(body, result.durations());
                     gap(body, 10);
-                    label(body, "Hourly fallback heatmap (00h - 23h, tap hour)", 13, muted, false);
+                    label(body, "Hourly fallback heatmap (00h - 23h, tap hour: teal = observed 0, hairline = not monitored)", 13, muted, false);
                     gap(body, 6);
                     LinearLayout heatRow = equalHeightRow();
                     heatRow.setOrientation(LinearLayout.HORIZONTAL);
                     for (int h = 0; h < 24; h++) {
                         final int hour = h;
                         final int count = hourly[h];
+                        final boolean wasObs = observedHours[h];
                         View cell = new View(this);
-                        int cellColor = count == 0 ? hairline : count == 1 ? 0xFFB36B00 : accent;
+                        int cellColor = count >= 2 ? accent : count == 1 ? 0xFFB36B00 : wasObs ? 0xFF2B7A78 : hairline;
                         cell.setBackgroundColor(cellColor);
-                        cell.setContentDescription(String.format(java.util.Locale.getDefault(), "%02d:00: %d fallbacks", hour, count));
-                        cell.setOnClickListener(v -> Toast.makeText(this,
-                                String.format(java.util.Locale.getDefault(), "%02d:00-%02d:59: %d fallback(s)", hour, hour, count),
-                                Toast.LENGTH_SHORT).show());
+                        String hourDesc = count > 0
+                                ? String.format(java.util.Locale.getDefault(), "%02d:00: %d fallback(s)", hour, count)
+                                : wasObs
+                                        ? String.format(java.util.Locale.getDefault(), "%02d:00: Observed, 0 fallbacks", hour)
+                                        : String.format(java.util.Locale.getDefault(), "%02d:00: Not monitored", hour);
+                        cell.setContentDescription(hourDesc);
+                        cell.setOnClickListener(v -> Toast.makeText(this, hourDesc, Toast.LENGTH_SHORT).show());
                         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(20), 1);
                         clp.setMarginEnd(h < 23 ? dp(2) : 0);
                         heatRow.addView(cell, clp);
@@ -1282,7 +1303,8 @@ public final class MainActivity extends Activity {
         int pagePadding = getResources().getDimensionPixelSize(R.dimen.page_padding);
         int containerPx = Math.min(getResources().getDisplayMetrics().widthPixels, dp(640));
         float contentWidthDp = (containerPx - 2f * pagePadding) / getResources().getDisplayMetrics().density;
-        boolean scrollable = getResources().getConfiguration().fontScale > 1.3f || contentWidthDp < 320f;
+        float fontScale = getResources().getConfiguration().fontScale;
+        boolean scrollable = UiComponents.shouldUseScrollableTabs(contentWidthDp, fontScale, labels, 14f);
 
         LinearLayout track = equalHeightRow();
         track.setOrientation(LinearLayout.HORIZONTAL);
@@ -1294,23 +1316,26 @@ public final class MainActivity extends Activity {
         track.setBackground(trackBg);
 
         int minHeight = getResources().getDimensionPixelSize(R.dimen.minimum_touch_target);
+        Button selectedView = null;
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             boolean active = selection == i;
             Button choice = new Button(this);
             choice.setText(labels[i]);
             choice.setAllCaps(false);
+            choice.setSingleLine(true);
+            choice.setMaxLines(1);
             choice.setTextSize(14);
             choice.setGravity(Gravity.CENTER);
             choice.setMinWidth(0);
             choice.setMinimumWidth(0);
             choice.setMinHeight(minHeight);
             choice.setMinimumHeight(minHeight);
-            choice.setPadding(dp(10), dp(8), dp(10), dp(8));
+            choice.setPadding(dp(14), dp(8), dp(14), dp(8));
             choice.setTextColor(active ? onAccent : ink);
             choice.setTypeface(Typeface.create(active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
             choice.setSelected(active);
-            choice.setContentDescription(labels[i] + (active ? ", selected" : ""));
+            choice.setContentDescription(active ? getString(R.string.a11y_selected, labels[i]) : labels[i]);
             GradientDrawable segmentBg = new GradientDrawable();
             segmentBg.setColor(active ? accent : Color.TRANSPARENT);
             segmentBg.setCornerRadius(dp(9));
@@ -1318,7 +1343,8 @@ public final class MainActivity extends Activity {
                     android.content.res.ColorStateList.valueOf(hairline), segmentBg, null));
             choice.setStateListAnimator(null);
             choice.setOnClickListener(ignored -> { if (selection != index) selected.accept(index); });
-            track.addView(choice, scrollable ? new LinearLayout.LayoutParams(-2, -2) : new LinearLayout.LayoutParams(0, -2, 1));
+            if (active) selectedView = choice;
+            track.addView(choice, scrollable ? new LinearLayout.LayoutParams(-2, -1) : new LinearLayout.LayoutParams(0, -1, 1));
         }
         if (scrollable) {
             HorizontalScrollView scroller = new HorizontalScrollView(this);
@@ -1326,6 +1352,10 @@ public final class MainActivity extends Activity {
             scroller.setFillViewport(true);
             scroller.addView(track, new FrameLayout.LayoutParams(-2, -2));
             parent.addView(scroller, new LinearLayout.LayoutParams(-1, -2));
+            if (selectedView != null) {
+                Button target = selectedView;
+                scroller.post(() -> scroller.smoothScrollTo(Math.max(0, target.getLeft() - dp(16)), 0));
+            }
         } else {
             parent.addView(track, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -1464,18 +1494,25 @@ public final class MainActivity extends Activity {
 
     private void buildTools() {
         int columns = toolColumns();
-        toolGroup("Connection & data tools", columns,
-                new int[]{R.drawable.ic_tool_check, R.drawable.ic_tool_network, R.drawable.ic_tool_calc, R.drawable.ic_tool_diagnostics},
-                new String[]{"Connection check", "Network mode", "Data tools", "Monitoring diagnostics"},
-                new String[]{"Bounded HTTPS request timing", "Manual SIM network settings", "Streaming guide & data calculator", "24 h stats, health & battery help"},
-                new Runnable[]{this::showConnectionCheck, this::networkMode, this::showDataTools, this::showDiagnostics});
+        toolGroup("Essential shortcuts", columns,
+                new int[]{R.drawable.ic_tool_usage, R.drawable.ic_tool_speed, R.drawable.ic_tool_network, R.drawable.ic_tool_check},
+                new String[]{"App usage & budgets", "Speed test", "Network mode & 5G guide", "Connection & data tools"},
+                new String[]{"UID mobile/Wi-Fi usage & budgets", "LibreSpeed HTTPS throughput test", "Safe *#*#4636#*#* & restore guide", "Connection check, calculator & diagnostics"},
+                new Runnable[]{
+                        () -> navigate(() -> { tab = 1; activitySection = 1; allActivity = false; }),
+                        this::showSpeedTest,
+                        this::networkMode,
+                        this::showConnectionToolsMenu
+                });
     }
 
-    private void showDataTools() {
+    private void showConnectionToolsMenu() {
         new AlertDialog.Builder(this)
-                .setTitle("Data tools")
-                .setItems(new String[]{"Streaming bitrate guide", "Data consumption calculator"}, (d, which) -> {
-                    if (which == 0) showStreamingGuide();
+                .setTitle("Connection & data tools")
+                .setItems(new String[]{"Connection check (HTTPS 204)", "Monitoring diagnostics", "Streaming bitrate guide", "Data consumption calculator"}, (d, which) -> {
+                    if (which == 0) showConnectionCheck();
+                    else if (which == 1) showDiagnostics();
+                    else if (which == 2) showStreamingGuide();
                     else showDataCalculator();
                 })
                 .setNegativeButton("Close", null)
@@ -2460,37 +2497,78 @@ public final class MainActivity extends Activity {
     }
 
     private void about() {
-        label(page, "About", 36, ink, true).setAccessibilityHeading(true);
-        gap(page, 8);
-        label(page, "5G Guard · " + getPackageInfoVersion(), 16, muted, false);
-        label(page, "Free, with no ads, payments, or tracking. Activity stays on this device.", 14, muted, false);
-        gap(page, 20);
-        LinearLayout documents = card();
-        settingsRow(documents, "Privacy policy", () -> document("Privacy policy", "privacy.txt"));
-        divider(documents);
-        settingsRow(documents, "Terms and conditions", () -> document("Terms and conditions", "terms.txt"));
-        divider(documents);
-        settingsRow(documents, "Open-source details", this::openSource);
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView appIcon = new ImageView(this);
+        appIcon.setImageResource(R.mipmap.launcher);
+        appIcon.setContentDescription("5G Guard icon");
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(52), dp(52));
+        iconLp.setMarginEnd(dp(14));
+        headerRow.addView(appIcon, iconLp);
+        LinearLayout titleCol = column();
+        label(titleCol, "5G Guard", 28, ink, true).setAccessibilityHeading(true);
+        label(titleCol, "Version " + getPackageInfoVersion() + " - MIT License", 14, muted, false);
+        headerRow.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
+        page.addView(headerRow);
+        gap(page, 10);
+        label(page, "Privacy-first 5G/4G connection monitor, stability analytics, app-wise data usage, and network diagnostics. No ads, no accounts, no tracking. Optional connection checks, speed tests, and update checks contact external servers only when you initiate them.", 14, muted, false);
         gap(page, 16);
-        LinearLayout project = card();
-        label(project, "Project", 20, ink, true).setAccessibilityHeading(true);
-        label(project, "Sahaya Savari F · Maintainer", 16, muted, false);
-        gap(project, 6);
-        settingsRow(project, "Maintainer profile", () -> openLink("https://github.com/sahaya-savari"));
-        divider(project);
-        settingsRow(project, "GitHub repository", () -> openLink(AppUpdates.REPO));
-        divider(project);
-        settingsRow(project, "Report an issue", () -> openLink(AppUpdates.REPO + "/issues"));
-        divider(project);
-        settingsRow(project, "Contribute", this::contribute);
-    }
 
-    private void contribute() {
-        new AlertDialog.Builder(this).setTitle("Contribute")
-                .setMessage("You can report a device issue, suggest an improvement, or submit a pull request. Include your app and Android versions in bug reports. Remove personal information from logs or screenshots. Project code uses the MIT License.")
-                .setPositiveButton("GitHub issues", (d, w) -> openLink(AppUpdates.REPO + "/issues"))
-                .setNeutralButton("Pull requests", (d, w) -> openLink(AppUpdates.REPO + "/pulls"))
-                .setNegativeButton("Close", null).show();
+        ThemePalette palette = ThemePalette.resolve(this,
+                GuardService.settings(this).getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM),
+                GuardService.settings(this).getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false));
+
+        LinearLayout updatesCard = card();
+        label(updatesCard, "Updates & project", 18, ink, true).setAccessibilityHeading(true);
+        gap(updatesCard, 6);
+        settingsRow(updatesCard, "Check for updates", "Manual GitHub Releases check", this::checkForUpdates);
+        divider(updatesCard);
+        settingsRow(updatesCard, "Changelog & release history", "View releases on GitHub", () -> openLink(AppUpdates.REPO + "/releases"));
+        divider(updatesCard);
+        settingsRow(updatesCard, "Official website", "sahaya-savari.github.io/5g-guard", () -> openLink("https://sahaya-savari.github.io/5g-guard/"));
+        divider(updatesCard);
+        settingsRow(updatesCard, "Source code (GitHub)", "github.com/sahaya-savari/5g-guard", () -> openLink(AppUpdates.REPO));
+        divider(updatesCard);
+        settingsRow(updatesCard, "Source mirror (GitLab)", "gitlab.com/sahaya-savari/5g-guard", () -> openLink("https://gitlab.com/sahaya-savari/5g-guard"));
+        gap(page, 14);
+
+        LinearLayout helpCard = card();
+        label(helpCard, "Help & support", 18, ink, true).setAccessibilityHeading(true);
+        gap(helpCard, 6);
+        settingsRow(helpCard, "Help & FAQ", "Offline answers on 5G SA/NSA, NR Only, permissions, and usage", () -> AboutAndHelp.showFaq(this, palette));
+        divider(helpCard);
+        settingsRow(helpCard, "Safe 5G Only & *#*#4636#*#* guide", "Guided manual tutorial with safety warning & restore steps", this::networkMode);
+        divider(helpCard);
+        settingsRow(helpCard, "Report a bug or compatibility issue", "Open GitHub Issues (external)", () -> openLink(AppUpdates.REPO + "/issues/new/choose"));
+        divider(helpCard);
+        settingsRow(helpCard, "Privacy-safe diagnostic report", "Preview, redact device model, and copy or share", this::showDiagnosticReportDialog);
+        gap(page, 14);
+
+        LinearLayout contribCard = card();
+        label(contribCard, "Contribute & sponsor", 18, ink, true).setAccessibilityHeading(true);
+        label(contribCard, "Maintainer: Sahaya Savari F", 14, muted, false);
+        gap(contribCard, 6);
+        settingsRow(contribCard, "Contribute to 5G Guard", "Bugs, docs, translations, PRs, and code review", () -> AboutAndHelp.showContribute(this, this::openLink));
+        divider(contribCard);
+        settingsRow(contribCard, "Support 5G Guard (GitHub Sponsors)", "Optional voluntary support; unlocks no features", () -> AboutAndHelp.showSponsor(this, this::openLink));
+        divider(contribCard);
+        settingsRow(contribCard, "Share 5G Guard", "Share official website link", () -> startActivity(Intent.createChooser(
+                new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,
+                        "5G Guard - free, open-source 5G/4G monitor & data usage utility for Android: https://sahaya-savari.github.io/5g-guard/"),
+                "Share 5G Guard")));
+        gap(page, 14);
+
+        LinearLayout legalCard = card();
+        label(legalCard, "Legal & licenses", 18, ink, true).setAccessibilityHeading(true);
+        gap(legalCard, 6);
+        settingsRow(legalCard, "Privacy policy", () -> document("Privacy policy", "privacy.txt"));
+        divider(legalCard);
+        settingsRow(legalCard, "Terms and conditions", () -> document("Terms and conditions", "terms.txt"));
+        divider(legalCard);
+        settingsRow(legalCard, "Open-source licenses & notices", "MIT License & third-party component notices", () -> AboutAndHelp.showThirdPartyNotices(this));
+        divider(legalCard);
+        settingsRow(legalCard, "Security policy", "View SECURITY.md on GitHub (external)", () -> openLink(AppUpdates.REPO + "/blob/main/SECURITY.md"));
     }
 
     private void checkForUpdates() {

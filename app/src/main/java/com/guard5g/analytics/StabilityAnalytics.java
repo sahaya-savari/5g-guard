@@ -11,9 +11,11 @@ public final class StabilityAnalytics {
     public record Report(
             long windowMs,
             long observedMs,
+            long observedMobileMs,
             long gapMs,
             double coveragePercent,
             double fiveGSharePercent,
+            double mobileFiveGSharePercent,
             double fourGSharePercent,
             int fallbackCount,
             double fallbacksPerObservedHour,
@@ -38,7 +40,10 @@ public final class StabilityAnalytics {
         double coverage = windowMs > 0 ? Math.min(100.0, observed * 100.0 / windowMs) : 0.0;
         long fiveG = summary.durations().getOrDefault("5G", 0L);
         long fourG = summary.durations().getOrDefault("4G", 0L);
+        long otherCell = summary.durations().getOrDefault("Other cellular", 0L);
+        long observedMobileMs = fiveG + fourG + otherCell;
         double fiveGShare = observed > 0 ? fiveG * 100.0 / observed : 0.0;
+        double mobileFiveGShare = observedMobileMs > 0 ? fiveG * 100.0 / observedMobileMs : 0.0;
         double fourGShare = observed > 0 ? fourG * 100.0 / observed : 0.0;
 
         int fallbacks = 0;
@@ -103,7 +108,7 @@ public final class StabilityAnalytics {
             }
         }
 
-        return new Report(windowMs, observed, gaps, coverage, fiveGShare, fourGShare,
+        return new Report(windowMs, observed, observedMobileMs, gaps, coverage, fiveGShare, mobileFiveGShare, fourGShare,
                 fallbacks, fallbacksPerHour, avgFallback, shortestFallback, longestFallback,
                 longest5g, recoveries, unresolved, unstableHour);
     }

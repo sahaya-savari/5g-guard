@@ -125,6 +125,7 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
             long dlStart = SystemClock.elapsedRealtime();
             long dlBytes = measureDownload(network, baseUrl + resolvedDl,
                     dlCap, mode.maxPhaseDurationMs, listener);
+            if (dlBytes <= 0L) throw new IOException("Download phase received no data from server.");
             long dlDuration = Math.max(1L, SystemClock.elapsedRealtime() - dlStart);
             totalBytes += dlBytes;
             double dlMbps = computeMbps(dlBytes, dlDuration);
@@ -135,6 +136,7 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
             long ulStart = SystemClock.elapsedRealtime();
             long ulBytes = measureUpload(network, baseUrl + resolvedUl,
                     ulCap, mode.maxPhaseDurationMs, totalBytes, listener);
+            if (ulBytes <= 0L) throw new IOException("Upload phase sent no data to server.");
             long ulDuration = Math.max(1L, SystemClock.elapsedRealtime() - ulStart);
             totalBytes += ulBytes;
             double ulMbps = computeMbps(ulBytes, ulDuration);
