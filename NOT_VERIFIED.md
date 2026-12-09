@@ -4,12 +4,11 @@ This document tracks what has **not** been verified on real hardware yet and wha
 
 ---
 
-## 1. Verified on Physical Device (`CPH2569`, Android 15, `polish/v2.0.0-ux`, v2.0.0 `versionCode 11`)
+## 1. Pre-Device Gate Completed (`polish/v2.0.0-ux`, commit `3edc8d9` / `ba6ffe0`, v2.0.0 `versionCode 11`)
 
-- In-place install of signed `app-release.apk` (`2,811,834` bytes) preserving existing history (`9 h 39 min` observed, `79%` 5G, `5` fallbacks) and Usage Access grant.
-- `GuardService` foreground monitoring (`isForeground=true`, `foregroundId=1`, `vis=PRIVATE`), `Activity -> Overview`, `Activity -> Usage` (`Combined 13.54 GB`, `Mobile 13.47 GB`, `Wi-Fi 75.66 MB`, `Top consumer: Amazon Music`), `Speed test` dialog, `Connection check` dialog, `Settings`, `About`, `History/backup/privacy`, and `NetworkModeGuide` with genuine redacted OnePlus `Phone info` screenshot (`guide_oneplus_phone_info.png`).
-- Emulator ANR investigation confirmed `System UI` / `Pixel Launcher` ANRs on `Medium_Phone_API_37.0` were caused by `-gpu swiftshader_indirect` software rendering; `com.guard5g` had `0` ANRs on both emulator and `CPH2569`.
-- Android Lint resolved to `0` errors and `0` warnings.
+- Unit & regression tests: `63/63` across `25` classes; Android Lint: `0` errors, `0` warnings; Emulator instrumentation (`Medium_Phone_API_37.0`): `5/5` passed (`MainActivityInstrumentationTest` 3/3 + `VisualAuditCaptureTest` 2/2).
+- Signed `app-release.apk` (`2,874,786` bytes, SHA-256 `A78C8D29395742B53C044FAEFCFFD7C57CCA54AC4F29588227F79AA957A029CA`) and `app-release.aab` (`1,133,738` bytes) verified locally; sanitized source archive verified free of `keystore.properties` and secrets.
+- Pending post-repair physical-device re-verification on `CPH2569`: in-place upgrade of `3edc8d9` APK, active monitoring smoke test, app-wise usage/details, schema v2 backup round-trip, and fresh post-repair screenshot/PDF audit package.
 
 ---
 
