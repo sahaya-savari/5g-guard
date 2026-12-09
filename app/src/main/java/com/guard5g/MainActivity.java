@@ -1,7 +1,11 @@
 package com.guard5g;
 
 import android.Manifest;
+import com.guard5g.monitoring.MonitoringHealth;
+import com.guard5g.preferences.GuardPrefs;
+import com.guard5g.ui.ThemePalette;
 import com.guard5g.ui.UiComponents;
+import com.guard5g.util.Formatters;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -41,7 +45,16 @@ public final class MainActivity extends Activity {
     private String settingsCategory = "";
     private final java.util.Map<String, Integer> scrollPositions = new java.util.HashMap<>();
     private String currentRoute = "";
-    private static final String[] CATEGORY_NAMES = {"Monitoring", "Alerts and sounds", "Quiet hours and pauses", "Data and budgets", "History and privacy", "About and updates"};
+    private static final String[] CATEGORY_NAMES = {
+            "Monitoring and permissions",
+            "Alerts and sounds",
+            "Alert profiles",
+            "Quiet hours and pauses",
+            "Data and budgets",
+            "Appearance and accessibility",
+            "History, backup and privacy",
+            "About and updates"
+    };
     private String route() { return showingAbout ? "about" : tab == 1 ? "activity:" + activitySection + ":" + allActivity : tab == 2 ? "settings:" + settingsCategory : "home"; }
     private void navigate(Runnable change) {
         if (currentScroll != null) scrollPositions.put(currentRoute, currentScroll.getScrollY());
@@ -60,13 +73,17 @@ public final class MainActivity extends Activity {
     private static final int EXPORT_HISTORY = 30;
     private int paper, surface, ink, muted, accent, onAccent, hairline;
     private TextView connectionCaption, connectionName, connectionStatus;
+    private TextView healthTitle, healthDetail;
+    private Button healthActionBtn;
+    private TextView homeTodaySummary;
     private TextView detailsCarrier, detailsRadio, detailsSignal, detailsRoaming, detailsFreshness;
     private LinearLayout networkDetailsPanel;
     private Button networkDetailsToggle;
     private boolean networkDetailsExpanded;
     private TextView budgetSummary;
     private LinearLayout monitorIntro, pauseControls;
-    private Button monitorButton, pauseButton;
+    private Button monitorButton, pauseButton, stopSecondaryButton;
+    private boolean onboardingChecked;
     private final Runnable updates = () -> { if (tab == 0 && connectionName != null) updateHome(); };
 
     @Override public void onCreate(Bundle state) {
@@ -106,6 +123,12 @@ public final class MainActivity extends Activity {
         render();
         io.execute(this::cleanupStaleStagedUpdate);
         showRecoveryGuideFromIntent();
+        if (!onboardingChecked) {
+            onboardingChecked = true;
+            if (GuardPrefs.shouldShowOnboarding(GuardService.settings(this))) {
+                showOnboarding(false);
+            }
+        }
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -138,14 +161,18 @@ public final class MainActivity extends Activity {
                 : nextRoute.equals(currentRoute) && currentScroll != null ? currentScroll.getScrollY() : scrollPositions.getOrDefault(nextRoute, 0);
         currentRoute = nextRoute;
         pendingScrollRestore = previousScroll;
-        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        paper = getColor(R.color.guard_background);
-        surface = getColor(R.color.guard_surface);
-        ink = getColor(R.color.guard_ink);
-        muted = getColor(R.color.guard_muted);
-        accent = getColor(R.color.guard_accent);
-        onAccent = getColor(R.color.guard_on_accent);
-        hairline = getColor(R.color.guard_hairline);
+        var prefs = GuardService.settings(this);
+        ThemePalette palette = ThemePalette.resolve(this,
+                prefs.getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM),
+                prefs.getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false));
+        boolean dark = palette.dark;
+        paper = palette.paper;
+        surface = palette.surface;
+        ink = palette.ink;
+        muted = palette.muted;
+        accent = palette.accent;
+        onAccent = palette.onAccent;
+        hairline = palette.hairline;
         LinearLayout root = column();
         root.setBackgroundColor(paper);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -244,14 +271,50 @@ public final class MainActivity extends Activity {
         monitorIntro = column();
         card.addView(monitorIntro);
         gap(monitorIntro, 10);
-        label(monitorIntro, "Get a notification when your phone switches from 5G to 4G.", 16, muted, false);
-        gap(card, 10);
-        networkDetailsToggle = button(card, "Show network details", false, () -> {
+        label(monitorIntro, "Get a notification when Android reports a sustained switch from 5G to 4G.", 16, muted, false);
+        gap(card, 12);
+        monitorButton = button(card, "", true, () -> {
+            if (!GuardService.running) {
+                requestStart();
+            } else if (GuardService.pauseUntil(this) > System.currentTimeMillis()) {
+                send(GuardService.RESUME, 0);
+            } else {
+                pauseOptions();
+            }
+        });
+        pauseControls = column();
+        card.addView(pauseControls);
+        gap(pauseControls, 8);
+        stopSecondaryButton = button(pauseControls, "Stop monitoring", false, () -> send(GuardService.STOP, 0));
+
+        gap(page, 12);
+        LinearLayout healthCard = card();
+        label(healthCard, "Monitoring health", 18, ink, true).setAccessibilityHeading(true);
+        gap(healthCard, 6);
+        healthTitle = label(healthCard, "", 16, ink, true);
+        gap(healthCard, 4);
+        healthDetail = label(healthCard, "", 14, muted, false);
+        gap(healthCard, 8);
+        healthActionBtn = button(healthCard, "", false, () -> { });
+        healthActionBtn.setVisibility(View.GONE);
+
+        gap(page, 12);
+        LinearLayout todayCard = card();
+        label(todayCard, "Today's connection", 18, ink, true).setAccessibilityHeading(true);
+        gap(todayCard, 6);
+        homeTodaySummary = label(todayCard, "Loading today's observed summary...", 14, muted, false);
+        gap(todayCard, 8);
+        button(todayCard, "Open Activity", false, () -> navigate(() -> { tab = 1; activitySection = 0; allActivity = false; }));
+        loadHomeTodaySummary();
+
+        gap(page, 12);
+        LinearLayout detailsCard = card();
+        networkDetailsToggle = button(detailsCard, "Show network details", false, () -> {
             networkDetailsExpanded = !networkDetailsExpanded;
             updateHome();
         });
         networkDetailsPanel = column();
-        card.addView(networkDetailsPanel);
+        detailsCard.addView(networkDetailsPanel);
         gap(networkDetailsPanel, 10);
         divider(networkDetailsPanel);
         gap(networkDetailsPanel, 10);
@@ -264,19 +327,19 @@ public final class MainActivity extends Activity {
         detailsRoaming = label(networkDetailsPanel, "", 13, muted, false);
         gap(networkDetailsPanel, 4);
         detailsFreshness = label(networkDetailsPanel, "", 13, muted, false);
-        gap(page, 12);
-        monitorButton = button(page, "", true,
-                () -> { if (GuardService.running) send(GuardService.STOP, 0); else requestStart(); });
-        pauseControls = column();
-        page.addView(pauseControls);
-        gap(pauseControls, 8);
-        pauseButton = button(pauseControls, "", false, () -> {
-            if (GuardService.pauseUntil(this) > System.currentTimeMillis()) send(GuardService.RESUME, 0);
-            else pauseOptions();
-        });
+        gap(networkDetailsPanel, 10);
+        LinearLayout liveRow = equalHeightRow();
+        liveRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button liveSignalBtn = action("Live signal", false, this::showLiveSignal);
+        liveRow.addView(liveSignalBtn, new LinearLayout.LayoutParams(0, -2, 1));
+        liveRow.addView(new Space(this), new LinearLayout.LayoutParams(dp(8), 1));
+        Button liveTrafficBtn = action("Live traffic", false, this::showLiveTraffic);
+        liveRow.addView(liveTrafficBtn, new LinearLayout.LayoutParams(0, -2, 1));
+        networkDetailsPanel.addView(liveRow);
+
         gap(page, 12);
         LinearLayout budgetCard = card();
-        label(budgetCard, "Mobile data budgets", 18, ink, true).setAccessibilityHeading(true);
+        label(budgetCard, "Data usage & budgets", 18, ink, true).setAccessibilityHeading(true);
         gap(budgetCard, 6);
         budgetSummary = label(budgetCard, "", 14, muted, false);
         gap(budgetCard, 8);
@@ -284,7 +347,7 @@ public final class MainActivity extends Activity {
         updateHome();
 
         gap(page, 16);
-        TextView toolsHeading = label(page, "Tools", 20, ink, true);
+        TextView toolsHeading = label(page, "Quick tools", 20, ink, true);
         toolsHeading.setAccessibilityHeading(true);
         gap(page, 12);
         buildTools();
@@ -293,6 +356,38 @@ public final class MainActivity extends Activity {
             ScrollView scroll = currentScroll;
             scroll.post(() -> scroll.scrollTo(0, toolsHeading.getTop()));
         }
+    }
+
+    private void loadHomeTodaySummary() {
+        int revision = generation;
+        io.execute(() -> {
+            try {
+                long from = Usage.periodStart(java.time.ZonedDateTime.now(), 0).toInstant().toEpochMilli();
+                long now = System.currentTimeMillis();
+                var summary = History.get(this).summary(from, now);
+                var events = History.get(this).recent();
+                int fallbacks = 0;
+                for (var e : events) {
+                    if (e.time() >= from && "fallback_alert".equals(e.eventType())) fallbacks++;
+                }
+                String share = summary.observed() == 0
+                        ? "No observations today yet"
+                        : Math.round(summary.durations().getOrDefault("5G", 0L) * 100.0 / summary.observed())
+                                + "% 5G of " + Formatters.formatDuration(summary.observed()) + " observed";
+                String text = share + " - " + fallbacks + (fallbacks == 1 ? " fallback today" : " fallbacks today");
+                runOnUiThread(() -> {
+                    if (revision == generation && !isDestroyed() && homeTodaySummary != null) {
+                        setTextIfChanged(homeTodaySummary, text);
+                    }
+                });
+            } catch (RuntimeException ignored) {
+                runOnUiThread(() -> {
+                    if (revision == generation && !isDestroyed() && homeTodaySummary != null) {
+                        setTextIfChanged(homeTodaySummary, "Today's summary unavailable.");
+                    }
+                });
+            }
+        });
     }
 
     private void showRecoveryGuideFromIntent() {
@@ -376,13 +471,27 @@ public final class MainActivity extends Activity {
 
     private void updateHome() {
         boolean running = GuardService.running;
+        long nowWall = System.currentTimeMillis();
+        long nowElapsed = SystemClock.elapsedRealtime();
+        boolean paused = running && GuardService.pauseUntil(this) > nowWall;
         String[] parts = GuardService.status.split(" · ", 2);
         setTextIfChanged(connectionCaption, running ? "CURRENT CONNECTION" : "CONNECTION MONITOR");
         setTextIfChanged(connectionName, running ? parts[0] : "5G / 4G");
         setTextIfChanged(connectionStatus, parts.length == 2 ? parts[1] : GuardService.status);
-        setTextIfChanged(monitorButton, running ? "Stop monitoring" : "Start monitoring");
-        setTextIfChanged(pauseButton, GuardService.pauseUntil(this) > System.currentTimeMillis() ? "Resume alerts" : "Pause alerts");
+        setTextIfChanged(monitorButton, !running ? "Start monitoring" : paused ? "Resume alerts" : "Pause alerts");
         var prefs = GuardService.settings(this);
+        if (healthTitle != null && healthDetail != null && healthActionBtn != null) {
+            var health = evaluateMonitoringHealth(prefs, nowWall, nowElapsed);
+            setTextIfChanged(healthTitle, health.title());
+            setTextIfChanged(healthDetail, health.explanation());
+            if (health.actionType() == MonitoringHealth.ActionType.NONE || health.actionLabel() == null) {
+                healthActionBtn.setVisibility(View.GONE);
+            } else {
+                healthActionBtn.setVisibility(View.VISIBLE);
+                setTextIfChanged(healthActionBtn, health.actionLabel());
+                healthActionBtn.setOnClickListener(ignored -> handleHealthAction(health.actionType()));
+            }
+        }
         long legacy = prefs.getLong("budgetMb", 0);
         boolean legacyDaily = prefs.getBoolean("budgetDaily", true);
         long daily = prefs.getLong("budgetDailyMb", legacyDaily ? legacy : 0);
@@ -407,8 +516,47 @@ public final class MainActivity extends Activity {
                 setTextIfChanged(detailsRadio, "Radio detail: " + snap.radioDetail);
                 setTextIfChanged(detailsSignal, "Signal: " + (running ? NetworkSnapshot.formatSignal(snap.rsrpDbm, snap.rsrqDb, snap.sinrDb) : "Unavailable"));
                 setTextIfChanged(detailsRoaming, "Roaming: " + (running ? (snap.roaming ? "Roaming" : "Home network") : "Unavailable"));
-                setTextIfChanged(detailsFreshness, "Reading freshness: " + (running ? NetworkSnapshot.formatFreshness(snap.updatedWall, System.currentTimeMillis()) : "Not monitoring"));
+                setTextIfChanged(detailsFreshness, "Callback freshness: " + (running ? NetworkSnapshot.formatDetailedFreshness(snap, nowElapsed) : "Not monitoring"));
             }
+        }
+    }
+
+    private MonitoringHealth.Report evaluateMonitoringHealth(SharedPreferences prefs, long nowWall, long nowElapsed) {
+        boolean hasTelephony = getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY);
+        boolean running = GuardService.running;
+        boolean wasMonitoring = prefs.getBoolean(GuardPrefs.KEY_WAS_MONITORING, false);
+        boolean phonePerm = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        boolean notifEnabled = nm != null && nm.areNotificationsEnabled();
+        var dropsChannel = nm != null ? nm.getNotificationChannel("drops") : null;
+        boolean channelEnabled = dropsChannel == null || dropsChannel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+        boolean paused = running && GuardService.pauseUntil(this) > nowWall;
+        ActivityManager am = getSystemService(ActivityManager.class);
+        boolean bgRestricted = am != null && am.isBackgroundRestricted();
+        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities caps = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+        boolean mobileActive = caps != null
+                && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+                && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+        NetworkSnapshot snap = GuardService.snapshot;
+        boolean readingsAvailable = snap.updatedElapsed > 0 || snap.updatedWall > 0;
+        boolean readingsStale = NetworkSnapshot.isStale(snap.updatedElapsed, nowElapsed, 120_000L);
+        return MonitoringHealth.evaluate(new MonitoringHealth.Input(
+                hasTelephony, running, wasMonitoring, phonePerm, notifEnabled, channelEnabled,
+                paused, bgRestricted, mobileActive, readingsAvailable, readingsStale));
+    }
+
+    private void handleHealthAction(MonitoringHealth.ActionType actionType) {
+        switch (actionType) {
+            case START_MONITORING, RESUME_MONITORING -> requestStart();
+            case RESUME_ALERTS -> send(GuardService.RESUME, 0);
+            case GRANT_PHONE_PERMISSION -> requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, 1);
+            case ENABLE_NOTIFICATIONS -> openNotificationChannelSettings(null);
+            case OPEN_CHANNEL_SETTINGS -> openNotificationChannelSettings("drops");
+            case OPEN_BATTERY_SETTINGS -> openBatterySettings();
+            case REFRESH_MONITORING -> send(GuardService.REFRESH, 0);
+            case NONE -> { }
         }
     }
 
@@ -674,24 +822,28 @@ public final class MainActivity extends Activity {
     }
 
     private void activity() {
-        label(page, allActivity ? "All activity" : "Activity", 28, ink, true).setAccessibilityHeading(true);
+        label(page, allActivity ? "All incidents & events" : "Activity", 28, ink, true).setAccessibilityHeading(true);
         gap(page, 12);
         if (allActivity) {
-            button(page, "Back to overview", false, () -> navigate(() -> allActivity = false));
+            button(page, "Back to Activity", false, () -> navigate(() -> allActivity = false));
             gap(page, 12);
             buildHistory();
             return;
         }
-        int section = Math.min(1, Math.max(0, activitySection));
-        sectionChoices(page, new String[]{"Overview", "Usage"}, section,
+        int section = Math.min(3, Math.max(0, activitySection));
+        sectionChoices(page, new String[]{"Overview", "Usage", "Incidents", "Speed tests"}, section,
                 selected -> navigate(() -> { activitySection = selected; allActivity = false; }));
         gap(page, 8);
-        sectionChoices(page, new String[]{"Today", "7 days", "Billing cycle"}, activityPeriod,
-                selected -> { activityPeriod = selected; render(); });
-        gap(page, 12);
+        if (section != 3) {
+            sectionChoices(page, new String[]{"Today", "7 days", "Billing cycle"}, activityPeriod,
+                    selected -> { activityPeriod = selected; render(); });
+            gap(page, 12);
+        }
         if (section == 1) { buildUsage(); return; }
+        if (section == 2) { buildHistory(); return; }
+        if (section == 3) { buildSpeedTestHistorySection(); return; }
         LinearLayout summary = card();
-        label(summary, "Connection time", 20, ink, true).setAccessibilityHeading(true);
+        label(summary, "Connection time & stability", 20, ink, true).setAccessibilityHeading(true);
         LinearLayout body = column(); summary.addView(body);
         label(body, "Loading observed time...", 14, muted, false);
         int revision = generation;
@@ -703,7 +855,8 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (revision != generation || isDestroyed()) return;
                     body.removeAllViews(); gap(body, 12);
-                    String share = result.observed() == 0 ? "Not enough observations" : Math.round(result.durations().getOrDefault("5G", 0L) * 100.0 / result.observed()) + "%";
+                    String share = result.observed() == 0 ? "Not enough observations"
+                            : Math.round(result.durations().getOrDefault("5G", 0L) * 100.0 / result.observed()) + "% of observed";
                     boolean horizontal = getResources().getConfiguration().fontScale <= 1.3f;
                     LinearLayout metrics = horizontal ? equalHeightRow() : column();
                     metrics.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -713,12 +866,22 @@ public final class MainActivity extends Activity {
                     body.addView(metrics); gap(body, 8);
                     body.addView(statTile("Monitoring gaps (not observed time)", duration(result.gaps())));
                     gap(body, 12);
-                    addDurationChart(body, result.durations()); restoreLoadedScroll();
+                    addDurationChart(body, result.durations());
+                    gap(body, 10);
+                    button(body, "Export activity CSV", false, this::previewExport);
+                    restoreLoadedScroll();
                 });
             } catch (RuntimeException error) { showLoadError(body, revision, "Connection summary unavailable. Try another period or return later."); }
         });
         gap(page, 12);
         buildHistory();
+    }
+
+    private void buildSpeedTestHistorySection() {
+        LinearLayout card = card();
+        label(card, "Speed-test history", 20, ink, true).setAccessibilityHeading(true);
+        gap(card, 8);
+        label(card, "No speed tests recorded yet. Speed testing is pending provider review and implementation.", 14, muted, false);
     }
 
     private void sectionChoices(LinearLayout parent, String[] labels, int selection, java.util.function.IntConsumer selected) {
@@ -885,29 +1048,22 @@ public final class MainActivity extends Activity {
 
     private void buildTools() {
         int columns = toolColumns();
-        toolGroup("Connection", columns,
-                new int[]{R.drawable.ic_tool_traffic, R.drawable.ic_tool_signal, R.drawable.ic_tool_check, R.drawable.ic_tool_network, R.drawable.ic_tool_diagnostics},
-                new String[]{"Live traffic", "Live signal", "Connection check", "Network mode", "Monitoring diagnostics"},
-                new String[]{"Device-wide rate, not max speed", "Foreground RSRP/SINR readings", "Bounded HTTPS request timing", "Manual SIM network settings", "24 h stats & battery help"},
-                new Runnable[]{this::showLiveTraffic, this::showLiveSignal, this::showConnectionCheck, this::networkMode, this::showDiagnostics});
-        gap(page, 16);
-        toolGroup("Planning", columns,
-                new int[]{R.drawable.ic_tool_stream, R.drawable.ic_tool_calc},
-                new String[]{"Streaming guide", "Data calculator"},
-                new String[]{"Provider bitrate guidance", "Estimate GB/hour from bitrate"},
-                new Runnable[]{this::showStreamingGuide, this::showDataCalculator});
-        gap(page, 16);
-        toolGroup("Data", columns,
-                new int[]{R.drawable.ic_tool_usage, R.drawable.ic_tool_export},
-                new String[]{"Data usage and budgets", "Export activity"},
-                new String[]{"Android totals & reminders", "Preview fields & save CSV"},
-                new Runnable[]{this::usageMenu, this::previewExport});
-        gap(page, 16);
-        toolGroup("Availability", columns,
-                new int[]{R.drawable.ic_tool_speed},
-                new String[]{"Speed test"},
-                new String[]{"Unavailable · no reviewed server"},
-                new Runnable[]{this::showSpeedTest});
+        toolGroup("Connection & data tools", columns,
+                new int[]{R.drawable.ic_tool_check, R.drawable.ic_tool_network, R.drawable.ic_tool_calc, R.drawable.ic_tool_diagnostics},
+                new String[]{"Connection check", "Network mode", "Data tools", "Monitoring diagnostics"},
+                new String[]{"Bounded HTTPS request timing", "Manual SIM network settings", "Streaming guide & data calculator", "24 h stats, health & battery help"},
+                new Runnable[]{this::showConnectionCheck, this::networkMode, this::showDataTools, this::showDiagnostics});
+    }
+
+    private void showDataTools() {
+        new AlertDialog.Builder(this)
+                .setTitle("Data tools")
+                .setItems(new String[]{"Streaming bitrate guide", "Data consumption calculator"}, (d, which) -> {
+                    if (which == 0) showStreamingGuide();
+                    else showDataCalculator();
+                })
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private int toolColumns() {
@@ -1267,11 +1423,22 @@ public final class MainActivity extends Activity {
 
         var prefs = GuardService.settings(this);
         if (settingsCategory.isEmpty()) {
-            String[] summaries = {GuardService.running ? "Monitoring active \u00b7 permissions and background help" : "Monitoring stopped \u00b7 permissions and background help",
-                "Drop " + prefs.getInt("dropSeconds", 5) + " s \u00b7 recovery " + prefs.getInt("recoverySeconds", 10) + " s",
-                prefs.getBoolean("quiet", false) ? "Quiet hours " + formatTime(prefs.getInt("quietStart", 1320)) + " \u00b7 " + formatTime(prefs.getInt("quietEnd", 420)) : "Quiet hours off \u00b7 call and battery pauses",
-                (Usage.allowed(this) ? "Usage Access on" : "Usage Access off") + " \u00b7 daily and monthly reminders",
-                "Export, on-device records and privacy", "Version " + getPackageInfoVersion() + " \u00b7 updates and project"};
+            int themeMode = prefs.getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM);
+            String themeLabel = themeMode == GuardPrefs.THEME_LIGHT ? "Light"
+                    : themeMode == GuardPrefs.THEME_DARK ? "Dark" : "Follow system";
+            String profileLabel = prefs.getString(GuardPrefs.KEY_ALERT_PROFILE, GuardPrefs.PROFILE_BALANCED);
+            int retentionDays = prefs.getInt(GuardPrefs.KEY_RETENTION_DAYS, GuardPrefs.DEFAULT_RETENTION_DAYS);
+            String retentionLabel = retentionDays <= 0 ? "Unlimited" : retentionDays + " days";
+            String[] summaries = {
+                    GuardService.running ? "Monitoring active - permissions, widget, setup" : "Monitoring stopped - permissions, widget, setup",
+                    "Drop " + prefs.getInt("dropSeconds", 5) + " s - recovery " + prefs.getInt("recoverySeconds", 10) + " s",
+                    "Active profile: " + profileLabel,
+                    prefs.getBoolean("quiet", false) ? "Quiet hours " + formatTime(prefs.getInt("quietStart", 1320)) + " - " + formatTime(prefs.getInt("quietEnd", 420)) : "Quiet hours off - call and battery pauses",
+                    (Usage.allowed(this) ? "Usage Access on" : "Usage Access off") + " - daily and monthly budgets",
+                    themeLabel + (prefs.getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false) ? " - Dynamic color" : ""),
+                    "Retention: " + retentionLabel + " - export, backup, privacy",
+                    "Version " + getPackageInfoVersion() + " - updates and project"
+            };
             LinearLayout categories = card();
             for (int i = 0; i < CATEGORY_NAMES.length; i++) {
                 final String category = CATEGORY_NAMES[i];
@@ -1284,19 +1451,21 @@ public final class MainActivity extends Activity {
         gap(page, 12);
         if (settingsCategory.equals(CATEGORY_NAMES[0])) {
         LinearLayout monitoringCard = card();
-        label(monitoringCard, "Monitoring", 18, ink, true).setAccessibilityHeading(true);
+        label(monitoringCard, "Monitoring & permissions", 18, ink, true).setAccessibilityHeading(true);
         gap(monitoringCard, 6);
         settingsRow(monitoringCard, "Monitoring status", GuardService.status, this::showDiagnostics);
         divider(monitoringCard);
+        settingsRow(monitoringCard, "Setup & onboarding guide", "Walk through purpose and permissions", () -> showOnboarding(true));
+        divider(monitoringCard);
         settingsRow(monitoringCard, "Permission explanations", "Learn what each optional access enables", this::showPermissionGuide);
         divider(monitoringCard);
-        settingsRow(monitoringCard, "Quick Settings tile", "Add or remove it from Android’s Quick Settings editor",
+        settingsRow(monitoringCard, "Quick Settings tile", "Add or remove it from Android's Quick Settings editor",
                 this::showQuickSettingsHelp);
         divider(monitoringCard);
         settingsRow(monitoringCard, "Add home-screen widget", "Pin the live 5G/4G widget directly to your launcher",
                 this::pinHomeWidget);
         divider(monitoringCard);
-        settingsRow(monitoringCard, "Battery and background help", "No precise battery-drain estimate is available", this::showDiagnostics);
+        settingsRow(monitoringCard, "Battery and background help", "Check restrictions and system battery settings", this::showDiagnostics);
 
         gap(page, 16);
         }
@@ -1313,7 +1482,7 @@ public final class MainActivity extends Activity {
         toggle(alertsCard, "Roaming reminder", "Notify once when active data SIM enters roaming", "roamingAlert", false);
         divider(alertsCard);
         settingsRow(alertsCard, "Alert timing",
-                "Drop: " + prefs.getInt("dropSeconds", 5) + " s · Recovery: " + prefs.getInt("recoverySeconds", 10) + " s",
+                "Drop: " + prefs.getInt("dropSeconds", 5) + " s - Recovery: " + prefs.getInt("recoverySeconds", 10) + " s",
                 this::alertTiming);
         divider(alertsCard);
         settingsRow(alertsCard, "Fallback reminder interval",
@@ -1336,6 +1505,15 @@ public final class MainActivity extends Activity {
         gap(page, 16);
         }
         if (settingsCategory.equals(CATEGORY_NAMES[2])) {
+        LinearLayout profileCard = card();
+        label(profileCard, "Alert profiles", 18, ink, true).setAccessibilityHeading(true);
+        gap(profileCard, 6);
+        label(profileCard, "Preset timing profiles for fallback, recovery, and reminders. Individual changes switch to Custom.", 14, muted, false);
+        gap(profileCard, 8);
+        settingsRow(profileCard, "Current profile", prefs.getString(GuardPrefs.KEY_ALERT_PROFILE, GuardPrefs.PROFILE_BALANCED), this::alertTiming);
+        gap(page, 16);
+        }
+        if (settingsCategory.equals(CATEGORY_NAMES[3])) {
         LinearLayout pauseCard = card();
         label(pauseCard, "Quiet hours & pauses", 18, ink, true).setAccessibilityHeading(true);
         gap(pauseCard, 6);
@@ -1351,7 +1529,7 @@ public final class MainActivity extends Activity {
 
         gap(page, 16);
         }
-        if (settingsCategory.equals(CATEGORY_NAMES[3])) {
+        if (settingsCategory.equals(CATEGORY_NAMES[4])) {
         LinearLayout dataCard = card();
         label(dataCard, "Data & budgets", 20, ink, true).setAccessibilityHeading(true);
         gap(dataCard, 6);
@@ -1366,9 +1544,33 @@ public final class MainActivity extends Activity {
 
         gap(page, 16);
         }
-        if (settingsCategory.equals(CATEGORY_NAMES[4])) {
+        if (settingsCategory.equals(CATEGORY_NAMES[5])) {
+        LinearLayout appearanceCard = card();
+        label(appearanceCard, "Appearance & accessibility", 18, ink, true).setAccessibilityHeading(true);
+        gap(appearanceCard, 6);
+        int themeMode = prefs.getInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_SYSTEM);
+        String themeName = themeMode == GuardPrefs.THEME_LIGHT ? "Light"
+                : themeMode == GuardPrefs.THEME_DARK ? "Dark" : "Follow system";
+        settingsRow(appearanceCard, "Theme", themeName, () -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("Choose theme")
+                    .setSingleChoiceItems(new String[]{"Follow system", "Light", "Dark"}, themeMode, (d, which) -> {
+                        prefs.edit().putInt(GuardPrefs.KEY_THEME_MODE, which).apply();
+                        d.dismiss();
+                        render();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+        divider(appearanceCard);
+        toggle(appearanceCard, "Dynamic color", "Use Android 12+ system accent colors instead of warm orange", GuardPrefs.KEY_DYNAMIC_COLOR, false);
+        divider(appearanceCard);
+        toggle(appearanceCard, "Reduced motion", "Minimize visual transitions where supported", GuardPrefs.KEY_REDUCED_MOTION, false);
+        gap(page, 16);
+        }
+        if (settingsCategory.equals(CATEGORY_NAMES[6])) {
         LinearLayout historyCard = card();
-        label(historyCard, "History & privacy", 18, ink, true).setAccessibilityHeading(true);
+        label(historyCard, "History, backup & privacy", 18, ink, true).setAccessibilityHeading(true);
         gap(historyCard, 6);
         settingsRow(historyCard, "Export activity", "Preview fields and save as CSV", this::previewExport);
         divider(historyCard);
@@ -1387,7 +1589,7 @@ public final class MainActivity extends Activity {
 
         gap(page, 16);
         }
-        if (settingsCategory.equals(CATEGORY_NAMES[5])) {
+        if (settingsCategory.equals(CATEGORY_NAMES[7])) {
         LinearLayout aboutCard = card();
         label(aboutCard, "About & updates", 18, ink, true).setAccessibilityHeading(true);
         gap(aboutCard, 6);
@@ -1395,8 +1597,40 @@ public final class MainActivity extends Activity {
         divider(aboutCard);
         settingsRow(aboutCard, "Release history", "View published versions on GitHub", () -> openLink(AppUpdates.REPO + "/releases"));
         divider(aboutCard);
-        settingsRow(aboutCard, "About", "Version " + getPackageInfoVersion() + " · Privacy, license and project", () -> setAbout(true));
+        settingsRow(aboutCard, "About", "Version " + getPackageInfoVersion() + " - Privacy, license and project", () -> setAbout(true));
         }
+    }
+
+    private void showOnboarding(boolean fromSettings) {
+        var prefs = GuardService.settings(this);
+        boolean hasPhone = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+        boolean hasNotif = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        boolean hasUsage = Usage.allowed(this);
+        String body = "1. Purpose: 5G Guard monitors Android-reported 5G and 4G changes locally with no ads, accounts, or tracking.\n\n"
+                + "2. Platform honesty: Android's 5G indicator can reflect carrier signaling rather than guaranteed NR throughput.\n\n"
+                + "3. Permissions:\n"
+                + "- Phone state (" + (hasPhone ? "Granted" : "Required for 5G/4G") + "): reads reported network type and SIM label.\n"
+                + "- Notifications (" + (hasNotif ? "Granted" : "Needed for alerts") + "): delivers fallback and budget alerts.\n"
+                + "- Usage Access (" + (hasUsage ? "Granted" : "Optional") + "): enables mobile/Wi-Fi data totals and budgets.";
+        new AlertDialog.Builder(this)
+                .setTitle("Welcome to 5G Guard")
+                .setMessage(body)
+                .setPositiveButton(hasPhone ? "Start monitoring" : "Grant Phone permission", (d, w) -> {
+                    GuardPrefs.markOnboardingDone(prefs);
+                    if (!hasPhone) {
+                        requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, 1);
+                    } else if (!hasNotif && Build.VERSION.SDK_INT >= 33) {
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
+                    } else {
+                        requestStart();
+                    }
+                })
+                .setNeutralButton("Test notification", (d, w) -> {
+                    GuardPrefs.markOnboardingDone(prefs);
+                    send("testAlert", 0);
+                })
+                .setNegativeButton(fromSettings ? "Close" : "Skip", (d, w) -> GuardPrefs.markOnboardingDone(prefs))
+                .show();
     }
 
     private void openNotificationChannelSettings(String channel) {
@@ -1742,7 +1976,7 @@ public final class MainActivity extends Activity {
         if (java.util.Arrays.asList(CATEGORY_NAMES).contains(title)) {
             ImageView icon = new ImageView(this);
             int index = java.util.Arrays.asList(CATEGORY_NAMES).indexOf(title);
-            icon.setImageResource(new int[]{R.drawable.ic_set_monitoring, R.drawable.ic_set_alerts, R.drawable.ic_set_quiet, R.drawable.ic_set_data, R.drawable.ic_set_privacy, R.drawable.ic_set_about}[index]);
+            icon.setImageResource(new int[]{R.drawable.ic_set_monitoring, R.drawable.ic_set_alerts, R.drawable.ic_signal, R.drawable.ic_set_quiet, R.drawable.ic_set_data, R.drawable.ic_tool_signal, R.drawable.ic_set_privacy, R.drawable.ic_set_about}[index]);
             icon.setImageTintList(android.content.res.ColorStateList.valueOf(accent));
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams iconSlot = new LinearLayout.LayoutParams(dp(24), dp(24)); iconSlot.setMarginEnd(dp(12)); row.addView(icon, iconSlot);
@@ -1838,7 +2072,7 @@ public final class MainActivity extends Activity {
         if (java.util.Arrays.asList(CATEGORY_NAMES).contains(title)) {
             ImageView icon = new ImageView(this);
             int index = java.util.Arrays.asList(CATEGORY_NAMES).indexOf(title);
-            icon.setImageResource(new int[]{R.drawable.ic_set_monitoring, R.drawable.ic_set_alerts, R.drawable.ic_set_quiet, R.drawable.ic_set_data, R.drawable.ic_set_privacy, R.drawable.ic_set_about}[index]);
+            icon.setImageResource(new int[]{R.drawable.ic_set_monitoring, R.drawable.ic_set_alerts, R.drawable.ic_signal, R.drawable.ic_set_quiet, R.drawable.ic_set_data, R.drawable.ic_tool_signal, R.drawable.ic_set_privacy, R.drawable.ic_set_about}[index]);
             icon.setImageTintList(android.content.res.ColorStateList.valueOf(accent));
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams iconSlot = new LinearLayout.LayoutParams(dp(24), dp(24)); iconSlot.setMarginEnd(dp(12)); row.addView(icon, iconSlot);
