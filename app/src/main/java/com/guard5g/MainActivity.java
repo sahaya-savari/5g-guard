@@ -124,12 +124,6 @@ public final class MainActivity extends Activity {
             showingAbout = state.getBoolean("about");
             activityPeriod = state.getInt("period"); activitySection = state.getInt("section");
             allActivity = state.getBoolean("allActivity"); historyLimit = state.getInt("historyLimit", 20);
-            if (tab == 1 && activitySection == 2) {
-                tab = 0;
-                activitySection = 0;
-                allActivity = false;
-                scrollToTools = true;
-            }
             settingsCategory = state.getString("settingsCategory", ""); activityFilter = state.getString("filter", "All");
             android.os.Bundle positions = state.getBundle("scrollPositions");
             if (positions != null) for (String key : positions.keySet()) scrollPositions.put(key, positions.getInt(key));
@@ -182,12 +176,6 @@ public final class MainActivity extends Activity {
 
     private void render() {
         generation++;
-        if (tab == 1 && activitySection == 2) {
-            tab = 0;
-            activitySection = 0;
-            allActivity = false;
-            scrollToTools = true;
-        }
         String nextRoute = route();
         int previousScroll = scrollToTools ? 0
                 : nextRoute.equals(currentRoute) && currentScroll != null ? currentScroll.getScrollY() : scrollPositions.getOrDefault(nextRoute, 0);
@@ -1789,7 +1777,7 @@ public final class MainActivity extends Activity {
             if (existing.dailyMb() > 0) msg.append("Daily ").append(existing.dailyMb()).append(" MB ");
             if (existing.monthlyMb() > 0) msg.append("Monthly ").append(existing.monthlyMb()).append(" MB");
         }
-        var builder = new AlertDialog.Builder(this)
+        var builder = UiComponents.dialogBuilder(this, currentPalette)
                 .setTitle(app.label())
                 .setMessage(msg.toString())
                 .setPositiveButton("Set app budget", (d, w) -> editAppBudget(app, existing))
@@ -1804,23 +1792,26 @@ public final class MainActivity extends Activity {
                 }
             });
         }
-        builder.show();
+        UiComponents.showThemed(builder, currentPalette);
     }
 
     private void editAppBudget(AppUsageRepository.AppEntry app, AppBudgetStore.AppBudget existing) {
         LinearLayout form = column();
         form.setPadding(dp(20), dp(12), dp(20), dp(4));
+        label(form, "Daily mobile limit · decimal MB", 14, muted, false);
         EditText dailyInput = new EditText(this);
         dailyInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        dailyInput.setHint("Daily mobile limit (decimal MB, 0 = off)");
+        dailyInput.setHint("0 or blank = off");
         if (existing != null && existing.dailyMb() > 0) dailyInput.setText(String.format(java.util.Locale.US, "%d", existing.dailyMb()));
         form.addView(dailyInput);
+        gap(form, 8);
+        label(form, "Monthly mobile limit · decimal MB", 14, muted, false);
         EditText monthlyInput = new EditText(this);
         monthlyInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        monthlyInput.setHint("Monthly mobile limit (decimal MB, 0 = off)");
+        monthlyInput.setHint("0 or blank = off");
         if (existing != null && existing.monthlyMb() > 0) monthlyInput.setText(String.format(java.util.Locale.US, "%d", existing.monthlyMb()));
         form.addView(monthlyInput);
-        new AlertDialog.Builder(this)
+        UiComponents.showThemed(UiComponents.dialogBuilder(this, currentPalette)
                 .setTitle("Mobile budget for " + app.label())
                 .setView(form)
                 .setPositiveButton("Save", (d, w) -> {
@@ -1834,8 +1825,7 @@ public final class MainActivity extends Activity {
                     AppBudgetStore.remove(this, app.uid());
                     render();
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null), currentPalette);
     }
 
     private static long parseLongOrZero(String text) {
@@ -2820,7 +2810,7 @@ public final class MainActivity extends Activity {
     }
 
     private void startBackupExport() {
-        new AlertDialog.Builder(this)
+        UiComponents.showThemed(UiComponents.dialogBuilder(this, currentPalette)
                 .setTitle("Back up local data")
                 .setMessage("The backup file includes your alert preferences, budgets, connection observations, monitoring gaps, and incident history.\n\nNo signing credentials, tokens, or hardware identifiers are included. Keep the file private, as it reflects your network and app usage history.")
                 .setPositiveButton("Choose file", (d, w) -> startActivityForResult(
@@ -2828,8 +2818,7 @@ public final class MainActivity extends Activity {
                                 .addCategory(Intent.CATEGORY_OPENABLE)
                                 .setType("text/plain")
                                 .putExtra(Intent.EXTRA_TITLE, "5g-guard-backup.txt"), BACKUP_EXPORT))
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null), currentPalette);
     }
 
     private void writeBackupToUri(android.net.Uri destination) {
