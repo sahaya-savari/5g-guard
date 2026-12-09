@@ -2,7 +2,7 @@
 
 All notable changes to **5G Guard** are documented here.
 
-## [2.0.0] - Release Candidate
+## [2.0.0] - 2026-12-09
 
 - **Monitoring & Freshness**: Tracked per-callback monotonic/wall timestamps (`display`, `signal`, `serviceState`) in `NetworkSnapshot`, reset stale readings on SIM changes, and unified deferred quiet-hours delivery across fallback, outage, and roaming alerts.
 - **UI/UX Simplification**: Added skippable first-launch onboarding, centralized 12-state `MonitoringHealth` indicator, simplified Home with today's summary and 4 consolidated tool categories (integrating Live signal & Live traffic into Network details), 4-section Activity (`Overview`, `Usage`, `Incidents`, `Speed tests`), and 8-category Settings with Light/Dark/System + Dynamic Color + Reduced Motion.

@@ -13,15 +13,42 @@
     <string name="nav_home">होम</string>
     <string name="nav_activity">गतिविधि</string>
     <string name="nav_settings">सेटिंग्स</string>
+    <string name="home_title">कनेक्शन</string>
+    <string name="health_title">निगरानी स्थिति</string>
+    <string name="today_title">आज का कनेक्शन</string>
+    <string name="quick_tools_title">त्वरित टूल</string>
     <string name="action_start_monitoring">निगरानी शुरू करें</string>
     <string name="action_stop_monitoring">निगरानी बंद करें</string>
     <string name="action_pause_alerts">अलर्ट रोकें</string>
     <string name="action_resume_alerts">अलर्ट फिर शुरू करें</string>
+    <string name="action_done">हो गया</string>
+    <string name="action_cancel">रद्द करें</string>
+    <string name="action_estimate_data">डेटा अनुमान लगाएं</string>
     <string name="onboarding_title">5G Guard में आपका स्वागत है</string>
     <string name="speedtest_title">स्पीड टेस्ट</string>
     <string name="speedtest_start">टेस्ट शुरू करें</string>
     <string name="speedtest_cancel">रद्द करें</string>
+    <string name="speedtest_load_servers">LibreSpeed पब्लिक सर्वर लोड करें</string>
     <string name="a11y_selected">%1$s, चयनित</string>
+
+    <string name="channel_status_name">निगरानी स्थिति</string>
+    <string name="channel_drops_name">4G फ़ॉलबैक अलर्ट</string>
+    <string name="channel_budget_name">मोबाइल डेटा बजट</string>
+    <string name="notif_action_resume">फिर शुरू करें</string>
+    <string name="notif_action_pause_1h">1 घंटे रोकें</string>
+    <string name="notif_action_stop">बंद करें</string>
+
+    <string name="qs_help_title">Quick Settings टाइल</string>
+    <string name="qs_help_body">Android Quick Settings खोलें, Edit चुनें, और 5G Guard टाइल जोड़ें। यह दिखाता है कि निगरानी चालू है या नहीं।</string>
+    <string name="perm_guide_title">अनुमतियाँ और गोपनीयता</string>
+    <string name="perm_guide_body">फ़ोन अनुमति: केवल 5G/4G स्थिति और सिम जानकारी पढ़ने के लिए।\n\nसूचनाएँ: अलर्ट और निगरानी स्थिति दिखाने के लिए।\n\nUsage Access: मोबाइल/Wi-Fi डेटा उपयोग देखने के लिए वैकल्पिक अनुमति।\n\nइंटरनेट: केवल उपयोगकर्ता द्वारा शुरू किए गए कनेक्शन/स्पीड टेस्ट और अपडेट जांच के लिए।</string>
+    <string name="streaming_guide_title">स्ट्रीमिंग गाइड</string>
+    <string name="streaming_guide_body">सुझाई गई गति:\n- 720p: 3 Mbps\n- 1080p: 5 Mbps\n- 4K: 15 Mbps\n\nनेटवर्क की स्थिति के अनुसार परिणाम भिन्न हो सकते हैं।</string>
+    <string name="calc_title">डेटा कैलकुलेटर</string>
+    <string name="calc_bitrate_hint">बिटरेट (Mbps, जैसे 5)</string>
+    <string name="calc_budget_hint">शेष डेटा (GB, वैकल्पिक)</string>
+    <string name="calc_action">गणना करें</string>
+
     <plurals name="fallback_count">
         <item quantity="one">%d फ़ॉलबैक</item>
         <item quantity="other">%d फ़ॉलबैक</item>

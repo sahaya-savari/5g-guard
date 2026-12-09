@@ -78,9 +78,20 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
     @Override
     public Result run(ConnectivityManager connectivity, String rawServerUrl, String serverName,
                       String connectionType, String carrier, DataMode mode, Listener listener) throws Exception {
+        return run(connectivity, rawServerUrl, serverName, "empty.php", "garbage.php?ckSize=64", "empty.php",
+                connectionType, carrier, mode, listener);
+    }
+
+    public Result run(ConnectivityManager connectivity, String rawServerUrl, String serverName,
+                      String pingPath, String dlPath, String ulPath,
+                      String connectionType, String carrier, DataMode mode, Listener listener) throws Exception {
         cancelled = false;
         routeChanged = false;
         String baseUrl = normalizeAndValidateServerUrl(rawServerUrl);
+        String resolvedPing = (pingPath == null || pingPath.isEmpty()) ? "empty.php" : pingPath;
+        String resolvedDl = (dlPath == null || dlPath.isEmpty()) ? "garbage.php?ckSize=64"
+                : (dlPath.contains("?") ? dlPath : dlPath + "?ckSize=64");
+        String resolvedUl = (ulPath == null || ulPath.isEmpty()) ? "empty.php" : ulPath;
         Network network = connectivity.getActiveNetwork();
         if (network == null) throw new IOException("No active internet connection.");
 
@@ -101,28 +112,28 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
         long startElapsed = SystemClock.elapsedRealtime();
         long totalBytes = 0L;
         try {
-            // 1. HTTP Latency & Jitter (empty.php)
+            // 1. HTTP Latency & Jitter
             listener.onProgress(new Progress(Phase.LATENCY, 0.0, 0L, 5));
-            List<Double> rtts = measureLatency(network, baseUrl + "empty.php");
+            List<Double> rtts = measureLatency(network, baseUrl + resolvedPing);
             checkState(connectivity, network);
             Collections.sort(rtts);
             double medianLatency = rtts.get(rtts.size() / 2);
             double jitter = computeJitterMs(rtts);
 
-            // 2. Download (garbage.php?ckSize=64) - capped at 60% of mode byte budget
+            // 2. Download - capped at 60% of mode byte budget
             long dlCap = (mode.maxTotalBytes * 60L) / 100L;
             long dlStart = SystemClock.elapsedRealtime();
-            long dlBytes = measureDownload(network, baseUrl + "garbage.php?ckSize=64",
+            long dlBytes = measureDownload(network, baseUrl + resolvedDl,
                     dlCap, mode.maxPhaseDurationMs, listener);
             long dlDuration = Math.max(1L, SystemClock.elapsedRealtime() - dlStart);
             totalBytes += dlBytes;
             double dlMbps = computeMbps(dlBytes, dlDuration);
             checkState(connectivity, network);
 
-            // 3. Upload (empty.php) - capped at remaining 40% of mode byte budget
+            // 3. Upload - capped at remaining 40% of mode byte budget
             long ulCap = Math.max(1_000_000L, mode.maxTotalBytes - totalBytes);
             long ulStart = SystemClock.elapsedRealtime();
-            long ulBytes = measureUpload(network, baseUrl + "empty.php",
+            long ulBytes = measureUpload(network, baseUrl + resolvedUl,
                     ulCap, mode.maxPhaseDurationMs, totalBytes, listener);
             long ulDuration = Math.max(1L, SystemClock.elapsedRealtime() - ulStart);
             totalBytes += ulBytes;

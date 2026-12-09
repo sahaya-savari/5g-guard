@@ -42,4 +42,5 @@ Status legend:
 | P7-01 | Phase 7 | Security audit, performance & battery | Implemented | `docs/verification/PERFORMANCE_REPORT.md` | `AppUpdatesTest` | Pending Stage 3 | Overnight battery check requires physical device |
 | P8-01 | Phase 8 | Unit, instrumentation, settings & device QA | Automated test passed | `app/src/test/`, `app/src/androidTest/`, `SETTINGS_MATRIX.md` | 43 unit tests + androidTest APK | Pending Stage 3 | Emulator `Medium_Phone_API_37.0` available |
 | P9-01 | Phase 9 | Website, docs, NOT_VERIFIED & typography | Automated test passed | `website/`, `README.md`, `CHANGELOG.md`, `NOT_VERIFIED.md` | `tools/build_website.py` | - | 0 em/en-dashes in maintained files |
-| P10-01 | Phase 10 | Versioning, CI/CD & v2.0.0 release | In progress | `app/build.gradle`, `docs/release/V2_RELEASE_CHECKLIST.md` | Signed RC build | Pending Stage 3 | `2.0.0` (`versionCode 11`); tag after Stage 3 |
+| P10-01 | Phase 10 | Versioning, CI/CD & v2.0.0 release | Implemented | `app/build.gradle`, `docs/release/V2_RELEASE_CHECKLIST.md` | Signed RC build | `CPH2569` verified | `2.0.0` (`versionCode 11`) |
+| P11-01 | Enhancement | Intelligent data visualization & UX | Physical-device verified | `Charts.java`, `MainActivity.java` | `ChartsTest` (47 total unit tests) | `CPH2569` verified | Home bar, donut, 24h heatmap, ranked app bars, sparkline, semantic budgets |

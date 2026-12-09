@@ -9,6 +9,7 @@ import android.telephony.*;
 import com.guard5g.analytics.StabilityAnalytics;
 import com.guard5g.analytics.WeeklySummary;
 import com.guard5g.budget.AppBudgetStore;
+import com.guard5g.notifications.GuardNotifications;
 import com.guard5g.preferences.GuardPrefs;
 import com.guard5g.usage.AppUsageRepository;
 import com.guard5g.usage.FallbackTrafficEstimator;
@@ -46,7 +47,7 @@ public final class GuardService extends Service {
     }
 
     static Runnable onStatusChanged;
-    static final String START = "start", STOP = "stop", PAUSE = "pause", RESUME = "resume", REFRESH = "refresh",
+    public static final String START = "start", STOP = "stop", PAUSE = "pause", RESUME = "resume", REFRESH = "refresh",
             REFRESH_BUDGET = "refreshBudget";
     static volatile boolean running;
     static String status = "Monitoring is off";
@@ -182,9 +183,7 @@ public final class GuardService extends Service {
         if (!running && START.equals(action)) {
             notifications = getSystemService(NotificationManager.class);
             clearCheckIn();
-            notifications.createNotificationChannel(new NotificationChannel("status", "Monitoring status", NotificationManager.IMPORTANCE_LOW));
-            createDropChannel(notifications);
-            notifications.createNotificationChannel(new NotificationChannel("budget", "Mobile data budget", NotificationManager.IMPORTANCE_DEFAULT));
+            GuardNotifications.createChannels(this, notifications);
             try {
                 SharedPreferences preferences = settings(this);
                 Long savedOffset = preferences.contains("observationClockOffset")
@@ -540,7 +539,7 @@ public final class GuardService extends Service {
     }
 
     private void createDropChannel(NotificationManager manager) {
-        manager.createNotificationChannel(new NotificationChannel("drops", "4G fallback alerts", NotificationManager.IMPORTANCE_HIGH));
+        GuardNotifications.createDropChannel(this, manager);
     }
 
     private void observe(long wall, long elapsed, String type) {
@@ -743,20 +742,8 @@ public final class GuardService extends Service {
     }
 
     private Notification notification(String channel, String title, boolean ongoing) {
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder builder = new Notification.Builder(this, channel)
-                .setSmallIcon(R.drawable.ic_signal).setContentTitle(title).setContentIntent(open)
-                .setOnlyAlertOnce(ongoing).setOngoing(ongoing).setAutoCancel(!ongoing);
-        if (ongoing) {
-            boolean paused = pauseUntil(this) > System.currentTimeMillis();
-            builder.addAction(new Notification.Action.Builder(null, paused ? "Resume" : "Pause 1 hour",
-                    command(paused ? RESUME : PAUSE, 1)).build());
-            builder.addAction(new Notification.Action.Builder(null, "Stop", command(STOP, 2)).build());
-        }
-        return builder.build();
-    }
-    private PendingIntent command(String action, int id) {
-        return PendingIntent.getService(this, id, new Intent(this, GuardService.class).setAction(action), PendingIntent.FLAG_IMMUTABLE);
+        boolean paused = pauseUntil(this) > System.currentTimeMillis();
+        return GuardNotifications.build(this, channel, title, ongoing, paused);
     }
     private void publish() {
         GuardWidgetProvider.requestUpdate(this);
