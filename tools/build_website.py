@@ -5,6 +5,7 @@ from pathlib import Path
 from shutil import copyfile
 from urllib.parse import unquote, urljoin, urlsplit
 import argparse
+import json
 import xml.etree.ElementTree as ET
 
 
@@ -21,8 +22,16 @@ PAGES = {
     "license/index.html": "license/",
     "project/index.html": "project/",
 }
-FILES = {*PAGES, "styles.css", "clean-url.js", "sitemap.xml", "privacy.html", "terms.html",
-         "assets/app-icon.png", "assets/mit-license.txt"}
+SCREENSHOTS = {
+    "assets/screenshots/home-monitoring.webp",
+    "assets/screenshots/activity-overview.webp",
+    "assets/screenshots/app-data-usage.webp",
+    "assets/screenshots/incident-history.webp",
+    "assets/screenshots/speed-test.webp",
+    "assets/screenshots/settings-dark.webp",
+}
+FILES = {*PAGES, *SCREENSHOTS, "styles.css", "clean-url.js", "sitemap.xml", "robots.txt", "404.html",
+         "privacy.html", "terms.html", "assets/app-icon.png", "assets/mit-license.txt"}
 
 
 class Page(HTMLParser):
@@ -79,6 +88,21 @@ def validate():
     sitemap = ET.parse(SOURCE / "sitemap.xml").getroot()
     if {node.text for node in sitemap.findall(".//{*}loc")} != expected_urls:
         raise ValueError("Sitemap URLs do not match the page canonicals")
+
+    meta_file = ROOT / "release-metadata.json"
+    if meta_file.is_file():
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        dl_text = (SOURCE / "download/index.html").read_text(encoding="utf-8")
+        home_text = (SOURCE / "index.html").read_text(encoding="utf-8")
+        readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
+        for key in ("versionName", "apkUrl", "apkSha256", "aabSha256", "certSha256"):
+            val = str(meta[key])
+            if val not in dl_text:
+                raise ValueError(f"download/index.html missing release-metadata {key}: {val}")
+            if val not in readme_text:
+                raise ValueError(f"README.md missing release-metadata {key}: {val}")
+        if str(meta["apkUrl"]) not in home_text or str(meta["versionName"]) not in home_text:
+            raise ValueError("index.html missing current release-metadata version/apkUrl")
 
 
 def main():

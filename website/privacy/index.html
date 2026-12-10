@@ -3,14 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="How 5G Guard uses Android permissions, stores history, and handles optional connection and update checks.">
+  <meta name="description" content="How 5G Guard keeps monitoring observations, usage, and budgets on-device, and what external services are contacted on user-initiated actions.">
   <title>Privacy Policy - 5G Guard</title>
   <link rel="canonical" href="https://sahaya-savari.github.io/5g-guard/privacy/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="5G Guard">
+  <meta property="og:title" content="Privacy Policy - 5G Guard">
+  <meta property="og:description" content="Local-first Android monitoring with zero ads or tracking SDKs, plus clear disclosure of user-initiated network requests.">
+  <meta property="og:url" content="https://sahaya-savari.github.io/5g-guard/privacy/">
+  <meta property="og:image" content="https://sahaya-savari.github.io/5g-guard/assets/app-icon.png">
   <link rel="icon" href="../assets/app-icon.png" type="image/png">
   <link rel="stylesheet" href="../styles.css">
   <script src="../clean-url.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="site-header shell">
     <a href="../" class="wordmark"><img src="../assets/app-icon.png" alt="" width="38" height="38">5G Guard</a>
     <nav class="primary-nav" aria-label="Main navigation">
@@ -18,56 +25,47 @@
       <a href="../features">Features</a>
       <a href="../faq">FAQ</a>
       <a href="../privacy" aria-current="page">Privacy</a>
-      <a href="../download" class="nav-download">Download</a>
+      <a href="../project">Project</a>
+      <a href="../download" class="nav-download">Download v2.0.1</a>
     </nav>
   </header>
-  <main class="shell legal">
+
+  <main id="main-content" class="shell legal">
     <h1>Privacy policy</h1>
-    <p class="legal-date">Updated 9 December 2026 for v2.0.0</p>
+    <p class="legal-date">Updated 10 December 2026 for v2.0.1</p>
+
     <h2>What stays on your device</h2>
-    <p>5G Guard has no accounts, ads, payments, analytics, or advertising SDKs. Monitoring observations, incident history, alert preferences, retry actions, speed-test results, and budgets stay on your device. Retention is configurable (7, 30, 90 days, or Unlimited; default 30 days). You can clear, back up, restore, or export data using Android's file picker.</p>
+    <p>5G Guard has no accounts, ads, payments, analytics, or advertising SDKs. Monitoring observations, incident history, monitoring gaps, alert preferences, retry actions, speed-test history, app-wise usage summaries, and budgets stay on your device in private app storage (<code>android:allowBackup="false"</code>). Retention is configurable (7, 30, 90 days, or Unlimited; default 30 days). You can clear, back up, restore, or export data using Android's file picker.</p>
+
     <h2>Android permissions</h2>
-    <p>Phone access is used while monitoring is enabled to read Android-reported cellular state, the active data SIM, and supported call state. Notifications show monitoring status and alerts. Optional Usage Access reads Android-reported device-level mobile and Wi-Fi totals for charts and budgets. Totals can be delayed or aggregate SIMs; they are not exact carrier-billed 4G/5G usage. These features do not send history, SIM identifiers, budgets, or usage totals to a server.</p>
+    <p>Phone access (<code>READ_PHONE_STATE</code>) is used while monitoring is enabled to read Android-reported cellular state, the active data SIM, and supported call state. Notifications show monitoring status and alerts. Optional Usage Access (<code>PACKAGE_USAGE_STATS</code>) reads Android-reported device-level mobile and Wi-Fi totals for charts and budgets. Totals can be delayed or aggregate shared UIDs and SIMs; they are not exact carrier-billed 4G/5G usage. These features do not send history, SIM identifiers, budgets, or usage totals to a server.</p>
     <p>Passive monitoring uses Android telephony and connectivity callbacks and local storage. It does not run internet checks, speed tests, location services, or background update checks. Live traffic reads Android byte counters locally.</p>
-    <h2>Requests you start</h2>
-    <p>If you choose Run connection check, the app sends up to three HTTPS HEAD requests to <code>connectivitycheck.gstatic.com</code>. If you request Check for updates, the app contacts the GitHub Releases API; choosing Download fetches the APK from GitHub. Those services necessarily receive your source IP address and ordinary request metadata and may process or retain it under their own policies. 5G Guard sends no local history, usage, budget, SIM, or test-result data with these requests. These external services are not controlled by the app, so the app cannot promise their retention behavior. Android asks before installing a downloaded update.</p>
-    <h2>Speed test</h2>
-    <p>Speed testing is user-initiated only and uses a LibreSpeed-compatible HTTPS engine against an HTTPS server URL you configure. No unauthorized third-party public server is contacted by default. When you start a test, the configured server receives your public IP address and ordinary request metadata; results are stored locally on your device.</p>
+
+    <h2>User-initiated external requests</h2>
+    <p>External requests occur only when you start them:</p>
+    <ul>
+      <li><strong>Connection check:</strong> Sends up to three HTTPS <code>HEAD</code> requests to <code>connectivitycheck.gstatic.com</code>.</li>
+      <li><strong>Update check &amp; APK download:</strong> Contacts the GitHub Releases API when you tap Check for updates, and downloads the signed APK from GitHub Releases only when you choose Download.</li>
+      <li><strong>Speed test:</strong> Can optionally fetch the official LibreSpeed public server directory (<code>librespeed.org/backend-servers/servers.php</code>) and sends HTTPS speed-test traffic only to the server you select or configure.</li>
+    </ul>
+    <p>These external services receive your public IP address and ordinary HTTP request metadata and may retain or process that metadata under their own policies. 5G Guard does not send local monitoring history, SIM identifiers, budgets, or usage totals with these requests, and cannot control third-party retention policies.</p>
+
     <h2>This website</h2>
-    <p>The website does not read your phone’s network or usage information and includes no analytics scripts. External links take you to services such as GitHub. A hosting provider may receive standard web request information.</p>
+    <p>This static website does not read your phone's network or usage information and includes no analytics scripts, tracking pixels, or advertising cookies. GitHub Pages and external links (such as GitHub or GitLab) receive standard web request metadata when you visit them.</p>
+
     <h2>Contact</h2>
-    <p>For privacy questions, contact <a href="https://github.com/sahaya-savari">Sahaya Savari F</a>.</p>
+    <p>For privacy questions or vulnerability reports, contact <a href="https://github.com/sahaya-savari">Sahaya Savari F</a> or review <a href="https://github.com/sahaya-savari/5g-guard/blob/main/SECURITY.md">SECURITY.md</a>.</p>
   </main>
+
   <footer class="site-footer">
     <div class="shell">
       <div class="footer-grid">
-        <div class="footer-brand">
-          <a class="wordmark" href="../"><img src="../assets/app-icon.png" alt="" width="36" height="36">5G Guard</a>
-          <p>Get a heads-up when your phone reports a sustained switch from 5G to 4G.</p>
-        </div>
-        <nav class="footer-group" aria-label="Product">
-          <h2>Product</h2>
-          <a href="../features">Features</a>
-          <a href="../faq">FAQ</a>
-          <a href="../download">Download</a>
-        </nav>
-        <nav class="footer-group" aria-label="Project">
-          <h2>Project</h2>
-          <a href="https://github.com/sahaya-savari/5g-guard">GitHub <span aria-hidden="true">&#8599;</span></a>
-          <a href="https://gitlab.com/sahaya-savari/5g-guard">GitLab <span aria-hidden="true">&#8599;</span></a>
-          <a href="../project">Contribute &amp; support</a>
-        </nav>
-        <nav class="footer-group" aria-label="About and legal">
-          <h2>About &amp; legal</h2>
-          <a href="../privacy" aria-current="page">Privacy Policy</a>
-          <a href="../terms">Terms and Conditions</a>
-          <a href="../license">MIT License</a>
-        </nav>
+        <div class="footer-brand"><a class="wordmark" href="../"><img src="../assets/app-icon.png" alt="" width="36" height="36">5G Guard</a><p>Free, open-source Android monitor for sustained 5G-to-4G drops, stability analytics, and local data budgets.</p></div>
+        <nav class="footer-group" aria-label="Product"><h2>Product</h2><a href="../features">Features</a><a href="../faq">FAQ</a><a href="../download">Download v2.0.1</a><a href="https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.1">Official release <span aria-hidden="true">&#8599;</span></a></nav>
+        <nav class="footer-group" aria-label="Project"><h2>Project</h2><a href="https://github.com/sahaya-savari/5g-guard">GitHub <span aria-hidden="true">&#8599;</span></a><a href="https://gitlab.com/sahaya-savari/5g-guard">GitLab <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/sahaya-savari/5g-guard/blob/main/CONTRIBUTING.md">Contribution guide <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/sahaya-savari/5g-guard/blob/main/SECURITY.md">Security reporting <span aria-hidden="true">&#8599;</span></a><a href="../project">Support &amp; sponsors</a></nav>
+        <nav class="footer-group" aria-label="About and legal"><h2>About &amp; legal</h2><a href="../privacy" aria-current="page">Privacy Policy</a><a href="../terms">Terms and Conditions</a><a href="../license">MIT License</a></nav>
       </div>
-      <div class="footer-bottom">
-        <p>&copy; 2026 <a href="https://github.com/sahaya-savari">Sahaya Savari F</a></p>
-        <p class="footer-status"><span aria-hidden="true"></span>No ads &middot; No tracking</p>
-      </div>
+      <div class="footer-bottom"><p>&copy; 2026 Maintainer: <a href="https://github.com/sahaya-savari">Sahaya Savari F</a></p><p class="footer-status"><span aria-hidden="true"></span>No ads - No tracking</p></div>
     </div>
   </footer>
 </body>

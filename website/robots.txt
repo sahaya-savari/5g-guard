@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sahaya-savari.github.io/5g-guard/sitemap.xml

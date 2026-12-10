@@ -6,10 +6,10 @@ labels: bug
 ---
 
 ## Environment
-- **5G Guard version:** (e.g., `0.5.0 (5)`)
+- **5G Guard version:** (e.g., `2.0.1 (12)`)
 - **Android version:** (e.g., `Android 15`)
-- **Device model:** (e.g., `OnePlus / Pixel / Samsung`)
-- **SIM setup:** Single SIM / Dual SIM
+- **Device manufacturer and model:** (e.g., `OnePlus CPH2569 / Pixel 8`)
+- **Carrier (optional) and SIM setup:** Single SIM / Dual SIM
 
 ## What happened?
 Describe the unexpected behavior clearly.
@@ -21,5 +21,8 @@ Describe the unexpected behavior clearly.
 ## Expected behavior
 What did you expect to happen?
 
-## Notes
-Remove any personal phone numbers, IMEI, or private identifiers before posting.
+## Actual behavior
+What actually happened?
+
+## Privacy-safe logs or screenshots
+Attach redacted screenshots or logs only. **Remove any phone numbers, IMEI/IMSI, SIM identifiers, IP addresses, or personal app-usage details before posting.**

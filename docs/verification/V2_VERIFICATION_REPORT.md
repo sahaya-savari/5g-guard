@@ -1,3 +1,5 @@
+> Historical Checkpoint Note: This report records the pre-publication `v2.0.0` (`3edc8d9`) verification checkpoint. For the published `v2.0.1` (`versionCode 12`) release metadata and checksums, see `release-metadata.json` and `docs/release/V2_RELEASE_CHECKLIST.md`.
+
 # 5G Guard v2.0.0 - Verification Report
 
 ## Automated Verification (Commit `3edc8d9` / `ba6ffe0`)
