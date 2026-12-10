@@ -375,21 +375,33 @@ public final class BackupManager {
         }
     }
 
+    private static volatile boolean restoreActive;
+
+    public static boolean isRestoreActive() {
+        return restoreActive;
+    }
+
     public interface RestoreStorage {
+        BackupData captureLiveSnapshot();
+        boolean persistRecoverySnapshot(BackupData snapshot);
+        BackupData loadRecoverySnapshot();
+        boolean deleteRecoverySnapshot();
+        boolean setRestoreInProgress(boolean inProgress);
+        boolean isRestoreInProgress();
         void restoreDatabase(BackupData data, boolean replace);
-        void rollbackDatabase();
+        void rollbackDatabase(BackupData snapshot);
         boolean commitPreferences(Map<String, Object> typedPrefs, boolean replace);
-        boolean rollbackPreferences();
+        boolean rollbackPreferences(BackupData snapshot);
         boolean commitBudgets(List<AppBudgetStore.AppBudget> budgets, boolean replace);
-        boolean rollbackBudgets();
-        void setRestoreInProgress(boolean inProgress);
+        boolean rollbackBudgets(BackupData snapshot);
     }
 
     public record RestoreOutcome(boolean success, String message) { }
 
     /**
-     * Validates the backup before any mutation, marks a durable in-progress journal,
-     * applies DB -> Preferences -> Budgets, and verifies every rollback step on failure.
+     * Validates incoming data, persists a durable recovery snapshot before any live mutation,
+     * marks the in-progress journal, applies DB -> Preferences -> Budgets, and verifies every
+     * rollback and cleanup step on failure.
      */
     public static RestoreOutcome executeRestore(BackupData data, boolean replace, RestoreStorage storage) {
         ValidatedRestore validated;
@@ -399,7 +411,22 @@ public final class BackupManager {
             String err = error.getMessage() == null ? "Invalid backup data" : error.getMessage();
             return new RestoreOutcome(false, "Restore rejected: " + err);
         }
-        storage.setRestoreInProgress(true);
+        BackupData recoverySnapshot;
+        try {
+            recoverySnapshot = storage.captureLiveSnapshot();
+            if (recoverySnapshot == null || !storage.persistRecoverySnapshot(recoverySnapshot)) {
+                storage.deleteRecoverySnapshot();
+                return new RestoreOutcome(false, "Restore aborted; could not save recovery snapshot");
+            }
+        } catch (RuntimeException error) {
+            storage.deleteRecoverySnapshot();
+            return new RestoreOutcome(false, "Restore aborted; could not save recovery snapshot");
+        }
+        if (!storage.setRestoreInProgress(true)) {
+            storage.deleteRecoverySnapshot();
+            return new RestoreOutcome(false, "Restore aborted; could not mark recovery journal");
+        }
+        restoreActive = true;
         try {
             storage.restoreDatabase(data, replace);
             if (!storage.commitPreferences(validated.typedPreferences(), replace)) {
@@ -408,21 +435,59 @@ public final class BackupManager {
             if (!storage.commitBudgets(validated.appBudgets(), replace)) {
                 throw new IllegalStateException("Failed to save application budgets.");
             }
-            storage.setRestoreInProgress(false);
+            boolean journalCleared = storage.setRestoreInProgress(false);
+            boolean snapshotDeleted = storage.deleteRecoverySnapshot();
+            if (!journalCleared || !snapshotDeleted) {
+                return new RestoreOutcome(true, replace
+                        ? "Backup restored (replaced); temporary recovery cleanup pending"
+                        : "Backup merged; temporary recovery cleanup pending");
+            }
             return new RestoreOutcome(true, replace ? "Backup restored (replaced)" : "Backup merged");
         } catch (RuntimeException error) {
             try {
-                storage.rollbackDatabase();
-                boolean prefsRestored = storage.rollbackPreferences();
-                boolean budgetsRestored = storage.rollbackBudgets();
+                storage.rollbackDatabase(recoverySnapshot);
+                boolean prefsRestored = storage.rollbackPreferences(recoverySnapshot);
+                boolean budgetsRestored = storage.rollbackBudgets(recoverySnapshot);
                 if (!prefsRestored || !budgetsRestored) {
                     return new RestoreOutcome(false, "Restore failed; rollback incomplete");
                 }
-                storage.setRestoreInProgress(false);
+                if (!storage.setRestoreInProgress(false) || !storage.deleteRecoverySnapshot()) {
+                    return new RestoreOutcome(false, "Restore failed; existing data preserved (cleanup pending)");
+                }
                 return new RestoreOutcome(false, "Restore failed; existing data preserved");
             } catch (RuntimeException rollbackError) {
                 return new RestoreOutcome(false, "Restore failed; rollback incomplete");
             }
+        } finally {
+            restoreActive = false;
+        }
+    }
+
+    /** Recovers from an unexpected process termination mid-restore if a durable snapshot exists. */
+    public static RestoreOutcome recoverInterruptedRestore(RestoreStorage storage) {
+        if (!storage.isRestoreInProgress()) {
+            return new RestoreOutcome(true, "");
+        }
+        restoreActive = true;
+        try {
+            BackupData snapshot = storage.loadRecoverySnapshot();
+            if (snapshot == null) {
+                return new RestoreOutcome(false, "Previous restore was interrupted and recovery snapshot is unavailable");
+            }
+            storage.rollbackDatabase(snapshot);
+            boolean prefsRestored = storage.rollbackPreferences(snapshot);
+            boolean budgetsRestored = storage.rollbackBudgets(snapshot);
+            if (!prefsRestored || !budgetsRestored) {
+                return new RestoreOutcome(false, "Previous restore was interrupted; rollback incomplete");
+            }
+            if (!storage.setRestoreInProgress(false) || !storage.deleteRecoverySnapshot()) {
+                return new RestoreOutcome(false, "Recovered interrupted restore; cleanup pending");
+            }
+            return new RestoreOutcome(true, "Recovered interrupted backup restore; previous data restored");
+        } catch (RuntimeException error) {
+            return new RestoreOutcome(false, "Previous restore was interrupted; recovery failed");
+        } finally {
+            restoreActive = false;
         }
     }
 

@@ -161,37 +161,88 @@ public final class AuditRegressionTest {
     }
 
     @Test
-    public void backupExecuteRestoreChecksRollbackSuccessAndJournalFlag() {
-        var validData = new BackupManager.BackupData(
+    public void backupExecuteRestoreChecksRecoverySnapshotRollbackAndStartupRecovery() {
+        var liveSnapshot = new BackupManager.BackupData(
+                BackupManager.CURRENT_SCHEMA, "2.0.0", 1_699_000_000_000L,
+                Map.of("I:" + GuardPrefs.KEY_DROP_SECONDS, "5"), "",
+                List.of(), List.of(), List.of());
+        var incoming = new BackupManager.BackupData(
                 BackupManager.CURRENT_SCHEMA, "2.0.0", 1_700_000_000_000L,
                 Map.of("I:" + GuardPrefs.KEY_DROP_SECONDS, "10"), "",
                 List.of(), List.of(), List.of());
 
-        final boolean[] state = {false, false, false, false}; // dbWritten, dbRolledBack, journal, prefsRollbackOk
-        var storageFailPrefSuccessRollback = new BackupManager.RestoreStorage() {
-            @Override public void restoreDatabase(BackupManager.BackupData d, boolean r) { state[0] = true; }
-            @Override public void rollbackDatabase() { state[1] = true; }
-            @Override public boolean commitPreferences(Map<String, Object> p, boolean r) { return false; }
-            @Override public boolean rollbackPreferences() { return state[3]; }
+        final boolean[] flags = {
+                false, // 0: dbWritten
+                false, // 1: dbRolledBack
+                false, // 2: journalInProgress
+                true,  // 3: persistSnapshotOk
+                true,  // 4: setJournalOk
+                false, // 5: commitPrefsOk
+                true,  // 6: rollbackPrefsOk
+                true   // 7: rollbackBudgetsOk
+        };
+        final BackupManager.BackupData[] storedSnapshot = {null};
+        final BackupManager.BackupData[] rolledBackTo = {null};
+
+        var storage = new BackupManager.RestoreStorage() {
+            @Override public BackupManager.BackupData captureLiveSnapshot() { return liveSnapshot; }
+            @Override public boolean persistRecoverySnapshot(BackupManager.BackupData s) {
+                if (!flags[3]) return false;
+                storedSnapshot[0] = s;
+                return true;
+            }
+            @Override public BackupManager.BackupData loadRecoverySnapshot() { return storedSnapshot[0]; }
+            @Override public boolean deleteRecoverySnapshot() { storedSnapshot[0] = null; return true; }
+            @Override public boolean setRestoreInProgress(boolean inProgress) {
+                if (!flags[4]) return false;
+                flags[2] = inProgress;
+                return true;
+            }
+            @Override public boolean isRestoreInProgress() { return flags[2]; }
+            @Override public void restoreDatabase(BackupManager.BackupData d, boolean r) { flags[0] = true; }
+            @Override public void rollbackDatabase(BackupManager.BackupData s) {
+                flags[1] = true;
+                rolledBackTo[0] = s;
+            }
+            @Override public boolean commitPreferences(Map<String, Object> p, boolean r) { return flags[5]; }
+            @Override public boolean rollbackPreferences(BackupManager.BackupData s) { return flags[6]; }
             @Override public boolean commitBudgets(List<AppBudgetStore.AppBudget> b, boolean r) { return true; }
-            @Override public boolean rollbackBudgets() { return true; }
-            @Override public void setRestoreInProgress(boolean inProgress) { state[2] = inProgress; }
+            @Override public boolean rollbackBudgets(BackupManager.BackupData s) { return flags[7]; }
         };
 
-        // Case 1: rollbackPreferences returns false -> must report incomplete rollback and keep journal flag set
-        state[3] = false;
-        var incomplete = BackupManager.executeRestore(validData, true, storageFailPrefSuccessRollback);
+        // 1. Recovery snapshot persistence fails -> abort before touching DB
+        flags[3] = false;
+        var aborted = BackupManager.executeRestore(incoming, true, storage);
+        assertFalse(aborted.success());
+        assertEquals("Restore aborted; could not save recovery snapshot", aborted.message());
+        assertFalse(flags[0]);
+        assertFalse(flags[2]);
+
+        // 2. Rollback prefs fails -> keep journal flag and recovery snapshot intact
+        flags[3] = true;
+        flags[5] = false;
+        flags[6] = false;
+        var incomplete = BackupManager.executeRestore(incoming, true, storage);
         assertFalse(incomplete.success());
         assertEquals("Restore failed; rollback incomplete", incomplete.message());
-        assertTrue(state[0]);
-        assertTrue(state[1]);
-        assertTrue(state[2]);
+        assertTrue(flags[0]);
+        assertTrue(flags[1]);
+        assertTrue(flags[2]);
+        assertSame(liveSnapshot, storedSnapshot[0]);
 
-        // Case 2: rollbackPreferences returns true -> reports existing data preserved and clears journal flag
-        state[3] = true;
-        var preserved = BackupManager.executeRestore(validData, true, storageFailPrefSuccessRollback);
-        assertFalse(preserved.success());
-        assertEquals("Restore failed; existing data preserved", preserved.message());
-        assertFalse(state[2]);
+        // 3. Simulated startup recovery after interrupted restore -> succeeds and cleans up
+        flags[6] = true;
+        var recovered = BackupManager.recoverInterruptedRestore(storage);
+        assertTrue(recovered.success());
+        assertEquals("Recovered interrupted backup restore; previous data restored", recovered.message());
+        assertFalse(flags[2]);
+        assertNull(storedSnapshot[0]);
+        assertSame(liveSnapshot, rolledBackTo[0]);
+
+        // 4. Startup recovery when snapshot is missing -> keep journal flag set
+        flags[2] = true;
+        var missing = BackupManager.recoverInterruptedRestore(storage);
+        assertFalse(missing.success());
+        assertTrue(flags[2]);
     }
 }

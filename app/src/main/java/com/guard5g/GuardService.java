@@ -625,6 +625,10 @@ public final class GuardService extends Service {
 
     private void checkBudget() {
         if (!running) return;
+        if (com.guard5g.backup.BackupManager.isRestoreActive()) {
+            handler.postDelayed(budgetTick, 5000L);
+            return;
+        }
         var prefs = settings(this);
         long legacyLimit = prefs.getLong("budgetMb", 0);
         boolean legacyDaily = prefs.getBoolean("budgetDaily", true);

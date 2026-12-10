@@ -102,4 +102,32 @@ public final class MainActivityInstrumentationTest {
         assertEquals(BackupManager.CURRENT_SCHEMA, parsed.schemaVersion());
         assertTrue(History.databaseSizeBytes(context) >= 0);
     }
+
+    @Test
+    public void durableBackupRecoveryPersistsSnapshotAndRecoversInIsolatedQa() {
+        Context context = ApplicationProvider.getApplicationContext();
+        org.junit.Assume.assumeTrue(context.getPackageName().endsWith(".qa"));
+        var prefs = GuardService.settings(context);
+        prefs.edit().putInt(GuardPrefs.KEY_DROP_SECONDS, 15).commit();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                try {
+                    var m = MainActivity.class.getDeclaredMethod("createRestoreStorage");
+                    m.setAccessible(true);
+                    BackupManager.RestoreStorage storage = (BackupManager.RestoreStorage) m.invoke(activity);
+                    var snap = storage.captureLiveSnapshot();
+                    assertTrue(storage.persistRecoverySnapshot(snap));
+                    assertTrue(storage.setRestoreInProgress(true));
+                    prefs.edit().putInt(GuardPrefs.KEY_DROP_SECONDS, 99).commit();
+                    var recovered = History.get(activity).runExclusive(() -> BackupManager.recoverInterruptedRestore(storage));
+                    assertTrue(recovered.success());
+                    org.junit.Assert.assertFalse(storage.isRestoreInProgress());
+                    org.junit.Assert.assertNull(storage.loadRecoverySnapshot());
+                    assertEquals(15, prefs.getInt(GuardPrefs.KEY_DROP_SECONDS, -1));
+                } catch (ReflectiveOperationException error) {
+                    throw new AssertionError(error);
+                }
+            });
+        }
+    }
 }

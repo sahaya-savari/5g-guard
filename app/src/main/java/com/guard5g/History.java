@@ -566,6 +566,10 @@ public final class History extends SQLiteOpenHelper {
         getWritableDatabase().delete("events", null, null);
     }
 
+    public synchronized <T> T runExclusive(java.util.function.Supplier<T> work) {
+        return work.get();
+    }
+
     public synchronized void clear() {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();

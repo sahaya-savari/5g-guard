@@ -4,11 +4,11 @@ This document tracks what has **not** been verified on real hardware yet and wha
 
 ---
 
-## 1. Pre-Device Gate Completed (`polish/v2.0.0-ux`, commit `3edc8d9` / `ba6ffe0`, v2.0.0 `versionCode 11`)
+## 1. Current Local Verification Gate (`polish/v2.0.0-ux`, v2.0.0 `versionCode 11`)
 
-- Unit & regression tests: `63/63` across `25` classes; Android Lint: `0` errors, `0` warnings; Emulator instrumentation (`Medium_Phone_API_37.0`): `5/5` passed (`MainActivityInstrumentationTest` 3/3 + `VisualAuditCaptureTest` 2/2).
-- Signed `app-release.apk` (`2,874,786` bytes, SHA-256 `A78C8D29395742B53C044FAEFCFFD7C57CCA54AC4F29588227F79AA957A029CA`) and `app-release.aab` (`1,133,738` bytes) verified locally; sanitized source archive verified free of `keystore.properties` and secrets.
-- Pending post-repair physical-device re-verification on `CPH2569`: in-place upgrade of `3edc8d9` APK, active monitoring smoke test, app-wise usage/details, schema v2 backup round-trip, and fresh post-repair screenshot/PDF audit package.
+- Unit & regression tests: `64/64` across `25` classes; Android Lint: `0` errors, `0` warnings; Emulator instrumentation (`Medium_Phone_API_37.0`): `6/6` passed (`MainActivityInstrumentationTest` 4/4 including durable file-backed backup recovery + `VisualAuditCaptureTest` 2/2).
+- Signed `app-release.apk` (`2,881,590` bytes, SHA-256 `91BD5B99108101447802EFBB0A6E5DFDACBF7C0A06425B4561B37DA8958AD9EE`) and `app-release.aab` (`1,136,785` bytes, SHA-256 `6E2E57B1713F42F97A1F01F8B2B821E411ADF3D0083DA914F4DE873AC1C022BF`) verified locally; hardened `tools/verify_and_package_source.py` export gate verified free of `keystore.properties` and secrets.
+- Historical checkpoint: Earlier `CPH2569` smoke test ran on `9D10B853...`; final physical-device acceptance of the `91BD5B99...` APK (in-place upgrade, active monitoring, live signal/traffic, loaded app-wise usage & details, minimal speed test, safe backup export/restore UI) awaits device reconnection.
 
 ---
 

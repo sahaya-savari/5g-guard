@@ -154,6 +154,7 @@ public final class MainActivity extends Activity {
         GuardService.onStatusChanged = updates;
         render();
         io.execute(this::cleanupStaleStagedUpdate);
+        io.execute(this::recoverInterruptedRestoreIfNeeded);
         showRecoveryGuideFromIntent();
         if (!onboardingChecked) {
             onboardingChecked = true;
@@ -2996,19 +2997,86 @@ public final class MainActivity extends Activity {
     }
 
     @android.annotation.SuppressLint("ApplySharedPref")
-    private void applyBackup(BackupManager.BackupData data, boolean replace) {
+    private BackupManager.RestoreStorage createRestoreStorage() {
         var prefs = GuardService.settings(this);
         var history = History.get(this);
-        java.util.Map<String, ?> prevPrefs = new java.util.LinkedHashMap<>(prefs.getAll());
-        var prevBudgets = AppBudgetStore.list(this);
-        var prevEvents = history.allEventsForBackup();
-        var prevObs = history.allObservationsForBackup();
-        var prevGaps = history.allGapsForBackup();
-        var prevSpeed = history.allSpeedTestsForBackup();
-        var prevSims = history.knownSims();
-        var prevClock = history.clockStateForBackup();
+        java.io.File recoveryFile = new java.io.File(getFilesDir(), "guard_restore_recovery.bak");
+        java.io.File tempFile = new java.io.File(getFilesDir(), "guard_restore_recovery.tmp");
+        return new BackupManager.RestoreStorage() {
+            @Override
+            public BackupManager.BackupData captureLiveSnapshot() {
+                java.util.Map<String, String> prefMap = new java.util.LinkedHashMap<>();
+                for (var entry : prefs.getAll().entrySet()) {
+                    if (!BackupManager.isAllowedPreferenceKey(entry.getKey())) continue;
+                    Object v = entry.getValue();
+                    if (v instanceof Boolean b) prefMap.put("B:" + entry.getKey(), Boolean.toString(b));
+                    else if (v instanceof Integer iv) prefMap.put("I:" + entry.getKey(), Integer.toString(iv));
+                    else if (v instanceof Long lv) prefMap.put("L:" + entry.getKey(), Long.toString(lv));
+                    else if (v instanceof String sv) prefMap.put("S:" + entry.getKey(), sv);
+                }
+                return new BackupManager.BackupData(
+                        BackupManager.CURRENT_SCHEMA,
+                        getPackageInfoVersion(),
+                        System.currentTimeMillis(),
+                        prefMap,
+                        AppBudgetStore.toJson(AppBudgetStore.list(MainActivity.this)),
+                        history.allEventsForBackup(),
+                        history.allObservationsForBackup(),
+                        history.allGapsForBackup(),
+                        history.allSpeedTestsForBackup(),
+                        history.knownSims(),
+                        history.clockStateForBackup());
+            }
 
-        BackupManager.RestoreOutcome outcome = BackupManager.executeRestore(data, replace, new BackupManager.RestoreStorage() {
+            @Override
+            public boolean persistRecoverySnapshot(BackupManager.BackupData snapshot) {
+                try {
+                    String payload = BackupManager.serialize(snapshot);
+                    try (var out = new java.io.FileOutputStream(tempFile)) {
+                        out.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        out.flush();
+                        out.getFD().sync();
+                    }
+                    if (recoveryFile.exists() && !recoveryFile.delete()) return false;
+                    return tempFile.renameTo(recoveryFile);
+                } catch (java.io.IOException | RuntimeException error) {
+                    return false;
+                }
+            }
+
+            @Override
+            public BackupManager.BackupData loadRecoverySnapshot() {
+                if (!recoveryFile.isFile()) return null;
+                try {
+                    byte[] bytes = java.nio.file.Files.readAllBytes(recoveryFile.toPath());
+                    BackupManager.BackupData parsed = BackupManager.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+                    BackupManager.validateForRestore(parsed);
+                    return parsed;
+                } catch (java.io.IOException | RuntimeException error) {
+                    return null;
+                }
+            }
+
+            @Override
+            public boolean deleteRecoverySnapshot() {
+                boolean ok = true;
+                if (tempFile.exists()) ok &= tempFile.delete();
+                if (recoveryFile.exists()) ok &= recoveryFile.delete();
+                return ok;
+            }
+
+            @Override
+            public boolean setRestoreInProgress(boolean inProgress) {
+                return inProgress
+                        ? prefs.edit().putBoolean("restoreInProgress", true).commit()
+                        : prefs.edit().remove("restoreInProgress").commit();
+            }
+
+            @Override
+            public boolean isRestoreInProgress() {
+                return prefs.getBoolean("restoreInProgress", false);
+            }
+
             @Override
             public void restoreDatabase(BackupManager.BackupData incoming, boolean isReplace) {
                 history.restoreFull(incoming.events(), incoming.observations(), incoming.gaps(),
@@ -3016,15 +3084,16 @@ public final class MainActivity extends Activity {
             }
 
             @Override
-            public void rollbackDatabase() {
-                history.restoreFull(prevEvents, prevObs, prevGaps, prevSpeed, prevSims, prevClock, true);
+            public void rollbackDatabase(BackupManager.BackupData snapshot) {
+                history.restoreFull(snapshot.events(), snapshot.observations(), snapshot.gaps(),
+                        snapshot.speedTests(), snapshot.simLabels(), snapshot.clockState(), true);
             }
 
             @Override
             public boolean commitPreferences(java.util.Map<String, Object> typedPrefs, boolean isReplace) {
                 var editor = prefs.edit();
                 if (isReplace) {
-                    for (String key : prevPrefs.keySet()) {
+                    for (String key : prefs.getAll().keySet()) {
                         if (BackupManager.isAllowedPreferenceKey(key)) editor.remove(key);
                     }
                 }
@@ -3039,15 +3108,18 @@ public final class MainActivity extends Activity {
             }
 
             @Override
-            public boolean rollbackPreferences() {
-                var rb = prefs.edit().clear();
-                for (var e : prevPrefs.entrySet()) {
-                    if ("restoreInProgress".equals(e.getKey())) continue;
-                    Object v = e.getValue();
-                    if (v instanceof Boolean b) rb.putBoolean(e.getKey(), b);
-                    else if (v instanceof Integer iv) rb.putInt(e.getKey(), iv);
-                    else if (v instanceof Long lv) rb.putLong(e.getKey(), lv);
-                    else if (v instanceof String sv) rb.putString(e.getKey(), sv);
+            public boolean rollbackPreferences(BackupManager.BackupData snapshot) {
+                var validated = BackupManager.validateForRestore(snapshot);
+                var rb = prefs.edit();
+                for (String key : prefs.getAll().keySet()) {
+                    if (BackupManager.isAllowedPreferenceKey(key)) rb.remove(key);
+                }
+                for (var entry : validated.typedPreferences().entrySet()) {
+                    Object val = entry.getValue();
+                    if (val instanceof Boolean b) rb.putBoolean(entry.getKey(), b);
+                    else if (val instanceof Integer iv) rb.putInt(entry.getKey(), iv);
+                    else if (val instanceof Long lv) rb.putLong(entry.getKey(), lv);
+                    else if (val instanceof String sv) rb.putString(entry.getKey(), sv);
                 }
                 return rb.commit();
             }
@@ -3060,16 +3132,30 @@ public final class MainActivity extends Activity {
             }
 
             @Override
-            public boolean rollbackBudgets() {
-                return AppBudgetStore.replaceAllSync(MainActivity.this, prevBudgets);
+            public boolean rollbackBudgets(BackupManager.BackupData snapshot) {
+                return AppBudgetStore.replaceAllSync(MainActivity.this, AppBudgetStore.parseStrict(snapshot.appBudgetsRaw()));
             }
+        };
+    }
 
-            @Override
-            public void setRestoreInProgress(boolean inProgress) {
-                if (inProgress) prefs.edit().putBoolean("restoreInProgress", true).commit();
-                else prefs.edit().remove("restoreInProgress").commit();
-            }
-        });
+    private void recoverInterruptedRestoreIfNeeded() {
+        var prefs = GuardService.settings(this);
+        if (!prefs.getBoolean("restoreInProgress", false)) return;
+        BackupManager.RestoreOutcome outcome = History.get(this).runExclusive(
+                () -> BackupManager.recoverInterruptedRestore(createRestoreStorage()));
+        if (outcome.message() != null && !outcome.message().isEmpty()) {
+            runOnUiThread(() -> {
+                if (!isDestroyed()) {
+                    Toast.makeText(this, outcome.message(), Toast.LENGTH_LONG).show();
+                    render();
+                }
+            });
+        }
+    }
+
+    private void applyBackup(BackupManager.BackupData data, boolean replace) {
+        BackupManager.RestoreOutcome outcome = History.get(this).runExclusive(
+                () -> BackupManager.executeRestore(data, replace, createRestoreStorage()));
         runOnUiThread(() -> {
             Toast.makeText(this, outcome.message(), Toast.LENGTH_LONG).show();
             render();

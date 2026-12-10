@@ -45,9 +45,9 @@
 
 - **Unit & Regression Tests**: **64 tests** across **25 classes** passed (`0` failures, `0` errors, `0` skipped) including [AuditRegressionTest.java](app/src/test/java/com/guard5g/AuditRegressionTest.java).
 - **Android Lint**: `0` errors, `0` warnings (`lintDebug`).
-- **Emulator Instrumentation (`Medium_Phone_API_37.0`)**: `MainActivityInstrumentationTest` (`3/3`) + `VisualAuditCaptureTest` (`2/2`) = **5/5 passed**.
+- **Emulator Instrumentation (`Medium_Phone_API_37.0`)**: `MainActivityInstrumentationTest` (`4/4`, including durable file-backed backup recovery) + `VisualAuditCaptureTest` (`2/2`) = **6/6 passed**.
 - **Website Validation**: `python tools/build_website.py` (`8 pages, 15 files`).
-- **Signed Release APK** (local, unpublished): `2,876,674` bytes, SHA-256 `5B120D519804876CB2AE0CDCDE0A0F4336BDC2462C4D7AFE7A230E67257106E1` (`apksigner` verified).
-- **Signed Release AAB** (local, unpublished): `1,134,638` bytes, SHA-256 `44203015446266A69F30D2E070BC1F9F8214FE9BDB55363F2E1B01B3402ED14E` (`jarsigner` verified).
+- **Signed Release APK** (local, unpublished): `2,881,590` bytes, SHA-256 `91BD5B99108101447802EFBB0A6E5DFDACBF7C0A06425B4561B37DA8958AD9EE` (`apksigner` verified).
+- **Signed Release AAB** (local, unpublished): `1,136,785` bytes, SHA-256 `6E2E57B1713F42F97A1F01F8B2B821E411ADF3D0083DA914F4DE873AC1C022BF` (`jarsigner` verified).
 - **Signing Certificate Fingerprint**: `CN=5G Guard Release`, SHA-256 `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`.
 - **Visual Audit Evidence**: Representative sanitized screenshots and manifest are in `docs/verification/final-release-audit/` locally (with full PDF/ZIP packages stored locally rather than bloated into Git).
