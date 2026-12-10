@@ -3,14 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Find answers about 5G Guard alerts, network mode controls, usage budgets, and privacy.">
-  <title>FAQ - 5G Guard</title>
+  <meta name="description" content="Frequently asked questions and troubleshooting for 5G Guard alerts, permissions, data usage, speed tests, backups, and Android 12+ support.">
+  <title>FAQ &amp; Troubleshooting - 5G Guard</title>
   <link rel="canonical" href="https://sahaya-savari.github.io/5g-guard/faq/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="5G Guard">
+  <meta property="og:title" content="FAQ &amp; Troubleshooting - 5G Guard">
+  <meta property="og:description" content="Answers about 5G Guard alerts, permissions, battery behavior, usage counters, speed tests, and backups.">
+  <meta property="og:url" content="https://sahaya-savari.github.io/5g-guard/faq/">
+  <meta property="og:image" content="https://sahaya-savari.github.io/5g-guard/assets/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="5G Guard FAQ and Troubleshooting">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../assets/app-icon.png" type="image/png">
   <link rel="stylesheet" href="../styles.css">
   <script src="../clean-url.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="site-header shell">
     <a href="../" class="wordmark"><img src="../assets/app-icon.png" alt="" width="38" height="38">5G Guard</a>
     <nav class="primary-nav" aria-label="Main navigation">
@@ -18,50 +29,49 @@
       <a href="../features">Features</a>
       <a href="../faq" aria-current="page">FAQ</a>
       <a href="../privacy">Privacy</a>
-      <a href="../download" class="nav-download">Download</a>
+      <a href="../project">Project</a>
+      <a href="../download" class="nav-download">Download v2.0.1</a>
     </nav>
   </header>
-<main class="route-page">
-<section class="faq shell" id="faq" aria-labelledby="faq-title">
-      <div class="section-heading"><p class="eyebrow">FAQ</p><h1 id="faq-title">Before you install.</h1></div>
+
+  <main id="main-content" class="route-page">
+    <section class="faq shell" id="faq" aria-labelledby="faq-title">
+      <div class="section-heading">
+        <p class="eyebrow">FAQ &amp; TROUBLESHOOTING</p>
+        <h1 id="faq-title">Answers before and after you install.</h1>
+        <p class="section-lead">Behavior reflects standard Android 12+ APIs and may vary by device manufacturer and carrier.</p>
+      </div>
       <div class="faq-list">
-        <details><summary>Can 5G Guard force my phone to stay on 5G?</summary><p>Network mode opens Android’s SIM settings. The modes you can choose depend on your phone and carrier.</p></details>
-        <details><summary>Will it alert me if I switch to 4G on purpose?</summary><p>If a switch meets your configured delay, you can confirm it from the one-time fallback alert. Choose “Stay on 4G” to quiet that incident until 5G returns and stabilizes, or “Retry 5G” for manual recovery steps.</p></details>
-        <details><summary>Does a data budget stop mobile data?</summary><p>App budgets send reminders based on Android’s reported usage. Set a hard limit in Android’s own settings if your phone supports it.</p></details>
-        <details><summary>Does monitoring require a server or an account?</summary><p>Monitoring and history run on your phone. User-initiated connection checks and update checks make network requests. See the <a href="../privacy">Privacy Policy</a> for details.</p></details>
+        <details><summary>What is 5G Guard?</summary><p>5G Guard is a free, open-source Android 12+ utility that monitors Android-reported 5G and 4G connectivity, alerts you on sustained 5G-to-4G drops, and provides local stability analytics, app-wise data usage, budgets, and diagnostics.</p></details>
+        <details><summary>Does it force 5G or improve signal strength?</summary><p>No. Android restricts programmatic preferred-network writes to system and carrier apps, and no app can boost physical RF signal. Network mode opens Android SIM settings and offers a manual Safe 5G Only guide.</p></details>
+        <details><summary>Why does a phone switch from 5G to 4G?</summary><p>Carriers and modems switch between 5G and 4G based on tower load, indoor attenuation, battery saving, or voice-call fallback. 5G Guard uses a configurable delay so brief handovers do not spam you.</p></details>
+        <details><summary>Does passive monitoring require internet access or use mobile data?</summary><p>No. Passive monitoring reads local Android telephony and connectivity callbacks and stores history on your device without making internet requests.</p></details>
+        <details><summary>Does it contain ads or require an account?</summary><p>No. 5G Guard has no ads, no accounts, no subscriptions, and no analytics or tracking SDKs.</p></details>
+        <details><summary>Why does it need Phone State permission?</summary><p>Android requires <code>READ_PHONE_STATE</code> for 5G Guard to read the reported cellular network type (<code>5G SA</code>, <code>5G NSA</code>, <code>LTE</code>), active data SIM, and supported call-state suppression.</p></details>
+        <details><summary>Why is Usage Access optional?</summary><p>Core 5G/4G monitoring works without Usage Access. Granting Usage Access (<code>PACKAGE_USAGE_STATS</code>) is only needed if you want Activity &gt; Usage app rankings and data budget reminders.</p></details>
+        <details><summary>Why can monitoring stop after reboot or background restriction?</summary><p>Enable Auto-start after reboot in Settings if desired. Some manufacturer battery managers aggressively restrict background services; open Monitoring health in Settings to check for battery restrictions and set Android battery usage to Unrestricted if needed.</p></details>
+        <details><summary>Why are some signal readings (RSRP, RSRQ, SINR) unavailable?</summary><p>Detailed cell signal strength readings depend on modem drivers, OEM Android policies, and foreground state. Unavailable readings are shown honestly rather than fabricated.</p></details>
+        <details><summary>Why can usage totals differ from carrier billing?</summary><p>Android's <code>NetworkStatsManager</code> reports device-level UID counters that may lag, combine shared UIDs, and do not separate 4G vs 5G billing buckets. Always rely on your carrier for billing.</p></details>
+        <details><summary>Does a budget block internet access?</summary><p>No. Daily, billing-cycle, and per-app budgets send 80% warning and 100% exceeded notifications. Hard data cutoffs must be configured in Android Settings.</p></details>
+        <details><summary>How much data does a speed test use?</summary><p>Speed tests run only when you start them and follow your chosen payload cap: Data saver (20 MB), Balanced (100 MB), or Full test (300 MB). You can cancel a running test at any time.</p></details>
+        <details><summary>Which external servers are contacted?</summary><p>Only user-initiated actions make network requests: Connection check contacts <code>connectivitycheck.gstatic.com</code>; Update checks contact GitHub Releases; Speed tests can optionally fetch the official LibreSpeed server list (<code>librespeed.org</code>) and run against the HTTPS server you select or configure.</p></details>
+        <details><summary>How can I export, back up, or restore history?</summary><p>Open Settings &gt; Backup and data to export a versioned schema v2 backup (Base64-escaped records, 8 MiB limit, supporting Merge or Replace restore with pre-commit validation and best-effort rollback recovery) or export RFC 4180 CSV summaries via Android's file picker.</p></details>
+        <details><summary>How can I update the application?</summary><p>On official APK builds, open Settings &gt; About and updates &gt; Check for updates, or download the signed APK from <a href="../download">the Download page</a>. Updates signed with the same key preserve your data.</p></details>
+        <details><summary>Is Android 12 supported?</summary><p>Yes. 5G Guard supports Android 12 (API 31) and later.</p></details>
+        <details><summary>How can I report a problem, and what should I remove?</summary><p>Use the <a href="https://github.com/sahaya-savari/5g-guard/issues/new/choose">GitHub Issue Templates</a>. Include your app version, Android version, device model, and steps to reproduce. Always remove phone numbers, IMEI/IMSI, SIM identifiers, IP addresses, and personal app-usage details.</p></details>
       </div>
     </section>
-</main>
+  </main>
+
   <footer class="site-footer">
     <div class="shell">
       <div class="footer-grid">
-        <div class="footer-brand">
-          <a class="wordmark" href="../"><img src="../assets/app-icon.png" alt="" width="36" height="36">5G Guard</a>
-          <p>Get a heads-up when your phone reports a sustained switch from 5G to 4G.</p>
-        </div>
-        <nav class="footer-group" aria-label="Product">
-          <h2>Product</h2>
-          <a href="../features">Features</a>
-          <a href="../faq" aria-current="page">FAQ</a>
-          <a href="../download">Download</a>
-        </nav>
-        <nav class="footer-group" aria-label="Project">
-          <h2>Project</h2>
-          <a href="https://github.com/sahaya-savari/5g-guard">GitHub <span aria-hidden="true">&#8599;</span></a>
-          <a href="https://gitlab.com/sahaya-savari/5g-guard">GitLab <span aria-hidden="true">&#8599;</span></a>
-          <a href="../project">Contribute &amp; support</a>
-        </nav>
-        <nav class="footer-group" aria-label="About and legal">
-          <h2>About &amp; legal</h2>
-          <a href="../privacy">Privacy Policy</a>
-          <a href="../terms">Terms and Conditions</a>
-          <a href="../license">MIT License</a>
-        </nav>
+        <div class="footer-brand"><a class="wordmark" href="../"><img src="../assets/app-icon.png" alt="" width="36" height="36">5G Guard</a><p>Free, open-source Android monitor for sustained 5G-to-4G drops, stability analytics, and local data budgets.</p></div>
+        <nav class="footer-group" aria-label="Product"><h2>Product</h2><a href="../features">Features</a><a href="../faq" aria-current="page">FAQ</a><a href="../download">Download v2.0.1</a><a href="https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.1">Official release <span aria-hidden="true">&#8599;</span></a></nav>
+        <nav class="footer-group" aria-label="Project"><h2>Project</h2><a href="https://github.com/sahaya-savari/5g-guard">GitHub <span aria-hidden="true">&#8599;</span></a><a href="https://gitlab.com/sahaya-savari/5g-guard">GitLab <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/sahaya-savari/5g-guard/blob/main/CONTRIBUTING.md">Contribution guide <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/sahaya-savari/5g-guard/blob/main/SECURITY.md">Security reporting <span aria-hidden="true">&#8599;</span></a><a href="../project">Support &amp; sponsors</a></nav>
+        <nav class="footer-group" aria-label="About and legal"><h2>About &amp; legal</h2><a href="../privacy">Privacy Policy</a><a href="../terms">Terms and Conditions</a><a href="../license">MIT License</a></nav>
       </div>
-      <div class="footer-bottom">
-        <p>&copy; 2026 <a href="https://github.com/sahaya-savari">Sahaya Savari F</a></p>
-        <p class="footer-status"><span aria-hidden="true"></span>No ads &middot; No tracking</p>
-      </div>
+      <div class="footer-bottom"><p>&copy; 2026 Maintainer: <a href="https://github.com/sahaya-savari">Sahaya Savari F</a></p><p class="footer-status"><span aria-hidden="true"></span>No ads - No tracking</p></div>
     </div>
   </footer>
 </body>

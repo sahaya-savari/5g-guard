@@ -1,0 +1,259 @@
+"""Reusable local verification for the 5G Guard static website.
+
+Runs build_website.py, serves build/website-dist with GitHub Pages-style 404
+handling, verifies clean URLs, nested 404s, keyboard skip-link focus,
+copy-checksum interaction, 10 responsive viewport widths, and external release links.
+"""
+
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "build" / "website-dist"
+ROUTES = ["/", "/features/", "/download/", "/faq/", "/privacy/", "/terms/", "/license/", "/project/"]
+WIDTHS = [320, 360, 375, 390, 412, 768, 1024, 1280, 1440, 1920]
+
+
+def find_chrome():
+    candidates = [
+        os.environ.get("CHROME_BIN", ""),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        shutil.which("google-chrome") or "",
+        shutil.which("chromium") or "",
+    ]
+    for path in candidates:
+        if path and Path(path).is_file():
+            return path
+    raise RuntimeError("No Chrome/Chromium binary found for headless verification")
+
+
+class PagesHandler(SimpleHTTPRequestHandler):
+    def send_error(self, code, message=None, explain=None):
+        if code == 404:
+            page_404 = Path(self.directory) / "404.html"
+            if page_404.is_file():
+                body = page_404.read_bytes()
+                self.send_response(404)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+        super().send_error(code, message, explain)
+
+    def log_message(self, format, *args):
+        pass
+
+
+class CDPClient:
+    def __init__(self, ws_url):
+        rest = ws_url[5:]
+        host_port, path = rest.split("/", 1)
+        host, port = host_port.split(":")
+        self.sock = socket.create_connection((host, int(port)), timeout=10)
+        import base64
+        key = base64.b64encode(os.urandom(16)).decode()
+        req = (
+            f"GET /{path} HTTP/1.1\r\nHost: {host_port}\r\nUpgrade: websocket\r\n"
+            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        )
+        self.sock.sendall(req.encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            buf += self.sock.recv(4096)
+        self.seq = 0
+        self.events = []
+
+    def _send(self, text):
+        data = text.encode("utf-8")
+        mask = os.urandom(4)
+        header = bytearray([0x81])
+        n = len(data)
+        if n < 126:
+            header.append(0x80 | n)
+        elif n < 65536:
+            header.append(0x80 | 126)
+            header.extend(struct.pack("!H", n))
+        else:
+            header.append(0x80 | 127)
+            header.extend(struct.pack("!Q", n))
+        header.extend(mask)
+        self.sock.sendall(bytes(header) + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def _recv_exact(self, n):
+        out = bytearray()
+        while len(out) < n:
+            chunk = self.sock.recv(n - len(out))
+            if not chunk:
+                raise EOFError("WebSocket closed")
+            out.extend(chunk)
+        return bytes(out)
+
+    def _recv(self):
+        while True:
+            b1, b2 = self._recv_exact(2)
+            opcode = b1 & 0x0F
+            length = b2 & 0x7F
+            if length == 126:
+                length = struct.unpack("!H", self._recv_exact(2))[0]
+            elif length == 127:
+                length = struct.unpack("!Q", self._recv_exact(8))[0]
+            payload = self._recv_exact(length)
+            if opcode == 0x8:
+                raise EOFError("WebSocket close frame")
+            if opcode == 0x9:
+                continue
+            if opcode == 0x1:
+                return payload.decode("utf-8")
+
+    def call(self, method, params=None):
+        self.seq += 1
+        mid = self.seq
+        self._send(json.dumps({"id": mid, "method": method, "params": params or {}}))
+        while True:
+            msg = json.loads(self._recv())
+            if msg.get("id") == mid:
+                if "error" in msg:
+                    raise RuntimeError(msg["error"])
+                return msg.get("result", {})
+            if "method" in msg:
+                self.events.append(msg)
+
+    def close(self):
+        self.sock.close()
+
+
+def verify_external_links():
+    meta = json.loads((ROOT / "release-metadata.json").read_text(encoding="utf-8"))
+    for key in ("releaseUrl", "apkUrl", "aabUrl", "checksumsUrl"):
+        req = urllib.request.Request(meta[key], method="HEAD", headers={"User-Agent": "5g-guard-verify"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status >= 400:
+                raise AssertionError(f"{key} returned HTTP {resp.status}")
+    api_url = f"https://api.github.com/repos/sahaya-savari/5g-guard/releases/tags/{meta['tag']}"
+    api_req = urllib.request.Request(api_url, headers={"Accept": "application/vnd.github+json", "User-Agent": "5g-guard-verify"})
+    rel = json.loads(urllib.request.urlopen(api_req, timeout=15).read().decode("utf-8"))
+    assert rel.get("draft") is False and rel.get("prerelease") is False, "Release must be stable non-draft"
+    assets = {a["name"]: a for a in rel.get("assets", [])}
+    assert assets["5g-guard.apk"]["size"] == meta["apkSizeBytes"]
+    assert assets["5g-guard.aab"]["size"] == meta["aabSizeBytes"]
+    assert assets["5g-guard.apk"].get("digest") == f"sha256:{meta['apkSha256']}"
+    assert assets["5g-guard.aab"].get("digest") == f"sha256:{meta['aabSha256']}"
+    print("EXTERNAL_RELEASE_LINKS: OK (4/4 + Release API sizes & digests match)")
+
+
+def main():
+    subprocess.run([sys.executable, str(ROOT / "tools" / "build_website.py")], check=True)
+    verify_external_links()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(PagesHandler, directory=str(DIST)))
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    # Check nested 404 over HTTP directly
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/nonexistent/nested/route/", timeout=5)
+        raise AssertionError("Expected HTTP 404 for nested invalid path")
+    except urllib.error.HTTPError as err:
+        assert err.code == 404
+        body = err.read().decode("utf-8")
+        assert '<base href="https://sahaya-savari.github.io/5g-guard/">' in body
+        assert "Page not found." in body
+    print("NESTED_404_HTTP: OK (404 + <base> verified)")
+
+    chrome_bin = find_chrome()
+    with tempfile.TemporaryDirectory(prefix="5g_guard_web_") as tmp:
+        dbg_port = 9231
+        proc = subprocess.Popen(
+            [chrome_bin, "--headless=new", f"--remote-debugging-port={dbg_port}",
+             f"--user-data-dir={tmp}", "--disable-gpu", "--no-sandbox", "about:blank"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        try:
+            ws_url = None
+            for _ in range(30):
+                try:
+                    targets = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{dbg_port}/json", timeout=1).read())
+                    ws_url = next(t["webSocketDebuggerUrl"] for t in targets if t.get("type") == "page")
+                    break
+                except Exception:
+                    time.sleep(0.2)
+            assert ws_url, "Chrome CDP failed to start"
+            cdp = CDPClient(ws_url)
+            cdp.call("Page.enable")
+            cdp.call("Runtime.enable")
+
+            overflows = []
+            broken_imgs = []
+            for route in ROUTES:
+                cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}{route}"})
+                time.sleep(0.35)
+                if route != "/":
+                    loc = cdp.call("Runtime.evaluate", {"expression": "location.pathname", "returnByValue": True})["result"]["value"]
+                    assert not loc.endswith("/"), f"clean-url.js did not normalize {route}: {loc}"
+                for w in WIDTHS:
+                    cdp.call("Emulation.setDeviceMetricsOverride", {
+                        "width": w, "height": 844, "deviceScaleFactor": 1, "mobile": w < 768
+                    })
+                    time.sleep(0.06)
+                    res = cdp.call("Runtime.evaluate", {
+                        "expression": "JSON.stringify({sw: document.documentElement.scrollWidth, iw: window.innerWidth, broken: [...document.images].filter(i => i.complete && i.naturalWidth === 0).map(i => i.src)})",
+                        "returnByValue": True,
+                    })
+                    info = json.loads(res["result"]["value"])
+                    if info["sw"] > info["iw"]:
+                        overflows.append((route, w, info["sw"], info["iw"]))
+                    if info["broken"]:
+                        broken_imgs.append((route, w, info["broken"]))
+
+            assert not overflows, f"Overflows detected: {overflows}"
+            assert not broken_imgs, f"Broken images: {broken_imgs}"
+            print(f"RESPONSIVE_AND_CLEAN_URLS: OK ({len(ROUTES)} routes x {len(WIDTHS)} widths = {len(ROUTES)*len(WIDTHS)} checks)")
+
+            # Keyboard Tab -> skip-link focus on /
+            cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            time.sleep(0.3)
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
+            focused_cls = cdp.call("Runtime.evaluate", {"expression": "document.activeElement ? document.activeElement.className : ''", "returnByValue": True})["result"]["value"]
+            assert focused_cls == "skip-link", f"Expected first Tab to focus skip-link, got {focused_cls!r}"
+            print("KEYBOARD_SKIP_LINK: OK")
+
+            # Copy SHA-256 button on /download/
+            cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/download/"})
+            time.sleep(0.3)
+            cdp.call("Runtime.evaluate", {"expression": "document.querySelector('[data-copy-target]').click()"})
+            time.sleep(0.1)
+            msg = cdp.call("Runtime.evaluate", {"expression": "document.getElementById('copy-status').textContent", "returnByValue": True})["result"]["value"]
+            assert msg in ("APK SHA-256 copied to clipboard.", "Select and copy the SHA-256 text above.")
+            print(f"COPY_SHA256_INTERACTION: OK ({msg})")
+
+            js_errors = [
+                e for e in cdp.events
+                if e.get("method") == "Runtime.exceptionThrown"
+            ]
+            assert not js_errors, f"JS errors: {js_errors}"
+            print("CONSOLE_JS_ERRORS: 0")
+            cdp.close()
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

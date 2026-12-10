@@ -12,9 +12,9 @@
 - [x] Website static build (`python tools/build_website.py`, `8 pages, 15 files`, updated download page for `v2.0.1`)
 - [x] Local release signing workflow (`.github/workflows/release.yml` runs non-secret tag verification; signing keys stay strictly local)
 
-## Production Release Gates (Only After Explicit User Approval)
+## Production Release Gates (Completed for `v2.0.1`)
 
-- [ ] Rotate keystore/key passwords if desired and configure the 4 GitHub Actions secrets.
-- [ ] Merge/sync verified `polish/v2.0.0-ux` to `main`, push to GitHub and GitLab, and verify CI passes.
-- [ ] Push `v2.0.1` release tag (preserving historical `v1.0.0` and `v2.0.0` tags) and verify GitHub Release + GitLab Release artifacts (`5g-guard.apk`, `5g-guard.aab`, `SHA256SUMS.txt`).
-- [ ] Deploy updated website (`website/download/index.html`) and verify public downloads and in-app updater compatibility.
+- [x] Rotate keystore/key passwords safely locally while preserving the signing certificate (`02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`).
+- [x] Merge verified source to `main` (`b0b6049674e0ff280731551c8803b503798e66fa`), push to GitHub and GitLab, and verify CI passes.
+- [x] Push `v2.0.1` release tag (preserving historical `v1.0.0` and `v2.0.0` tags) and publish GitHub Release `5G Guard v2.0.1` with `5g-guard.apk`, `5g-guard.aab`, and `SHA256SUMS.txt`.
+- [x] Deploy updated website (`website/download/index.html`) and verify public downloads and checksums (`ee571384fdcc9fb8886d83fdb560f22a1a93bb38b4d92f9347336de9455cc59a`).

@@ -5,6 +5,8 @@ from pathlib import Path
 from shutil import copyfile
 from urllib.parse import unquote, urljoin, urlsplit
 import argparse
+import json
+import re
 import xml.etree.ElementTree as ET
 
 
@@ -21,8 +23,16 @@ PAGES = {
     "license/index.html": "license/",
     "project/index.html": "project/",
 }
-FILES = {*PAGES, "styles.css", "clean-url.js", "sitemap.xml", "privacy.html", "terms.html",
-         "assets/app-icon.png", "assets/mit-license.txt"}
+SCREENSHOTS = {
+    "assets/screenshots/home-monitoring.webp",
+    "assets/screenshots/activity-overview.webp",
+    "assets/screenshots/app-data-usage.webp",
+    "assets/screenshots/incident-history.webp",
+    "assets/screenshots/speed-test.webp",
+    "assets/screenshots/settings-dark.webp",
+}
+FILES = {*PAGES, *SCREENSHOTS, "styles.css", "clean-url.js", "sitemap.xml", "robots.txt", "404.html",
+         "privacy.html", "terms.html", "assets/app-icon.png", "assets/social-preview.png", "assets/mit-license.txt"}
 
 
 class Page(HTMLParser):
@@ -79,6 +89,54 @@ def validate():
     sitemap = ET.parse(SOURCE / "sitemap.xml").getroot()
     if {node.text for node in sitemap.findall(".//{*}loc")} != expected_urls:
         raise ValueError("Sitemap URLs do not match the page canonicals")
+
+    meta_file = ROOT / "release-metadata.json"
+    if not meta_file.is_file():
+        raise ValueError("Missing mandatory release-metadata.json")
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    required_str = (
+        "productName", "packageId", "versionName", "tag", "releaseDate", "minAndroid",
+        "license", "maintainer", "sourceCommit", "githubRepo", "gitlabRepo", "websiteUrl",
+        "releaseUrl", "apkUrl", "aabUrl", "checksumsUrl", "apkSizeDisplay", "aabSizeDisplay",
+        "apkSha256", "aabSha256", "certSha256",
+    )
+    for field in required_str:
+        if not isinstance(meta.get(field), str) or not meta[field].strip():
+            raise ValueError(f"release-metadata.json invalid or missing string field: {field}")
+    for int_field in ("versionCode", "targetSdk", "apkSizeBytes", "aabSizeBytes"):
+        if not isinstance(meta.get(int_field), int) or meta[int_field] <= 0:
+            raise ValueError(f"release-metadata.json invalid integer field: {int_field}")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", meta["releaseDate"]):
+        raise ValueError("release-metadata.json releaseDate must be YYYY-MM-DD")
+    for url_field in ("websiteUrl", "releaseUrl", "apkUrl", "aabUrl", "checksumsUrl"):
+        if not meta[url_field].startswith("https://"):
+            raise ValueError(f"release-metadata.json {url_field} must use https://")
+    for hex_field in ("apkSha256", "aabSha256", "certSha256"):
+        if not re.fullmatch(r"[0-9a-f]{64}", meta[hex_field]):
+            raise ValueError(f"release-metadata.json {hex_field} must be 64-char lowercase hex")
+    if meta["tag"] != f"v{meta['versionName']}":
+        raise ValueError("release-metadata.json tag must match v<versionName>")
+
+    dl_text = (SOURCE / "download/index.html").read_text(encoding="utf-8")
+    home_text = (SOURCE / "index.html").read_text(encoding="utf-8")
+    readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
+    for key in ("versionName", "apkUrl", "apkSha256", "aabSha256", "certSha256", "apkSizeDisplay", "aabSizeDisplay"):
+        val = str(meta[key])
+        if val not in dl_text:
+            raise ValueError(f"download/index.html missing release-metadata {key}: {val}")
+    for key in ("versionName", "apkUrl", "apkSha256", "aabSha256", "certSha256"):
+        val = str(meta[key])
+        if val not in readme_text:
+            raise ValueError(f"README.md missing release-metadata {key}: {val}")
+    if str(meta["apkUrl"]) not in home_text or str(meta["versionName"]) not in home_text:
+        raise ValueError("index.html missing current release-metadata version/apkUrl")
+
+    not_found = (SOURCE / "404.html").read_text(encoding="utf-8")
+    if f'<base href="{BASE}">' not in not_found:
+        raise ValueError("404.html must include project-root <base> tag for nested GitHub Pages paths")
+    robots = (SOURCE / "robots.txt").read_text(encoding="utf-8")
+    if f"Sitemap: {BASE}sitemap.xml" not in robots:
+        raise ValueError("robots.txt missing expected Sitemap directive")
 
 
 def main():

@@ -4,7 +4,7 @@ This document tracks what has **not** been verified on real hardware yet and wha
 
 ---
 
-## 1. Current Local Verification Gate (`polish/v2.0.0-ux`, v2.0.1 `versionCode 12`)
+## 1. Current Release Verification Gate (`main`, v2.0.1 `versionCode 12`)
 
 - Unit & regression tests: `64/64` across `25` classes; Android Lint: `0` errors, `0` warnings; Emulator instrumentation (`Medium_Phone_API_37.0`): `MainActivityInstrumentationTest` `4/4` passed on the `v2.0.1` (`versionCode 12`) build.
 - Signed `5g-guard.apk` (`2,881,670` bytes, SHA-256 `ee571384fdcc9fb8886d83fdb560f22a1a93bb38b4d92f9347336de9455cc59a`) and `5g-guard.aab` (`1,136,762` bytes, SHA-256 `702a077371f7c8edfcd579c95802427bef7cdd0ad78da734446f48fffbcc7534`) verified locally with `CN=5G Guard Release` (`02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`).

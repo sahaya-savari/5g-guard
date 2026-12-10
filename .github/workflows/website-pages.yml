@@ -3,7 +3,7 @@ name: 5G Guard website
 on:
   push:
     branches: [main]
-    paths: ['website/**', 'tools/build_website.py', '.github/workflows/website-pages.yml']
+    paths: ['website/**', 'tools/build_website.py', 'release-metadata.json', '.github/workflows/website-pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,12 +22,45 @@ jobs:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - uses: actions/configure-pages@v5
-      - name: Build and verify static site
+      - name: Build and verify static site and release metadata
         run: python3 tools/build_website.py
+      - name: Verify published GitHub Release and checksums via Release API
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          meta = json.load(open("release-metadata.json", encoding="utf-8"))
+          repo = os.environ["GITHUB_REPOSITORY"]
+          api_url = f"https://api.github.com/repos/{repo}/releases/tags/{meta['tag']}"
+          req = urllib.request.Request(api_url, headers={
+              "Accept": "application/vnd.github+json",
+              "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+              "User-Agent": "5g-guard-website-gate",
+          })
+          rel = json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))
+          assert rel.get("draft") is False, f"Release {meta['tag']} is a draft"
+          assert rel.get("prerelease") is False, f"Release {meta['tag']} is a prerelease"
+          assert rel.get("tag_name") == meta["tag"], f"Unexpected tag: {rel.get('tag_name')}"
+          assets = {a["name"]: a for a in rel.get("assets", [])}
+          for name in ("5g-guard.apk", "5g-guard.aab", "SHA256SUMS.txt"):
+              assert name in assets, f"Missing release asset: {name}"
+          assert assets["5g-guard.apk"]["size"] == meta["apkSizeBytes"], "APK size mismatch"
+          assert assets["5g-guard.aab"]["size"] == meta["aabSizeBytes"], "AAB size mismatch"
+          assert assets["5g-guard.apk"].get("digest") == f"sha256:{meta['apkSha256']}", "APK API digest mismatch"
+          assert assets["5g-guard.aab"].get("digest") == f"sha256:{meta['aabSha256']}", "AAB API digest mismatch"
+          sums_req = urllib.request.Request(assets["SHA256SUMS.txt"]["browser_download_url"],
+                                            headers={"User-Agent": "5g-guard-website-gate"})
+          sums = urllib.request.urlopen(sums_req, timeout=20).read().decode("utf-8")
+          assert f"{meta['apkSha256']}  5g-guard.apk" in sums, "APK SHA-256 missing in SHA256SUMS.txt"
+          assert f"{meta['aabSha256']}  5g-guard.aab" in sums, "AAB SHA-256 missing in SHA256SUMS.txt"
+          print(f"Verified published release {meta['tag']} ({len(assets)} assets, sizes & SHA256SUMS.txt match)")
+          PY
       - uses: actions/upload-pages-artifact@v4
         with:
           path: build/website-dist
