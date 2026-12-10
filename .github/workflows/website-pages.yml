@@ -61,7 +61,7 @@ jobs:
           assert f"{meta['aabSha256']}  5g-guard.aab" in sums, "AAB SHA-256 missing in SHA256SUMS.txt"
           print(f"Verified published release {meta['tag']} ({len(assets)} assets, sizes & SHA256SUMS.txt match)")
           PY
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: build/website-dist
       - uses: actions/deploy-pages@v4
