@@ -6,12 +6,11 @@
 - [x] Emulator instrumentation tests pass on `Medium_Phone_API_37.0` (`MainActivityInstrumentationTest` **4/4**)
 - [x] Android Lint passes with **0 errors, 0 warnings** (`.\gradlew.bat lintDebug`)
 - [x] Signed release APK & AAB build (`.\gradlew.bat -PrequireReleaseSigning=true assembleRelease bundleRelease`)
-  - `app-release.apk`: `2,881,674` bytes, SHA-256 `6E049842B4AD53365949916C9A50B11D8194FE632D6E13E1E653A320DD8AABF1`
-  - `app-release.aab`: `1,136,756` bytes, SHA-256 `71F289B3FC1EB59F80DD0A6DB3D3E7ADCA60E1EC789585FFB69260A368E54336`
-- [x] Sanitized source export gate (`python tools/verify_and_package_source.py`, 164 files, verified zero `keystore.properties` / secrets)
-- [x] Website static build (`python tools/build_website.py`, `8 pages, 15 files`, updated download page for `v2.0.1`, local only)
-- [x] In-place release candidate install on `CPH2569` (`com.guard5g`, `versionCode 12`, `versionName 2.0.1`, matching `base.apk` SHA-256, zero QA packages)
-- [ ] Configure the 4 GitHub release signing secrets (`GUARD_KEYSTORE_BASE64`, `GUARD_KEYSTORE_PASSWORD`, `GUARD_KEY_ALIAS`, `GUARD_KEY_PASSWORD`) in repository settings (`0` currently configured)
+  - `5g-guard.apk`: `2,881,670` bytes, SHA-256 `ee571384fdcc9fb8886d83fdb560f22a1a93bb38b4d92f9347336de9455cc59a`
+  - `5g-guard.aab`: `1,136,762` bytes, SHA-256 `702a077371f7c8edfcd579c95802427bef7cdd0ad78da734446f48fffbcc7534`
+- [x] Sanitized source export gate (`python tools/verify_and_package_source.py`, 161 files, verified zero `keystore.properties` / secrets)
+- [x] Website static build (`python tools/build_website.py`, `8 pages, 15 files`, updated download page for `v2.0.1`)
+- [x] Local release signing workflow (`.github/workflows/release.yml` runs non-secret tag verification; signing keys stay strictly local)
 
 ## Production Release Gates (Only After Explicit User Approval)
 

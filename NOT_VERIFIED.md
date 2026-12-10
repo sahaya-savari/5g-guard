@@ -7,7 +7,7 @@ This document tracks what has **not** been verified on real hardware yet and wha
 ## 1. Current Local Verification Gate (`polish/v2.0.0-ux`, v2.0.1 `versionCode 12`)
 
 - Unit & regression tests: `64/64` across `25` classes; Android Lint: `0` errors, `0` warnings; Emulator instrumentation (`Medium_Phone_API_37.0`): `MainActivityInstrumentationTest` `4/4` passed on the `v2.0.1` (`versionCode 12`) build.
-- Signed `app-release.apk` (`2,881,674` bytes, SHA-256 `6E049842B4AD53365949916C9A50B11D8194FE632D6E13E1E653A320DD8AABF1`) and `app-release.aab` (`1,136,756` bytes, SHA-256 `71F289B3FC1EB59F80DD0A6DB3D3E7ADCA60E1EC789585FFB69260A368E54336`) verified locally; `app-release.apk` installed in-place on `CPH2569` with matching `base.apk` SHA-256 (`versionCode=12`, `versionName=2.0.1`).
+- Signed `5g-guard.apk` (`2,881,670` bytes, SHA-256 `ee571384fdcc9fb8886d83fdb560f22a1a93bb38b4d92f9347336de9455cc59a`) and `5g-guard.aab` (`1,136,762` bytes, SHA-256 `702a077371f7c8edfcd579c95802427bef7cdd0ad78da734446f48fffbcc7534`) verified locally with `CN=5G Guard Release` (`02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`).
 - Historical checkpoints: `CPH2569` screenshot suite (`01_home` through `09_themes_landscape`, including `04_app_data_usage/01-06` with Usage Access loaded) was captured on `6C904B12...`, and `VisualAuditCaptureTest` (`2/2`) passed on `Medium_Phone_API_37.0` at an earlier checkpoint.
 - Remaining field-only hardware/carrier scenarios are listed below.
 
