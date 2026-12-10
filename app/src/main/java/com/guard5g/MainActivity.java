@@ -44,6 +44,7 @@ public final class MainActivity extends Activity {
     private LinearLayout page;
     private int tab, generation;
     private boolean showingAbout;
+    private boolean shownScrollHintInRender;
     private ScrollView currentScroll;
     private int pendingScrollRestore = -1;
     private int settingsScroll;
@@ -182,6 +183,7 @@ public final class MainActivity extends Activity {
 
     private void render() {
         generation++;
+        shownScrollHintInRender = false;
         String nextRoute = route();
         int previousScroll = scrollToTools ? 0
                 : nextRoute.equals(currentRoute) && currentScroll != null ? currentScroll.getScrollY() : scrollPositions.getOrDefault(nextRoute, 0);
@@ -1373,7 +1375,10 @@ public final class MainActivity extends Activity {
             scroller.setFillViewport(true);
             scroller.addView(track, new FrameLayout.LayoutParams(-2, -2));
             parent.addView(scroller, new LinearLayout.LayoutParams(-1, -2));
-            label(parent, getString(R.string.scroll_options_hint), 12, muted, false);
+            if (!shownScrollHintInRender) {
+                shownScrollHintInRender = true;
+                label(parent, getString(R.string.scroll_options_hint), 12, muted, false);
+            }
             if (selectedView != null) {
                 Button target = selectedView;
                 scroller.post(() -> scroller.smoothScrollTo(Math.max(0, target.getLeft() - dp(16)), 0));
@@ -2079,11 +2084,15 @@ public final class MainActivity extends Activity {
 
     private void budget() {
         var prefs = GuardService.settings(this);
+        ScrollView scroll = new ScrollView(this);
         LinearLayout form = column();
-        form.setPadding(dp(24), 0, dp(24), 0);
+        form.setPadding(dp(20), dp(10), dp(20), dp(4));
+        scroll.addView(form);
         label(form, getString(R.string.polish_065), 14, muted, false);
         EditText daily = new EditText(this);
-        daily.setHint(getString(R.string.polish_061));
+        daily.setHint(getString(R.string.polish_062));
+        daily.setSingleLine(false);
+        daily.setContentDescription(getString(R.string.polish_065));
         daily.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         long legacy = prefs.getLong("budgetMb", 0);
         boolean legacyDaily = prefs.getBoolean("budgetDaily", true);
@@ -2092,20 +2101,24 @@ public final class MainActivity extends Activity {
         form.addView(daily);
         label(form, getString(R.string.polish_066), 14, muted, false);
         EditText monthly = new EditText(this);
-        monthly.setHint(getString(R.string.polish_061));
+        monthly.setHint(getString(R.string.polish_062));
+        monthly.setSingleLine(false);
+        monthly.setContentDescription(getString(R.string.polish_066));
         monthly.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         long monthlyValue = prefs.getLong("budgetMonthlyMb", legacyDaily ? 0 : legacy);
         if (monthlyValue > 0) monthly.setText(String.format(java.util.Locale.getDefault(), "%d", monthlyValue));
         form.addView(monthly);
         label(form, getString(R.string.polish_067), 14, muted, false);
         EditText day = new EditText(this);
-        day.setHint(getString(R.string.polish_068));
+        day.setHint("1 - 31");
+        day.setSingleLine(false);
+        day.setContentDescription(getString(R.string.polish_067));
         day.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         day.setText(String.format(java.util.Locale.getDefault(), "%d", prefs.getInt("resetDay", 1)));
         form.addView(day);
         label(form, "80% and 100% reminders are checked every 15 minutes while monitoring is on and Usage Access is enabled. Budgets warn only; Android controls hard limits. Totals can be delayed and may combine SIMs.", 14, muted, false);
         AlertDialog dialog = UiComponents.showThemed(UiComponents.dialogBuilder(this, currentPalette)
-                .setTitle(getString(R.string.polish_060)).setView(form)
+                .setTitle(getString(R.string.polish_060)).setView(scroll)
                 .setPositiveButton(getString(R.string.polish_055), null).setNegativeButton(getString(R.string.polish_054), null)
                 .setNeutralButton(getString(R.string.polish_056), (d, w) -> removeBudgets(prefs)), currentPalette);
         dialog.setOnDismissListener(ignored -> render());
@@ -2984,15 +2997,6 @@ public final class MainActivity extends Activity {
 
     @android.annotation.SuppressLint("ApplySharedPref")
     private void applyBackup(BackupManager.BackupData data, boolean replace) {
-        String message;
-        BackupManager.ValidatedRestore validated;
-        try {
-            validated = BackupManager.validateForRestore(data);
-        } catch (RuntimeException error) {
-            String err = error.getMessage() == null ? "Invalid backup data" : error.getMessage();
-            runOnUiThread(() -> Toast.makeText(this, "Restore rejected: " + err, Toast.LENGTH_LONG).show());
-            return;
-        }
         var prefs = GuardService.settings(this);
         var history = History.get(this);
         java.util.Map<String, ?> prevPrefs = new java.util.LinkedHashMap<>(prefs.getAll());
@@ -3004,50 +3008,70 @@ public final class MainActivity extends Activity {
         var prevSims = history.knownSims();
         var prevClock = history.clockStateForBackup();
 
-        try {
-            history.restoreFull(
-                    data.events(), data.observations(), data.gaps(),
-                    data.speedTests(), data.simLabels(), data.clockState(), replace);
-            var editor = prefs.edit();
-            if (replace) {
-                for (String key : prevPrefs.keySet()) {
-                    if (BackupManager.isAllowedPreferenceKey(key)) editor.remove(key);
-                }
+        BackupManager.RestoreOutcome outcome = BackupManager.executeRestore(data, replace, new BackupManager.RestoreStorage() {
+            @Override
+            public void restoreDatabase(BackupManager.BackupData incoming, boolean isReplace) {
+                history.restoreFull(incoming.events(), incoming.observations(), incoming.gaps(),
+                        incoming.speedTests(), incoming.simLabels(), incoming.clockState(), isReplace);
             }
-            for (var entry : validated.typedPreferences().entrySet()) {
-                Object val = entry.getValue();
-                if (val instanceof Boolean b) editor.putBoolean(entry.getKey(), b);
-                else if (val instanceof Integer iv) editor.putInt(entry.getKey(), iv);
-                else if (val instanceof Long lv) editor.putLong(entry.getKey(), lv);
-                else if (val instanceof String sv) editor.putString(entry.getKey(), sv);
-            }
-            if (!editor.commit()) throw new IllegalStateException("Failed to save preferences.");
-            boolean budgetsOk = replace
-                    ? AppBudgetStore.replaceAllSync(this, validated.appBudgets())
-                    : AppBudgetStore.mergeSync(this, validated.appBudgets());
-            if (!budgetsOk) throw new IllegalStateException("Failed to save application budgets.");
-            message = replace ? "Backup restored (replaced)" : "Backup merged";
-        } catch (RuntimeException error) {
-            try {
+
+            @Override
+            public void rollbackDatabase() {
                 history.restoreFull(prevEvents, prevObs, prevGaps, prevSpeed, prevSims, prevClock, true);
+            }
+
+            @Override
+            public boolean commitPreferences(java.util.Map<String, Object> typedPrefs, boolean isReplace) {
+                var editor = prefs.edit();
+                if (isReplace) {
+                    for (String key : prevPrefs.keySet()) {
+                        if (BackupManager.isAllowedPreferenceKey(key)) editor.remove(key);
+                    }
+                }
+                for (var entry : typedPrefs.entrySet()) {
+                    Object val = entry.getValue();
+                    if (val instanceof Boolean b) editor.putBoolean(entry.getKey(), b);
+                    else if (val instanceof Integer iv) editor.putInt(entry.getKey(), iv);
+                    else if (val instanceof Long lv) editor.putLong(entry.getKey(), lv);
+                    else if (val instanceof String sv) editor.putString(entry.getKey(), sv);
+                }
+                return editor.commit();
+            }
+
+            @Override
+            public boolean rollbackPreferences() {
                 var rb = prefs.edit().clear();
                 for (var e : prevPrefs.entrySet()) {
+                    if ("restoreInProgress".equals(e.getKey())) continue;
                     Object v = e.getValue();
                     if (v instanceof Boolean b) rb.putBoolean(e.getKey(), b);
                     else if (v instanceof Integer iv) rb.putInt(e.getKey(), iv);
                     else if (v instanceof Long lv) rb.putLong(e.getKey(), lv);
                     else if (v instanceof String sv) rb.putString(e.getKey(), sv);
                 }
-                rb.commit();
-                AppBudgetStore.replaceAllSync(this, prevBudgets);
-                message = "Restore failed; existing data preserved";
-            } catch (RuntimeException rollbackError) {
-                message = "Restore failed; partial rollback error";
+                return rb.commit();
             }
-        }
-        String outcome = message;
+
+            @Override
+            public boolean commitBudgets(java.util.List<AppBudgetStore.AppBudget> budgets, boolean isReplace) {
+                return isReplace
+                        ? AppBudgetStore.replaceAllSync(MainActivity.this, budgets)
+                        : AppBudgetStore.mergeSync(MainActivity.this, budgets);
+            }
+
+            @Override
+            public boolean rollbackBudgets() {
+                return AppBudgetStore.replaceAllSync(MainActivity.this, prevBudgets);
+            }
+
+            @Override
+            public void setRestoreInProgress(boolean inProgress) {
+                if (inProgress) prefs.edit().putBoolean("restoreInProgress", true).commit();
+                else prefs.edit().remove("restoreInProgress").commit();
+            }
+        });
         runOnUiThread(() -> {
-            Toast.makeText(this, outcome, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, outcome.message(), Toast.LENGTH_LONG).show();
             render();
         });
     }

@@ -58,14 +58,12 @@
   <string name="polish_058">Set app budget</string>
   <string name="polish_059">App info</string>
   <string name="polish_060">Mobile data budget</string>
-  <string name="polish_061">Leave blank to disable</string>
   <string name="polish_062">0 or blank = off</string>
   <string name="polish_063">Daily mobile limit - decimal MB</string>
   <string name="polish_064">Monthly mobile limit - decimal MB</string>
   <string name="polish_065">Daily mobile budget - decimal MB</string>
   <string name="polish_066">Monthly mobile budget - decimal MB</string>
   <string name="polish_067">Billing-cycle reset day (1 to 31)</string>
-  <string name="polish_068">Monthly reset day (1 to 31)</string>
   <string name="polish_069">Select LibreSpeed server</string>
   <string name="polish_070">Network settings</string>
   <string name="polish_071">Open network settings</string>

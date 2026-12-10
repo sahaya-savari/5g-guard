@@ -375,6 +375,57 @@ public final class BackupManager {
         }
     }
 
+    public interface RestoreStorage {
+        void restoreDatabase(BackupData data, boolean replace);
+        void rollbackDatabase();
+        boolean commitPreferences(Map<String, Object> typedPrefs, boolean replace);
+        boolean rollbackPreferences();
+        boolean commitBudgets(List<AppBudgetStore.AppBudget> budgets, boolean replace);
+        boolean rollbackBudgets();
+        void setRestoreInProgress(boolean inProgress);
+    }
+
+    public record RestoreOutcome(boolean success, String message) { }
+
+    /**
+     * Validates the backup before any mutation, marks a durable in-progress journal,
+     * applies DB -> Preferences -> Budgets, and verifies every rollback step on failure.
+     */
+    public static RestoreOutcome executeRestore(BackupData data, boolean replace, RestoreStorage storage) {
+        ValidatedRestore validated;
+        try {
+            validated = validateForRestore(data);
+        } catch (RuntimeException error) {
+            String err = error.getMessage() == null ? "Invalid backup data" : error.getMessage();
+            return new RestoreOutcome(false, "Restore rejected: " + err);
+        }
+        storage.setRestoreInProgress(true);
+        try {
+            storage.restoreDatabase(data, replace);
+            if (!storage.commitPreferences(validated.typedPreferences(), replace)) {
+                throw new IllegalStateException("Failed to save preferences.");
+            }
+            if (!storage.commitBudgets(validated.appBudgets(), replace)) {
+                throw new IllegalStateException("Failed to save application budgets.");
+            }
+            storage.setRestoreInProgress(false);
+            return new RestoreOutcome(true, replace ? "Backup restored (replaced)" : "Backup merged");
+        } catch (RuntimeException error) {
+            try {
+                storage.rollbackDatabase();
+                boolean prefsRestored = storage.rollbackPreferences();
+                boolean budgetsRestored = storage.rollbackBudgets();
+                if (!prefsRestored || !budgetsRestored) {
+                    return new RestoreOutcome(false, "Restore failed; rollback incomplete");
+                }
+                storage.setRestoreInProgress(false);
+                return new RestoreOutcome(false, "Restore failed; existing data preserved");
+            } catch (RuntimeException rollbackError) {
+                return new RestoreOutcome(false, "Restore failed; rollback incomplete");
+            }
+        }
+    }
+
     public static Preview preview(BackupData data) {
         int stCount = data.speedTests() == null ? 0 : data.speedTests().size();
         int simCount = data.simLabels() == null ? 0 : data.simLabels().size();

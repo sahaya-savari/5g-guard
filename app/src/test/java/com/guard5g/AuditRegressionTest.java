@@ -159,4 +159,39 @@ public final class AuditRegressionTest {
                 GuardService.appBudgetNotificationId(10050, false),
                 GuardService.appBudgetNotificationId(10050, true));
     }
+
+    @Test
+    public void backupExecuteRestoreChecksRollbackSuccessAndJournalFlag() {
+        var validData = new BackupManager.BackupData(
+                BackupManager.CURRENT_SCHEMA, "2.0.0", 1_700_000_000_000L,
+                Map.of("I:" + GuardPrefs.KEY_DROP_SECONDS, "10"), "",
+                List.of(), List.of(), List.of());
+
+        final boolean[] state = {false, false, false, false}; // dbWritten, dbRolledBack, journal, prefsRollbackOk
+        var storageFailPrefSuccessRollback = new BackupManager.RestoreStorage() {
+            @Override public void restoreDatabase(BackupManager.BackupData d, boolean r) { state[0] = true; }
+            @Override public void rollbackDatabase() { state[1] = true; }
+            @Override public boolean commitPreferences(Map<String, Object> p, boolean r) { return false; }
+            @Override public boolean rollbackPreferences() { return state[3]; }
+            @Override public boolean commitBudgets(List<AppBudgetStore.AppBudget> b, boolean r) { return true; }
+            @Override public boolean rollbackBudgets() { return true; }
+            @Override public void setRestoreInProgress(boolean inProgress) { state[2] = inProgress; }
+        };
+
+        // Case 1: rollbackPreferences returns false -> must report incomplete rollback and keep journal flag set
+        state[3] = false;
+        var incomplete = BackupManager.executeRestore(validData, true, storageFailPrefSuccessRollback);
+        assertFalse(incomplete.success());
+        assertEquals("Restore failed; rollback incomplete", incomplete.message());
+        assertTrue(state[0]);
+        assertTrue(state[1]);
+        assertTrue(state[2]);
+
+        // Case 2: rollbackPreferences returns true -> reports existing data preserved and clears journal flag
+        state[3] = true;
+        var preserved = BackupManager.executeRestore(validData, true, storageFailPrefSuccessRollback);
+        assertFalse(preserved.success());
+        assertEquals("Restore failed; existing data preserved", preserved.message());
+        assertFalse(state[2]);
+    }
 }
