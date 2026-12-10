@@ -7,8 +7,8 @@ This document tracks what has **not** been verified on real hardware yet and wha
 ## 1. Current Local Verification Gate (`polish/v2.0.0-ux`, v2.0.0 `versionCode 11`)
 
 - Unit & regression tests: `64/64` across `25` classes; Android Lint: `0` errors, `0` warnings; Emulator instrumentation (`Medium_Phone_API_37.0`): `6/6` passed (`MainActivityInstrumentationTest` 4/4 including durable file-backed backup recovery + `VisualAuditCaptureTest` 2/2).
-- Signed `app-release.apk` (`2,881,590` bytes, SHA-256 `91BD5B99108101447802EFBB0A6E5DFDACBF7C0A06425B4561B37DA8958AD9EE`) and `app-release.aab` (`1,136,785` bytes, SHA-256 `6E2E57B1713F42F97A1F01F8B2B821E411ADF3D0083DA914F4DE873AC1C022BF`) verified locally; hardened `tools/verify_and_package_source.py` export gate verified free of `keystore.properties` and secrets.
-- Historical checkpoint: Earlier `CPH2569` smoke test ran on `9D10B853...`; final physical-device acceptance of the `91BD5B99...` APK (in-place upgrade, active monitoring, live signal/traffic, loaded app-wise usage & details, minimal speed test, safe backup export/restore UI) awaits device reconnection.
+- Signed `app-release.apk` (`2,881,654` bytes, SHA-256 `6C904B12EC20003997C9E31045CF15253CD4B4C1E164E9A8526356DA928CED56`) and `app-release.aab` (`1,136,732` bytes, SHA-256 `FA2A681A848A3F218A01CB4018C6BE5F75677DB792BE17802BBB55A5D420F52F`) verified locally; `app-release.apk` installed in-place on `CPH2569` with matching `base.apk` SHA-256, Usage Access loaded (`04_app_data_usage/01-06`), `GuardService` foreground active (`isForeground=true`), and `0` fatal exceptions in `logcat`.
+- Remaining field-only hardware/carrier scenarios are listed below.
 
 ---
 

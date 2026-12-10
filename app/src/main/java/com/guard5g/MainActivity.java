@@ -1327,6 +1327,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout track = equalHeightRow();
         track.setOrientation(LinearLayout.HORIZONTAL);
+        track.setBaselineAligned(false);
+        track.setGravity(Gravity.CENTER_VERTICAL);
         track.setPadding(dp(4), dp(4), dp(4), dp(4));
         GradientDrawable trackBg = new GradientDrawable();
         trackBg.setColor(surface);
@@ -1344,13 +1346,14 @@ public final class MainActivity extends Activity {
             choice.setAllCaps(false);
             choice.setSingleLine(true);
             choice.setMaxLines(1);
+            choice.setIncludeFontPadding(false);
             choice.setTextSize(14);
             choice.setGravity(Gravity.CENTER);
             choice.setMinWidth(0);
             choice.setMinimumWidth(0);
             choice.setMinHeight(minHeight);
             choice.setMinimumHeight(minHeight);
-            choice.setPadding(dp(14), dp(8), dp(14), dp(8));
+            choice.setPadding(dp(12), dp(10), dp(12), dp(10));
             choice.setTextColor(active ? onAccent : ink);
             choice.setTypeface(UiComponents.typeface(active, false));
             choice.setSelected(active);
@@ -1363,7 +1366,9 @@ public final class MainActivity extends Activity {
             choice.setStateListAnimator(null);
             choice.setOnClickListener(ignored -> { if (selection != index) selected.accept(index); });
             if (active) selectedView = choice;
-            track.addView(choice, scrollable ? new LinearLayout.LayoutParams(-2, -2) : new LinearLayout.LayoutParams(0, -2, 1));
+            track.addView(choice, scrollable
+                    ? new LinearLayout.LayoutParams(-2, android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                    : new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         }
         if (scrollable) {
             HorizontalScrollView scroller = new HorizontalScrollView(this);

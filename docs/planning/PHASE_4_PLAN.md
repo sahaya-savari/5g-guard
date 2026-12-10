@@ -1,8 +1,8 @@
-# Phase 4 Plan — Connection Insights, Widget & Field Hardening (`v1.2.0` candidate)
+# Phase 4 Plan - Connection Insights, Widget & Field Hardening (`v1.2.0` candidate)
 
 **Baseline:** `v1.1.0` (`versionCode 9`) completed the native Android 17 UI refresh (warm light/dark palette, 9-tool Home grid, compact `Overview` / `Usage` Activity segmented tabs, 6-category Settings, release signing, emulator responsive matrix, and in-place `CPH2569` verification).
 
-**Goal of Phase 4:** Deliver the deferred user-facing visibility features (collapsible Network details, glanceable home-screen widget, richer incident inspection, opt-in outage/roaming alerts) while closing every real-world RF, Dual-SIM, Usage Access, and battery-benchmark gate carried over from Phases 1–3.
+**Goal of Phase 4:** Deliver the deferred user-facing visibility features (collapsible Network details, glanceable home-screen widget, richer incident inspection, opt-in outage/roaming alerts) while closing every real-world RF, Dual-SIM, Usage Access, and battery-benchmark gate carried over from Phases 1-3.
 
 **Non-goals & rules:** Stay 100% free, open source (MIT), ad-free, tracker-free, and offline-first. Never claim carrier-billing accuracy, fake-5G detection, or unverified speed-test capacity.
 

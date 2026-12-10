@@ -1,40 +1,43 @@
 # 5G Guard v2.0.0 - Final Release Audit Screenshot Manifest
 
-- **Branch / Commit**: `polish/v2.0.0-ux` / `412cc7e`
-- **Device**: OnePlus `CPH2569` (`5a1f8528`, Android 15)
+- **Branch / APK**: `polish/v2.0.0-ux` (`app-release.apk` SHA-256 `6C904B12EC20003997C9E31045CF15253CD4B4C1E164E9A8526356DA928CED56`)
+- **Devices**: OnePlus `CPH2569` (`5a1f8528`, Android 15) for production (`com.guard5g`); `Medium_Phone_API_37.0` emulator for controlled QA (`com.guard5g.qa`)
 - **Crop Insets**: `top=107px` (status bar), `bottom=28px` (gesture pill); `Home / Activity / Settings` bottom navigation preserved
-- **Production Screenshots (`com.guard5g`)**: 24 unique PNGs
+- **Production Screenshots (`com.guard5g`)**: 27 unique PNGs
 - **Controlled QA Screenshots (`com.guard5g.qa`)**: 66 unique PNGs
-- **Total Unique Screenshots**: 90
+- **Total Unique Screenshots**: 93
 
 ## Production Screenshots (`production-screenshots/`)
 
 | File | Resolution | Pixel SHA-256 |
 |---|---|---|
-| `01_home/01_home_active_top.png` | 1080x2277 | `902e4df2c5807072...` |
-| `01_home/02_home_scrolled.png` | 1080x2277 | `2a2e62ed638c0ed1...` |
-| `02_network_details/01_network_details_expanded.png` | 1080x2277 | `55675e06bf6ecea5...` |
-| `02_network_details/02_live_signal_dialog.png` | 1080x2277 | `2775b7da5b93f7a6...` |
-| `02_network_details/03_live_traffic_dialog.png` | 1080x2277 | `13733a0036b62b1e...` |
-| `03_activity_overview/01_overview_top.png` | 1080x2277 | `e8cd3c7c49e23e1d...` |
-| `03_activity_overview/02_overview_heatmap_history.png` | 1080x2277 | `f3ed43039e226fdf...` |
-| `04_app_data_usage/01_usage_combined_top.png` | 1080x2277 | `36e8ff2147901e8e...` |
-| `05_incidents/01_incidents_list.png` | 1080x2277 | `477d226de722dc6e...` |
-| `06_speed_test/01_speed_history.png` | 1080x2277 | `e30c72eacacd09da...` |
-| `06_speed_test/02_speed_config_dialog.png` | 1080x2277 | `db0af2585589acc6...` |
-| `07_network_tools/01_network_mode_menu.png` | 1080x2277 | `b81cf8a5ecd80084...` |
-| `07_network_tools/02_safe_5g_warning.png` | 1080x2277 | `df1226ccd4d6aa01...` |
-| `07_network_tools/04_connection_check.png` | 1080x2277 | `32c8482be90be8ae...` |
-| `08_settings_legal/01_settings_top.png` | 1080x2277 | `2b8b2df290ac63e7...` |
+| `01_home/01_home_active_top.png` | 1080x2277 | `91bd06c677d76a9b...` |
+| `01_home/02_home_scrolled.png` | 1080x2277 | `88340a62af88b5f0...` |
+| `02_network_details/01_network_details_expanded.png` | 1080x2277 | `fb9e30392edda222...` |
+| `02_network_details/02_live_signal_dialog.png` | 1080x2277 | `bb3cdf7d204bc337...` |
+| `02_network_details/03_live_traffic_dialog.png` | 1080x2277 | `93bbf0a442c35d37...` |
+| `03_activity_overview/01_overview_top.png` | 1080x2277 | `a86c75c810738a6e...` |
+| `03_activity_overview/02_overview_heatmap_history.png` | 1080x2277 | `0d1022bba912d85a...` |
+| `04_app_data_usage/01_usage_combined_top.png` | 1080x2277 | `3fe30114c0cbb8bf...` |
+| `04_app_data_usage/02_usage_mobile.png` | 1080x2277 | `2651b5f59ee83747...` |
+| `04_app_data_usage/03_usage_wifi.png` | 1080x2277 | `6ab0855f1d1f5285...` |
+| `04_app_data_usage/04_usage_ranked_apps.png` | 1080x2277 | `3900a33b5512937a...` |
+| `04_app_data_usage/05_app_details_dialog.png` | 1080x2277 | `471af4356db9d1c4...` |
+| `04_app_data_usage/06_app_technical_details.png` | 1080x2277 | `beffd6b482db4c1c...` |
+| `05_incidents/01_incidents_list.png` | 1080x2277 | `f46b323f5edc7a11...` |
+| `06_speed_test/01_speed_history.png` | 1080x2277 | `09679cc7f1040698...` |
+| `06_speed_test/02_speed_config_dialog.png` | 1080x2277 | `3f1dcb8f65ceed5f...` |
+| `07_network_tools/01_network_mode_menu.png` | 1080x2277 | `424550db14a92120...` |
+| `07_network_tools/04_connection_check.png` | 1080x2277 | `0eaa3cbffd00028b...` |
+| `08_settings_legal/01_settings_top.png` | 1080x2277 | `4ead51f8d40ae637...` |
 | `08_settings_legal/02_settings_alerts.png` | 1080x2277 | `f06c2fd9d8ec585f...` |
 | `08_settings_legal/03_settings_monitoring.png` | 1080x2277 | `58566b9b5c00cc2a...` |
-| `08_settings_legal/05_settings_appearance.png` | 1080x2277 | `c8903ad42a91e885...` |
-| `08_settings_legal/06_settings_backup.png` | 1080x2277 | `d7feb5dcbe68173b...` |
+| `08_settings_legal/05_settings_appearance.png` | 1080x2277 | `78db363b483f154e...` |
+| `08_settings_legal/06_settings_backup.png` | 1080x2277 | `ec445b0985961e24...` |
 | `08_settings_legal/07_settings_about.png` | 1080x2277 | `02342afb13b49047...` |
 | `08_settings_legal/09_about_privacy.png` | 1080x2277 | `7aeefc7e1f56c16c...` |
-| `09_themes_landscape/01_light_theme_home.png` | 1080x2277 | `ae304d3170a8d4e4...` |
-| `09_themes_landscape/02_light_theme_activity.png` | 1080x2277 | `b2af7a05a6c7c187...` |
-| `09_themes_landscape/03_landscape_dark_home.png` | 2412x945 | `cf6014ce56526adc...` |
+| `09_themes_landscape/01_light_theme_home.png` | 1080x2277 | `9ded90807e5327ef...` |
+| `09_themes_landscape/03_landscape_dark_home.png` | 2412x945 | `e3e44545258715c3...` |
 
 ## Controlled QA Screenshots (`controlled-qa-screenshots/`)
 

@@ -47,7 +47,7 @@
 - **Android Lint**: `0` errors, `0` warnings (`lintDebug`).
 - **Emulator Instrumentation (`Medium_Phone_API_37.0`)**: `MainActivityInstrumentationTest` (`4/4`, including durable file-backed backup recovery) + `VisualAuditCaptureTest` (`2/2`) = **6/6 passed**.
 - **Website Validation**: `python tools/build_website.py` (`8 pages, 15 files`).
-- **Signed Release APK** (local, unpublished): `2,881,590` bytes, SHA-256 `91BD5B99108101447802EFBB0A6E5DFDACBF7C0A06425B4561B37DA8958AD9EE` (`apksigner` verified).
-- **Signed Release AAB** (local, unpublished): `1,136,785` bytes, SHA-256 `6E2E57B1713F42F97A1F01F8B2B821E411ADF3D0083DA914F4DE873AC1C022BF` (`jarsigner` verified).
+- **Signed Release APK** (local, unpublished): `2,881,654` bytes, SHA-256 `6C904B12EC20003997C9E31045CF15253CD4B4C1E164E9A8526356DA928CED56` (`apksigner` verified; matches `CPH2569` installed `base.apk`).
+- **Signed Release AAB** (local, unpublished): `1,136,732` bytes, SHA-256 `FA2A681A848A3F218A01CB4018C6BE5F75677DB792BE17802BBB55A5D420F52F` (`jarsigner` verified).
 - **Signing Certificate Fingerprint**: `CN=5G Guard Release`, SHA-256 `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`.
 - **Visual Audit Evidence**: Representative sanitized screenshots and manifest are in `docs/verification/final-release-audit/` locally (with full PDF/ZIP packages stored locally rather than bloated into Git).

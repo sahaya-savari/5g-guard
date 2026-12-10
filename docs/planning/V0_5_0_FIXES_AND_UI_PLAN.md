@@ -1,7 +1,7 @@
-# 5G Guard v0.5.0 — Bug Fixes, Logic Fixes, UI/UX Polish & Release Plan
+# 5G Guard v0.5.0 - Bug Fixes, Logic Fixes, UI/UX Polish & Release Plan
 
 **Status:** Verified baseline on `CPH2569` (Android 15); fixes below are ready for implementation before committing and pushing `v0.5.0`.  
-**Git note:** Keep this file local/untracked — do **not** stage, commit, or push it.
+**Git note:** Keep this file local/untracked - do **not** stage, commit, or push it.
 
 ---
 
@@ -41,7 +41,7 @@
 ## 4. Verification Checklist (After Fixes)
 
 1. **Automated:**
-   - Run `./gradlew.bat test assembleDebug bundleRelease lintDebug` — 0 errors, all unit tests pass.
+   - Run `./gradlew.bat test assembleDebug bundleRelease lintDebug` - 0 errors, all unit tests pass.
 2. **Physical Phone (`CPH2569`):**
    - Home trust badges & 200% text scaling.
    - `Settings → Alert timing → Drop delay → Cancel` returns to `Alert timing`.

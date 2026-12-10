@@ -1,4 +1,4 @@
-# 5G Guard — Complete Product Requirements and Delivery Plan
+# 5G Guard - Complete Product Requirements and Delivery Plan
 
 **Native Android revision.** The active implementation uses native Android Java, platform views, and one Android SQLite owner. The Flutter bridge and iOS phases below remain historical planning context. See [Native Android delivery](../NATIVE_ANDROID.md) for current scope, SDK choices, and verification.
 
@@ -78,7 +78,7 @@ The earlier conversation is product input, not a verified technical specificatio
 - Distinguishing deliberate LTE selection from ordinary fallback is not assumed universally available. Manual “I chose 4G” is the dependable baseline.
 - Network statistics access has permission, identity, aggregation, and timing constraints. Generic mobile totals do not establish an exact billable 4G/5G split. [S2]
 - A foreground service improves continuity but is not an unconditional survival guarantee. Boot and background-start restrictions vary with platform versions and service types. [S3]
-- Android 10/API 29 is the proposed minimum. API 29–30 require compatible legacy listeners; `TelephonyCallback` is used only on supported versions. Prove the fallback or raise the minimum before release.
+- Android 10/API 29 is the proposed minimum. API 29-30 require compatible legacy listeners; `TelephonyCallback` is used only on supported versions. Prove the fallback or raise the minimum before release.
 
 ### iOS
 
@@ -275,7 +275,7 @@ Presets change an explicit list of settings. Show Custom after manual edits. Nev
 | Large text/small screen/RTL | Controls remain reachable, labels readable, no clipped critical status |
 | Unsupported Wi-Fi-only device | Useful connection check with cellular controls explained or omitted |
 
-## 10. Usage and allowance design — P1 feasibility gate
+## 10. Usage and allowance design - P1 feasibility gate
 
 - Describe the feature as estimated usage while monitored, not a carrier billing meter.
 - Preserve separate buckets for observed 5G-associated, observed 4G-associated, ambiguous, and unobserved usage where measurable.
@@ -291,7 +291,7 @@ Presets change an explicit list of settings. Show Custom after manual edits. Nev
 
 Release this feature only after a written experiment compares available counters, transitions, dual SIM, VPN, hotspot, restart, and monitoring gaps against independent device evidence.
 
-## 11. Connection quality tools — P1
+## 11. Connection quality tools - P1
 
 - Name the action “Check connection,” not “True 5G test.” Speed does not establish radio technology.
 - Offer a lightweight latency check and a separate bounded download test.
@@ -476,7 +476,7 @@ Do not advertise 99% radio accuracy or universal battery figures without a defen
 
 ### Physical Android matrix
 
-Cover API 29–30 fallback if retained, API 31+ callbacks, notification-permission behavior, and current target/platform restrictions. Include at least a Pixel-class device and one aggressively managed OEM device; extend to Samsung and the user's available OnePlus/Oppo/Xiaomi hardware where possible.
+Cover API 29-30 fallback if retained, API 31+ callbacks, notification-permission behavior, and current target/platform restrictions. Include at least a Pixel-class device and one aggressively managed OEM device; extend to Samsung and the user's available OnePlus/Oppo/Xiaomi hardware where possible.
 
 Test real 5G/4G transitions, SA/NSA evidence where available, dual SIM/eSIM, calls on both subscriptions, Wi-Fi captive portal, VPN, hotspot, screen off, DND, Battery Saver, reboot, user stop, force-stop, upgrade, permission revocation, and long idle periods.
 
@@ -488,43 +488,43 @@ Use a supported Mac and physical cellular iPhone. Verify available radio labels,
 
 ## 19. Delivery phases and exit gates
 
-### Phase 0 — Feasibility and toolchain
+### Phase 0 - Feasibility and toolchain
 
 - Inspect workspace instructions, installed SDKs, build tools, connected devices, and repository state.
 - Prototype public-API observations and native service behavior on actual Android hardware.
 - Record which radio distinctions, settings links, and counters genuinely work.
-- Verify API 29–30 compatibility or revise minimum version.
+- Verify API 29-30 compatibility or revise minimum version.
 - Confirm Flutter/native dependency versions and a reproducible development build.
 
 Exit: capability matrix and build evidence exist. Any unsupported promise is removed before UI implementation depends on it.
 
-### Phase 1 — Android monitoring foundation
+### Phase 1 - Android monitoring foundation
 
 Implement native service, observation normalization, active data SIM handling, persisted policy state, alert channels, action handling, and the typed bridge.
 
 Exit: native alerts function without Flutter UI, deterministic policy tests pass, lifecycle failures surface honestly.
 
-### Phase 2 — Complete simple Android experience
+### Phase 2 - Complete simple Android experience
 
 Implement onboarding, Home/Activity/Settings, themes, manual pause, snooze, quiet hours, history, retention, permission recovery, and accessibility.
 
 Exit: a new user completes start → drop → pause → recovery → history without developer intervention.
 
-### Phase 3 — Hardening and Android release candidate
+### Phase 3 - Hardening and Android release candidate
 
 Run real-device transitions and long-duration tests, verify battery behavior, test upgrade migrations, prepare signed AAB/APK and policy material.
 
 Exit: release checklist passes with no critical unresolved defects. Build readiness does not imply store publication.
 
-### Phase 4 — Validated enhancements
+### Phase 4 - Validated enhancements
 
 Add quality checks, tile/widget, optional recovery/voice behavior, and estimated usage only after their feasibility gates. Keep each feature independently disableable.
 
-### Phase 5 — iOS companion
+### Phase 5 - iOS companion
 
 Build and validate the useful foreground companion, then consider supported widgets/Live Activities. Release on its own readiness evidence.
 
-### Phase 6 — Optional advanced features
+### Phase 6 - Optional advanced features
 
 Consider overlay, app watchlist, local coverage notes, and wearable integration based on observed demand. Reassess permissions, battery, and clutter for each addition.
 
@@ -626,11 +626,11 @@ Use the proposed defaults until implementation evidence requires change; avoid b
 
 Official documentation reviewed for the planning corrections on 5 December 2026. These sources establish constraints; they are not evidence that this app has been implemented or tested. Recheck API-specific and store requirements during delivery.
 
-- **S1:** [Android TelephonyDisplayInfo](https://developer.android.com/reference/android/telephony/TelephonyDisplayInfo) — carrier display evidence and override semantics.
-- **S2:** [Android NetworkStatsManager](https://developer.android.com/reference/android/app/usage/NetworkStatsManager) — query scope, access restrictions, and worker-thread requirements.
-- **S3:** [Android foreground-service changes](https://developer.android.com/develop/background-work/services/fgs/changes) — version-specific lifecycle and boot restrictions.
-- **S4:** [Apple ActivityKit](https://developer.apple.com/documentation/ActivityKit) — Live Activity presentation and integration.
-- **S5:** [Apple background execution sequence](https://developer.apple.com/documentation/uikit/about-the-background-execution-sequence) — background execution constraints.
+- **S1:** [Android TelephonyDisplayInfo](https://developer.android.com/reference/android/telephony/TelephonyDisplayInfo) - carrier display evidence and override semantics.
+- **S2:** [Android NetworkStatsManager](https://developer.android.com/reference/android/app/usage/NetworkStatsManager) - query scope, access restrictions, and worker-thread requirements.
+- **S3:** [Android foreground-service changes](https://developer.android.com/develop/background-work/services/fgs/changes) - version-specific lifecycle and boot restrictions.
+- **S4:** [Apple ActivityKit](https://developer.apple.com/documentation/ActivityKit) - Live Activity presentation and integration.
+- **S5:** [Apple background execution sequence](https://developer.apple.com/documentation/uikit/about-the-background-execution-sequence) - background execution constraints.
 
 ## 26. Definition of done
 
