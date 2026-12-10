@@ -143,7 +143,16 @@ def verify_external_links():
         with urllib.request.urlopen(req, timeout=15) as resp:
             if resp.status >= 400:
                 raise AssertionError(f"{key} returned HTTP {resp.status}")
-    print("EXTERNAL_RELEASE_LINKS: OK (4/4)")
+    api_url = f"https://api.github.com/repos/sahaya-savari/5g-guard/releases/tags/{meta['tag']}"
+    api_req = urllib.request.Request(api_url, headers={"Accept": "application/vnd.github+json", "User-Agent": "5g-guard-verify"})
+    rel = json.loads(urllib.request.urlopen(api_req, timeout=15).read().decode("utf-8"))
+    assert rel.get("draft") is False and rel.get("prerelease") is False, "Release must be stable non-draft"
+    assets = {a["name"]: a for a in rel.get("assets", [])}
+    assert assets["5g-guard.apk"]["size"] == meta["apkSizeBytes"]
+    assert assets["5g-guard.aab"]["size"] == meta["aabSizeBytes"]
+    assert assets["5g-guard.apk"].get("digest") == f"sha256:{meta['apkSha256']}"
+    assert assets["5g-guard.aab"].get("digest") == f"sha256:{meta['aabSha256']}"
+    print("EXTERNAL_RELEASE_LINKS: OK (4/4 + Release API sizes & digests match)")
 
 
 def main():
