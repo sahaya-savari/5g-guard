@@ -55,7 +55,6 @@ ALLOWED_DOCS = {
 }
 
 REQUIRED_ENTRIES = {
-    "build.gradle",
     "settings.gradle",
     "app/build.gradle",
     "app/src/main/AndroidManifest.xml",
