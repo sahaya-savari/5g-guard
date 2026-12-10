@@ -38,15 +38,19 @@ jobs:
       - name: Run unit tests, lint, and Android builds
         shell: bash
         run: |
+          set -o pipefail
           for attempt in 1 2; do
-            if ./gradlew test lintDebug assembleDebug assembleRelease bundleRelease --no-daemon --console=plain; then
+            if ./gradlew test lintDebug assembleDebug assembleRelease bundleRelease --no-daemon --console=plain 2>&1 | tee gradlew.log; then
+              rm -f gradlew.log
               exit 0
             fi
-            if [ "$attempt" -eq 2 ]; then
-              exit 1
+            if [ "$attempt" -eq 1 ] && grep -Eqi "(Could not GET|Received status code (429|502|503|504)|Connection reset|Read timed out|SocketTimeoutException)" gradlew.log; then
+              echo "Transient dependency download error detected; retrying once in 15s..."
+              sleep 15
+              continue
             fi
-            echo "Build failed (attempt $attempt); retrying once in 15s for transient dependency download errors..."
-            sleep 15
+            rm -f gradlew.log
+            exit 1
           done
 
       - name: Upload test and lint reports

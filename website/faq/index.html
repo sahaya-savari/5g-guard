@@ -11,7 +11,11 @@
   <meta property="og:title" content="FAQ &amp; Troubleshooting - 5G Guard">
   <meta property="og:description" content="Answers about 5G Guard alerts, permissions, battery behavior, usage counters, speed tests, and backups.">
   <meta property="og:url" content="https://sahaya-savari.github.io/5g-guard/faq/">
-  <meta property="og:image" content="https://sahaya-savari.github.io/5g-guard/assets/app-icon.png">
+  <meta property="og:image" content="https://sahaya-savari.github.io/5g-guard/assets/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="5G Guard FAQ and Troubleshooting">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../assets/app-icon.png" type="image/png">
   <link rel="stylesheet" href="../styles.css">
   <script src="../clean-url.js" defer></script>
@@ -51,7 +55,7 @@
         <details><summary>Does a budget block internet access?</summary><p>No. Daily, billing-cycle, and per-app budgets send 80% warning and 100% exceeded notifications. Hard data cutoffs must be configured in Android Settings.</p></details>
         <details><summary>How much data does a speed test use?</summary><p>Speed tests run only when you start them and follow your chosen payload cap: Data saver (20 MB), Balanced (100 MB), or Full test (300 MB). You can cancel a running test at any time.</p></details>
         <details><summary>Which external servers are contacted?</summary><p>Only user-initiated actions make network requests: Connection check contacts <code>connectivitycheck.gstatic.com</code>; Update checks contact GitHub Releases; Speed tests can optionally fetch the official LibreSpeed server list (<code>librespeed.org</code>) and run against the HTTPS server you select or configure.</p></details>
-        <details><summary>How can I export, back up, or restore history?</summary><p>Open Settings &gt; Backup and data to export a schema v2 JSON backup (supporting Merge or Replace restore with rollback protection) or export RFC 4180 CSV summaries via Android's file picker.</p></details>
+        <details><summary>How can I export, back up, or restore history?</summary><p>Open Settings &gt; Backup and data to export a versioned schema v2 backup (Base64-escaped records, 8 MiB limit, supporting Merge or Replace restore with pre-commit validation and best-effort rollback recovery) or export RFC 4180 CSV summaries via Android's file picker.</p></details>
         <details><summary>How can I update the application?</summary><p>On official APK builds, open Settings &gt; About and updates &gt; Check for updates, or download the signed APK from <a href="../download">the Download page</a>. Updates signed with the same key preserve your data.</p></details>
         <details><summary>Is Android 12 supported?</summary><p>Yes. 5G Guard supports Android 12 (API 31) and later.</p></details>
         <details><summary>How can I report a problem, and what should I remove?</summary><p>Use the <a href="https://github.com/sahaya-savari/5g-guard/issues/new/choose">GitHub Issue Templates</a>. Include your app version, Android version, device model, and steps to reproduce. Always remove phone numbers, IMEI/IMSI, SIM identifiers, IP addresses, and personal app-usage details.</p></details>

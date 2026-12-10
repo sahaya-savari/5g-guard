@@ -6,7 +6,7 @@
 
 **Privacy-focused Android network monitor with 5G/4G fallback alerts, stability analytics, app-wise data usage, and local history.**
 
-[![Latest Release](https://img.shields.io/github/v/release/sahaya-savari/5g-guard?label=release)](https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.1)
+[![Latest Release](https://img.shields.io/github/v/release/sahaya-savari/5g-guard?label=release)](https://github.com/sahaya-savari/5g-guard/releases/latest)
 [![Android CI](https://github.com/sahaya-savari/5g-guard/actions/workflows/android.yml/badge.svg)](https://github.com/sahaya-savari/5g-guard/actions/workflows/android.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Minimum Android](https://img.shields.io/badge/Android-12%2B%20(API%2031)-3ddc84.svg)](https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.1)
@@ -50,7 +50,7 @@ On direct APK builds, **Settings > About and updates > Check for updates** check
 | :---: | :---: | :---: |
 | <img src="website/assets/screenshots/incident-history.webp" width="220" alt="5G Guard dark theme Incident history timeline showing fallback and recovery events"> | <img src="website/assets/screenshots/speed-test.webp" width="220" alt="5G Guard Speed test screen showing payload modes and local speed history"> | <img src="website/assets/screenshots/settings-dark.webp" width="220" alt="5G Guard Settings screen organized by alerts, monitoring, data, appearance, backup, and about"> |
 
-*Note: Production screenshots were captured on a physical OnePlus CPH2569 with sensitive identifiers removed; Home and Incident screens marked as Controlled QA Fixtures use synthetic test data to demonstrate populated states.*
+*Note: Showcase screenshots were captured on the `v2.0.0` (`versionCode 11`) UI/UX verification build (there are no UI changes in `v2.0.1`). Production captures on a OnePlus CPH2569 have sensitive identifiers removed; Home and Incident screens marked as Controlled QA Fixtures use synthetic `com.guard5g.qa` data to demonstrate populated states.*
 
 ## Features
 
@@ -62,7 +62,7 @@ On direct APK builds, **Settings > About and updates > Check for updates** check
 - **Budgets:** Daily and billing-cycle mobile data budgets plus per-app mobile data budgets with 80% warning and 100% exceeded reminders.
 - **Network tools:** One-tap **Connection check**, **Network mode** shortcut with an honest manual **Safe 5G Only** instructional guide, **Streaming guide**, **Data calculator**, and **Monitoring diagnostics**.
 - **Speed tests:** On-demand LibreSpeed-compatible HTTPS speed testing with **Data saver** (20 MB), **Balanced** (100 MB), and **Full test** (300 MB) payload caps, optional official LibreSpeed directory discovery or custom HTTPS server URL, and local test history.
-- **Backup and restore:** Schema v2 JSON backup/restore (Merge or Replace) with strict allowlist validation, durable file-backed rollback protection, configurable retention (`7`, `30`, `90` days, or `Unlimited`), and privacy-safe diagnostic report previews.
+- **Backup and restore:** Versioned schema v2 backup format (`5GGUARD-BACKUP-V1` Base64-escaped records, 8 MiB limit) supporting Merge or Replace restore with pre-commit validation, best-effort file-backed rollback recovery, configurable retention (`7`, `30`, `90` days, or `Unlimited`), and privacy-safe diagnostic report previews.
 - **Widgets and Quick Settings:** Pin-ready home-screen widget and Quick Settings tile for glanceable status and toggling monitoring.
 - **Privacy:** Zero ads, zero tracking SDKs, zero mandatory accounts, no VPN service, no root access, and no continuous location tracking.
 - **Themes and languages:** Light, Dark, and System themes with optional Android 12+ Dynamic Color, 200% font-scale responsiveness, landscape support, and English, Tamil (`ta`), and Hindi (`hi`) localization (core UI and safety warnings translated; some technical/diagnostic labels remain English).
@@ -71,7 +71,7 @@ On direct APK builds, **Settings > About and updates > Check for updates** check
 
 - **Native Android Java 17:** Built without external UI or telemetry bloat (`minSdk 31`, `compileSdk 37`, `targetSdk 37`).
 - **Foreground monitoring service:** `GuardService` runs with `FOREGROUND_SERVICE_SPECIAL_USE`, listening to Android telephony (`TelephonyCallback`) and connectivity (`ConnectivityManager.NetworkCallback`) events while enforcing `Policy` state transitions.
-- **Local storage:** SQLite (`History.java`, schema v9) stores observations, grouped incidents, monitoring gaps, SIM labels, and speed-test history with automatic corruption recovery and atomic `BackupManager` restore locking.
+- **Local storage:** SQLite (`History.java`, schema v9) stores observations, grouped incidents, monitoring gaps, SIM labels, and speed-test history with automatic corruption recovery and `BackupManager` restore locking.
 - **Usage & budgets:** `AppUsageRepository` queries Android's `NetworkStatsManager` per transport and UID, paired with `AppBudgetStore` for overflow-safe budget thresholds.
 - **User-initiated HTTPS tools:** Connection checks (`connectivitycheck.gstatic.com`), GitHub release checks (`AppUpdates`), and LibreSpeed HTTPS tests (`LibreSpeedHttpEngine`) execute only when explicitly triggered by the user.
 
