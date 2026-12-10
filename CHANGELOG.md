@@ -2,6 +2,33 @@
 
 All notable changes to **5G Guard** are documented here.
 
+## [2.0.2] - Unreleased Maintenance Candidate (`versionCode 13`)
+
+Local release candidate prepared on branch `maintenance/v2.0.2`. Not yet published; `v2.0.1` (`versionCode 12`) remains the published stable release until physical-device acceptance is completed.
+
+### Fixed
+
+- `AppBudgetStore.inspectUidIdentity` / `matchesCurrentUidIdentity`: tightened UID identity verification so `null` `PackageManager`, uninstalled packages, or UID reassignment no longer silently match existing per-app budgets (`MainActivity` also checks UID identity before displaying `Budget active`).
+- `LibreSpeedHttpEngine`: added an overall deadline watchdog using a `ScheduledExecutorService` to disconnect active HTTP connections even during blocking uploads, guarded `measureUpload()` against early loop exits before `out.flush()` / HTTP validation, and normalized timeout/cancel/route `IOException` messages.
+- `BackupManager.executeRestore()`: guarded upfront against an active `isRestoreInProgress()` journal so an unresolved interrupted restore cannot have its persisted recovery snapshot overwritten.
+- `ActivityData.csv()`: hardened CSV formula-injection neutralization when leading ASCII whitespace precedes `=`, `+`, `-`, or `@`.
+- `StabilityAnalytics.compute()`: clipped overlapping `5G` intervals against `prevEnd` so `longest5g` cannot over-count overlapping records.
+- `History.summary()`: filtered `observation_gaps` using bounded `WHERE end > ? AND start < ?` ranges across clock-offset adjustments.
+- `GuardService.onStartCommand()`: ensured immediate foreground promotion followed by `stopForeground(STOP_FOREGROUND_REMOVE)` when invoked via cached widget `PendingIntent.getForegroundService` while `!running`, preventing `ForegroundServiceDidNotStartInTimeException` on Android 12+.
+- `UpdateApkProvider` & `AppUpdates`: computed the FileProvider authority dynamically (`<packageName>.update`) instead of assuming `com.guard5g.update`.
+
+### Changed & Improved
+
+- Extracted `com.guard5g.backup.BackupController` and `com.guard5g.update.UpdateController` from `MainActivity` to reduce activity size (`MainActivity` reduced by `+15/-344` lines across maintenance refactoring).
+- Replaced hardcoded widget `android:label` in `AndroidManifest.xml` with `@string/app_name` and completed `en`, `ta`, and `hi` localization across widget, Quick Settings tile, and notification strings.
+- Updated bundled `assets/privacy.txt` and `assets/terms.txt` header versions to `(v2.0.2)`.
+- Added `docs/release/FDROID_READINESS.md` and `docs/release/V2_0_2_PHYSICAL_DEVICE_CHECKLIST.md`.
+
+### Tests
+
+- Added `MaintenanceRegressionTest` and `SpeedTestIntegrationTest` (including loopback `ServerSocket` tests), bringing the unit and integration suite to `71/71` passing across `27` classes (`0` lint errors/warnings).
+- Verified `MainActivityInstrumentationTest` (`5/5` passing) and signed upgrade chain (`v1.0.0` -> `v2.0.1` -> `v2.0.2`) on `Medium_Phone_API_37.0` emulator.
+
 ## [2.0.1] - 2026-12-10
 
 - **Security & Export Hygiene**: Replaced source-review packaging with a strict allowlist and automated secret-scanning gate (`tools/verify_and_package_source.py`) excluding `keystore.properties`, private keystores, and sensitive files.

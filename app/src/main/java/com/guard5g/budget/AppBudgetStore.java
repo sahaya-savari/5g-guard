@@ -84,20 +84,42 @@ public final class AppBudgetStore {
         return prefs(context).edit().putString(KEY_BUDGETS, toJson(all)).commit();
     }
 
-    /** Checks if the configured budget still belongs to the same package identity on this UID. */
-    public static boolean matchesCurrentUidIdentity(PackageManager pm, AppBudget budget) {
-        if (budget.packageName() == null || budget.packageName().isEmpty() || pm == null) return true;
+    public enum IdentityKind { VERIFIED_APP, SHARED_UID, SYSTEM_UID, UNIDENTIFIED_UID, MISMATCH_OR_UNINSTALLED }
+
+    /** Classifies how reliably a stored budget still matches the live UID on the device. */
+    public static IdentityKind inspectUidIdentity(PackageManager pm, AppBudget budget) {
+        if (budget == null || budget.uid() < 0) return IdentityKind.MISMATCH_OR_UNINSTALLED;
+        if (pm == null) return IdentityKind.MISMATCH_OR_UNINSTALLED;
         String[] pkgs;
         try {
             pkgs = pm.getPackagesForUid(budget.uid());
         } catch (RuntimeException ignored) {
-            return false;
+            return IdentityKind.MISMATCH_OR_UNINSTALLED;
         }
-        if (pkgs == null || pkgs.length == 0) return false;
-        for (String p : pkgs) {
-            if (budget.packageName().equals(p)) return true;
+        String storedPkg = budget.packageName();
+        if (storedPkg != null && !storedPkg.isEmpty()) {
+            if (pkgs == null || pkgs.length == 0) return IdentityKind.MISMATCH_OR_UNINSTALLED;
+            for (String p : pkgs) {
+                if (storedPkg.equals(p)) {
+                    return budget.sharedUid() || pkgs.length > 1
+                            ? IdentityKind.SHARED_UID : IdentityKind.VERIFIED_APP;
+                }
+            }
+            return IdentityKind.MISMATCH_OR_UNINSTALLED;
         }
-        return false;
+        // Special Android NetworkStats UIDs or OS system UIDs (< FIRST_APPLICATION_UID = 10000).
+        if (budget.uid() < android.os.Process.FIRST_APPLICATION_UID) {
+            return IdentityKind.SYSTEM_UID;
+        }
+        // Unidentified/legacy app UID (10000+): only still matches if no app package now owns that UID.
+        return (pkgs == null || pkgs.length == 0)
+                ? IdentityKind.UNIDENTIFIED_UID
+                : IdentityKind.MISMATCH_OR_UNINSTALLED;
+    }
+
+    /** Checks if the configured budget still belongs to the same package or system/unidentified UID. */
+    public static boolean matchesCurrentUidIdentity(PackageManager pm, AppBudget budget) {
+        return inspectUidIdentity(pm, budget) != IdentityKind.MISMATCH_OR_UNINSTALLED;
     }
 
     public static int threshold(long usedBytes, long limitMb, int warnPercent) {

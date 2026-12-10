@@ -404,6 +404,10 @@ public final class BackupManager {
      * rollback and cleanup step on failure.
      */
     public static RestoreOutcome executeRestore(BackupData data, boolean replace, RestoreStorage storage) {
+        if (storage.isRestoreInProgress()) {
+            return new RestoreOutcome(false,
+                    "Previous interrupted restore awaits recovery; restart or recover before restoring again");
+        }
         ValidatedRestore validated;
         try {
             validated = validateForRestore(data);

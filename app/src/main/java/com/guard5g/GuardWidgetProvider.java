@@ -39,24 +39,24 @@ public final class GuardWidgetProvider extends AppWidgetProvider {
                 ? NetworkSnapshot.formatElapsedFreshness(snap.updatedElapsed, nowElapsed)
                 : NetworkSnapshot.formatFreshness(snap.updatedWall, now);
         if (!running) {
-            headline = "Monitoring stopped";
-            detail = "Tap Start to watch 5G/4G switches";
-            actionLabel = "Start";
+            headline = context.getString(R.string.widget_default_status);
+            detail = context.getString(R.string.widget_default_detail);
+            actionLabel = context.getString(R.string.widget_default_action);
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.START);
         } else if (paused) {
-            headline = "Alerts paused";
+            headline = context.getString(R.string.widget_paused_status);
             detail = snap.carrier + " · " + freshness;
-            actionLabel = "Resume";
+            actionLabel = context.getString(R.string.notif_action_resume);
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.RESUME);
         } else if (stale) {
-            headline = "Status stale";
+            headline = context.getString(R.string.widget_stale_status);
             detail = snap.carrier + " · " + freshness;
-            actionLabel = "Pause 1 h";
+            actionLabel = context.getString(R.string.notif_action_pause_1h);
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.PAUSE);
         } else {
             headline = snap.radioDetail;
             detail = snap.carrier + " · " + freshness;
-            actionLabel = "Pause 1 h";
+            actionLabel = context.getString(R.string.notif_action_pause_1h);
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.PAUSE);
         }
 

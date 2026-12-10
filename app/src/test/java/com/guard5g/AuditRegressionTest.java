@@ -246,6 +246,7 @@ public final class AuditRegressionTest {
         assertTrue(flags[2]);
 
         // 5. Journal-clear failure on success path -> must NOT delete recovery snapshot
+        flags[2] = false;
         final boolean[] clearFailFlag = {false};
         var journalClearFailsStorage = new BackupManager.RestoreStorage() {
             @Override public BackupManager.BackupData captureLiveSnapshot() { return liveSnapshot; }

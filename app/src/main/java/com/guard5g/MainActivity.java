@@ -2,6 +2,7 @@ package com.guard5g;
 
 import android.Manifest;
 import com.guard5g.analytics.StabilityAnalytics;
+import com.guard5g.backup.BackupController;
 import com.guard5g.backup.BackupManager;
 import com.guard5g.budget.AppBudgetStore;
 import com.guard5g.diagnostics.DiagnosticReport;
@@ -18,6 +19,7 @@ import com.guard5g.ui.DialogHelper;
 import com.guard5g.ui.NetworkModeGuide;
 import com.guard5g.ui.ThemePalette;
 import com.guard5g.ui.UiComponents;
+import com.guard5g.update.UpdateController;
 import com.guard5g.usage.AppUsageRepository;
 import com.guard5g.util.Formatters;
 import android.app.*;
@@ -51,9 +53,7 @@ public final class MainActivity extends Activity {
     private final Runnable closeAbout = () -> setAbout(false);
     private android.window.OnBackInvokedCallback aboutBack;
     private ConnectionCheck currentCheck;
-    private java.util.concurrent.Future<?> updateTask;
-    private AppUpdates.Cancellation updateCancellation;
-    private boolean updating;
+    private UpdateController updateController;
     private boolean handlingRecoveryGuide;
     private int activityPeriod, activitySection, historyLimit = 20;
     private boolean allActivity, scrollToTools;
@@ -151,9 +151,10 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStart() {
         super.onStart();
+        if (updateController == null) updateController = new UpdateController(this, io, this::openLink);
         GuardService.onStatusChanged = updates;
         render();
-        io.execute(this::cleanupStaleStagedUpdate);
+        updateController.cleanupStaleStagedUpdateAsync();
         io.execute(this::recoverInterruptedRestoreIfNeeded);
         showRecoveryGuideFromIntent();
         if (!onboardingChecked) {
@@ -176,7 +177,7 @@ public final class MainActivity extends Activity {
         if (currentCheck != null) currentCheck.cancel();
         if (activeSpeedTest != null) activeSpeedTest.cancel();
         stopLiveTraffic();
-        cancelUpdateWork();
+        if (updateController != null) updateController.cancel();
         io.shutdown();
         diagnostics.shutdownNow();
         super.onDestroy();
@@ -1707,8 +1708,10 @@ public final class MainActivity extends Activity {
                             double sharePct = AppUsageRepository.sharePercent(used, measuredSum);
                             String sub = bytes(used) + " (" + String.format(java.util.Locale.getDefault(), "%.1f%%", sharePct) + " of listed)"
                                    ;
+                            var pm = getPackageManager();
                             for (var b : appBudgets) {
-                                if (b.uid() == app.uid() && (b.dailyMb() > 0 || b.monthlyMb() > 0)) {
+                                if (b.uid() == app.uid() && (b.dailyMb() > 0 || b.monthlyMb() > 0)
+                                        && AppBudgetStore.matchesCurrentUidIdentity(pm, b)) {
                                     sub += " - Budget active";
                                     break;
                                 }
@@ -2686,145 +2689,8 @@ public final class MainActivity extends Activity {
     }
 
     private void checkForUpdates() {
-        if (updating) return;
-        updating = true;
-        AlertDialog progress = UiComponents.dialogBuilder(this).setTitle("Checking for updates")
-                .setMessage("Looking for a signed APK on GitHub.").setNegativeButton(getString(R.string.polish_053), null).create();
-        progress.setOnDismissListener(dialog -> {
-            if (updating) cancelUpdateWork();
-        });
-        progress.show();
-        AppUpdates.Cancellation cancellation = new AppUpdates.Cancellation();
-        updateCancellation = cancellation;
-        updateTask = io.submit(() -> {
-            try {
-                var installed = getPackageManager().getPackageInfo(getPackageName(), 0);
-                removeStaleStagedUpdate();
-                var ready = AppUpdates.staged(this);
-                boolean prepared = ready.isFile() && AppUpdates.matchesInstalled(this, ready);
-                var release = prepared ? null : AppUpdates.latest(cancellation);
-                runOnUiThread(() -> {
-                    finishUpdateWork(cancellation);
-                    if (isDestroyed() || !progress.isShowing()) return;
-                    progress.dismiss();
-                    if (prepared) showInstall();
-                    else if (release == null) updateMessage("No APK available", "A public signed APK is not available for this update channel.");
-                    else if (!AppUpdates.newer(release.tag(), installed.versionName)) {
-                        updateMessage("Up to date", "Installed version: " + installed.versionName);
-                    } else {
-                        String size = android.text.format.Formatter.formatFileSize(this, release.bytes());
-                        UiComponents.dialogBuilder(this).setTitle("Update " + release.tag())
-                                .setMessage("Download " + size + " from GitHub. Android will ask before installing.")
-                                .setPositiveButton("Download", (d, w) -> downloadUpdate(release))
-                                .setNegativeButton(getString(R.string.polish_054), null).show();
-                    }
-                });
-            } catch (Exception error) {
-                runOnUiThread(() -> {
-                    finishUpdateWork(cancellation);
-                    if (isDestroyed() || !progress.isShowing()) return;
-                    progress.dismiss();
-                    updateMessage("Couldn’t check for updates", "Check your connection and try again.");
-                });
-            }
-        });
-    }
-
-    private void cleanupStaleStagedUpdate() {
-        try {
-            removeStaleStagedUpdate();
-        } catch (PackageManager.NameNotFoundException | java.io.IOException error) {
-            android.util.Log.w("MainActivity", "Could not clean stale staged update", error);
-        }
-    }
-
-    private void removeStaleStagedUpdate() throws PackageManager.NameNotFoundException, java.io.IOException {
-        java.io.File ready = AppUpdates.staged(this);
-        if (!ready.isFile() || AppUpdates.matchesInstalled(this, ready)) return;
-        if (!ready.delete() && ready.exists()) throw new java.io.IOException("Could not remove stale staged update.");
-    }
-
-    private void downloadUpdate(AppUpdates.Release release) {
-        if (updating) return;
-        updating = true;
-        AlertDialog progress = UiComponents.dialogBuilder(this).setTitle("Downloading update")
-                .setMessage("Checking the published checksum and signing certificate.").setNegativeButton(getString(R.string.polish_053), null).create();
-        progress.setOnDismissListener(dialog -> {
-            if (updating) cancelUpdateWork();
-        });
-        progress.show();
-        AppUpdates.Cancellation cancellation = new AppUpdates.Cancellation();
-        updateCancellation = cancellation;
-        updateTask = io.submit(() -> {
-            try {
-                AppUpdates.download(this, release, cancellation);
-                runOnUiThread(() -> {
-                    finishUpdateWork(cancellation);
-                    if (isDestroyed() || !progress.isShowing()) return;
-                    progress.dismiss();
-                    showInstall();
-                });
-            } catch (Exception error) {
-                runOnUiThread(() -> {
-                    finishUpdateWork(cancellation);
-                    if (isDestroyed() || !progress.isShowing()) return;
-                    progress.dismiss();
-                    updateMessage("Couldn’t prepare the update", "Retry the download or check Releases for a compatible APK.");
-                });
-            }
-        });
-    }
-
-    private void finishUpdateWork(AppUpdates.Cancellation cancellation) {
-        if (updateCancellation != cancellation) return;
-        updateCancellation = null;
-        updateTask = null;
-        updating = false;
-    }
-
-    private void cancelUpdateWork() {
-        updating = false;
-        AppUpdates.Cancellation cancellation = updateCancellation;
-        updateCancellation = null;
-        if (cancellation != null) cancellation.cancel();
-        java.util.concurrent.Future<?> task = updateTask;
-        updateTask = null;
-        if (task != null) task.cancel(true);
-    }
-
-    private void showInstall() {
-        UiComponents.dialogBuilder(this).setTitle("Update ready")
-                .setMessage("Close active monitoring before installing. Android will ask you to confirm the update.")
-                .setPositiveButton("Open installer", (d, w) -> openInstaller())
-                .setNegativeButton("Later", null).show();
-    }
-
-    private void openInstaller() {
-        try {
-            if (!getPackageManager().canRequestPackageInstalls()) {
-                UiComponents.dialogBuilder(this).setTitle("Allow installs from 5G Guard")
-                        .setMessage("Grant access in Android Settings. Then return to Updates and tap Check for updates to install the prepared APK.")
-                        .setPositiveButton("Open Android Settings", (d, w) -> {
-                            try {
-                                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                        android.net.Uri.parse("package:" + getPackageName())));
-                            } catch (ActivityNotFoundException error) {
-                                updateMessage("Install setting unavailable", "Open Releases to view the APK.");
-                            }
-                        }).setNegativeButton(getString(R.string.polish_054), null).show();
-                return;
-            }
-            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateApkProvider.APK_URI, UpdateApkProvider.MIME)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-        } catch (ActivityNotFoundException | SecurityException error) {
-            updateMessage("Installer unavailable", "Open Releases to view the APK.");
-        }
-    }
-
-    private void updateMessage(String title, String message) {
-        UiComponents.dialogBuilder(this).setTitle(title).setMessage(message)
-                .setNeutralButton("Open Releases", (d, w) -> openLink(AppUpdates.REPO + "/releases"))
-                .setPositiveButton(getString(R.string.polish_052), null).show();
+        if (updateController == null) updateController = new UpdateController(this, io, this::openLink);
+        updateController.checkForUpdates();
     }
 
     private void settingsRow(LinearLayout group, String title, Runnable callback) {
@@ -2921,62 +2787,13 @@ public final class MainActivity extends Activity {
     }
 
     private void writeBackupToUri(android.net.Uri destination) {
-        String message;
-        try {
-            var prefs = GuardService.settings(this);
-            java.util.Map<String, String> prefMap = new java.util.LinkedHashMap<>();
-            for (var entry : prefs.getAll().entrySet()) {
-                if (!BackupManager.isAllowedPreferenceKey(entry.getKey())) continue;
-                Object v = entry.getValue();
-                if (v instanceof Boolean) prefMap.put("B:" + entry.getKey(), Boolean.toString((Boolean) v));
-                else if (v instanceof Integer) prefMap.put("I:" + entry.getKey(), Integer.toString((Integer) v));
-                else if (v instanceof Long) prefMap.put("L:" + entry.getKey(), Long.toString((Long) v));
-                else if (v instanceof String) prefMap.put("S:" + entry.getKey(), (String) v);
-            }
-            var history = History.get(this);
-            var data = new BackupManager.BackupData(
-                    BackupManager.CURRENT_SCHEMA,
-                    getPackageInfoVersion(),
-                    System.currentTimeMillis(),
-                    prefMap,
-                    AppBudgetStore.toJson(AppBudgetStore.list(this)),
-                    history.allEventsForBackup(),
-                    history.allObservationsForBackup(),
-                    history.allGapsForBackup(),
-                    history.allSpeedTestsForBackup(),
-                    history.knownSims(),
-                    history.clockStateForBackup());
-            String payload = BackupManager.serialize(data);
-            try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
-                 var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
-                writer.write(payload);
-            }
-            message = "Backup saved";
-        } catch (java.io.IOException | RuntimeException error) {
-            message = error.getMessage() != null && error.getMessage().contains("8 MB")
-                    ? error.getMessage() : "Could not save backup";
-        }
-        String outcome = message;
+        String outcome = BackupController.exportToUri(this, getPackageInfoVersion(), destination);
         runOnUiThread(() -> Toast.makeText(this, outcome, Toast.LENGTH_SHORT).show());
     }
 
     private void previewBackupFromUri(android.net.Uri source) {
         try {
-            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
-            try (var input = java.util.Objects.requireNonNull(getContentResolver().openInputStream(source))) {
-                byte[] chunk = new byte[8192];
-                int read;
-                int total = 0;
-                while ((read = input.read(chunk)) != -1) {
-                    total += read;
-                    if (total > BackupManager.MAX_BACKUP_BYTES) {
-                        throw new IllegalArgumentException("Backup file exceeds the 8 MB safety limit.");
-                    }
-                    buffer.write(chunk, 0, read);
-                }
-            }
-            var data = BackupManager.parse(new String(buffer.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
-            BackupManager.validateForRestore(data);
+            var data = BackupController.readAndValidateUri(this, source);
             var preview = BackupManager.preview(data);
             runOnUiThread(() -> UiComponents.dialogBuilder(this)
                     .setTitle("Restore backup?")
@@ -3001,153 +2818,8 @@ public final class MainActivity extends Activity {
         }
     }
 
-    @android.annotation.SuppressLint("ApplySharedPref")
-    private BackupManager.RestoreStorage createRestoreStorage() {
-        var prefs = GuardService.settings(this);
-        var history = History.get(this);
-        java.io.File recoveryFile = new java.io.File(getFilesDir(), "guard_restore_recovery.bak");
-        java.io.File tempFile = new java.io.File(getFilesDir(), "guard_restore_recovery.tmp");
-        return new BackupManager.RestoreStorage() {
-            @Override
-            public BackupManager.BackupData captureLiveSnapshot() {
-                java.util.Map<String, String> prefMap = new java.util.LinkedHashMap<>();
-                for (var entry : prefs.getAll().entrySet()) {
-                    if (!BackupManager.isAllowedPreferenceKey(entry.getKey())) continue;
-                    Object v = entry.getValue();
-                    if (v instanceof Boolean b) prefMap.put("B:" + entry.getKey(), Boolean.toString(b));
-                    else if (v instanceof Integer iv) prefMap.put("I:" + entry.getKey(), Integer.toString(iv));
-                    else if (v instanceof Long lv) prefMap.put("L:" + entry.getKey(), Long.toString(lv));
-                    else if (v instanceof String sv) prefMap.put("S:" + entry.getKey(), sv);
-                }
-                return new BackupManager.BackupData(
-                        BackupManager.CURRENT_SCHEMA,
-                        getPackageInfoVersion(),
-                        System.currentTimeMillis(),
-                        prefMap,
-                        AppBudgetStore.toJson(AppBudgetStore.list(MainActivity.this)),
-                        history.allEventsForBackup(),
-                        history.allObservationsForBackup(),
-                        history.allGapsForBackup(),
-                        history.allSpeedTestsForBackup(),
-                        history.knownSims(),
-                        history.clockStateForBackup());
-            }
-
-            @Override
-            public boolean persistRecoverySnapshot(BackupManager.BackupData snapshot) {
-                try {
-                    String payload = BackupManager.serialize(snapshot);
-                    try (var out = new java.io.FileOutputStream(tempFile)) {
-                        out.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                        out.flush();
-                        out.getFD().sync();
-                    }
-                    if (recoveryFile.exists() && !recoveryFile.delete()) return false;
-                    return tempFile.renameTo(recoveryFile);
-                } catch (java.io.IOException | RuntimeException error) {
-                    return false;
-                }
-            }
-
-            @Override
-            public BackupManager.BackupData loadRecoverySnapshot() {
-                if (!recoveryFile.isFile()) return null;
-                try {
-                    byte[] bytes = java.nio.file.Files.readAllBytes(recoveryFile.toPath());
-                    BackupManager.BackupData parsed = BackupManager.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
-                    BackupManager.validateForRestore(parsed);
-                    return parsed;
-                } catch (java.io.IOException | RuntimeException error) {
-                    return null;
-                }
-            }
-
-            @Override
-            public boolean deleteRecoverySnapshot() {
-                boolean ok = true;
-                if (tempFile.exists()) ok &= tempFile.delete();
-                if (recoveryFile.exists()) ok &= recoveryFile.delete();
-                return ok;
-            }
-
-            @Override
-            public boolean setRestoreInProgress(boolean inProgress) {
-                return inProgress
-                        ? prefs.edit().putBoolean("restoreInProgress", true).commit()
-                        : prefs.edit().remove("restoreInProgress").commit();
-            }
-
-            @Override
-            public boolean isRestoreInProgress() {
-                return prefs.getBoolean("restoreInProgress", false);
-            }
-
-            @Override
-            public void restoreDatabase(BackupManager.BackupData incoming, boolean isReplace) {
-                history.restoreFull(incoming.events(), incoming.observations(), incoming.gaps(),
-                        incoming.speedTests(), incoming.simLabels(), incoming.clockState(), isReplace);
-            }
-
-            @Override
-            public void rollbackDatabase(BackupManager.BackupData snapshot) {
-                history.restoreFull(snapshot.events(), snapshot.observations(), snapshot.gaps(),
-                        snapshot.speedTests(), snapshot.simLabels(), snapshot.clockState(), true);
-            }
-
-            @Override
-            public boolean commitPreferences(java.util.Map<String, Object> typedPrefs, boolean isReplace) {
-                var editor = prefs.edit();
-                if (isReplace) {
-                    for (String key : prefs.getAll().keySet()) {
-                        if (BackupManager.isAllowedPreferenceKey(key)) editor.remove(key);
-                    }
-                }
-                for (var entry : typedPrefs.entrySet()) {
-                    Object val = entry.getValue();
-                    if (val instanceof Boolean b) editor.putBoolean(entry.getKey(), b);
-                    else if (val instanceof Integer iv) editor.putInt(entry.getKey(), iv);
-                    else if (val instanceof Long lv) editor.putLong(entry.getKey(), lv);
-                    else if (val instanceof String sv) editor.putString(entry.getKey(), sv);
-                }
-                return editor.commit();
-            }
-
-            @Override
-            public boolean rollbackPreferences(BackupManager.BackupData snapshot) {
-                var validated = BackupManager.validateForRestore(snapshot);
-                var rb = prefs.edit();
-                for (String key : prefs.getAll().keySet()) {
-                    if (BackupManager.isAllowedPreferenceKey(key)) rb.remove(key);
-                }
-                for (var entry : validated.typedPreferences().entrySet()) {
-                    Object val = entry.getValue();
-                    if (val instanceof Boolean b) rb.putBoolean(entry.getKey(), b);
-                    else if (val instanceof Integer iv) rb.putInt(entry.getKey(), iv);
-                    else if (val instanceof Long lv) rb.putLong(entry.getKey(), lv);
-                    else if (val instanceof String sv) rb.putString(entry.getKey(), sv);
-                }
-                return rb.commit();
-            }
-
-            @Override
-            public boolean commitBudgets(java.util.List<AppBudgetStore.AppBudget> budgets, boolean isReplace) {
-                return isReplace
-                        ? AppBudgetStore.replaceAllSync(MainActivity.this, budgets)
-                        : AppBudgetStore.mergeSync(MainActivity.this, budgets);
-            }
-
-            @Override
-            public boolean rollbackBudgets(BackupManager.BackupData snapshot) {
-                return AppBudgetStore.replaceAllSync(MainActivity.this, AppBudgetStore.parseStrict(snapshot.appBudgetsRaw()));
-            }
-        };
-    }
-
     private void recoverInterruptedRestoreIfNeeded() {
-        var prefs = GuardService.settings(this);
-        if (!prefs.getBoolean("restoreInProgress", false)) return;
-        BackupManager.RestoreOutcome outcome = History.get(this).runExclusive(
-                () -> BackupManager.recoverInterruptedRestore(createRestoreStorage()));
+        BackupManager.RestoreOutcome outcome = BackupController.recoverIfNeeded(this, getPackageInfoVersion());
         if (outcome.message() != null && !outcome.message().isEmpty()) {
             runOnUiThread(() -> {
                 if (!isDestroyed()) {
@@ -3159,8 +2831,7 @@ public final class MainActivity extends Activity {
     }
 
     private void applyBackup(BackupManager.BackupData data, boolean replace) {
-        BackupManager.RestoreOutcome outcome = History.get(this).runExclusive(
-                () -> BackupManager.executeRestore(data, replace, createRestoreStorage()));
+        BackupManager.RestoreOutcome outcome = BackupController.applyRestore(this, getPackageInfoVersion(), data, replace);
         runOnUiThread(() -> {
             Toast.makeText(this, outcome.message(), Toast.LENGTH_LONG).show();
             render();

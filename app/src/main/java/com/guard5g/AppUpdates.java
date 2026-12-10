@@ -15,16 +15,16 @@ import org.json.JSONObject;
 
 public final class AppUpdates {
     public static final String REPO = "https://github.com/sahaya-savari/5g-guard";
-    static final String ASSET = "5g-guard.apk";
+    public static final String ASSET = "5g-guard.apk";
     private static final long MAX_APK = 64 * 1024 * 1024L;
     private static final String API = "https://api.github.com/repos/sahaya-savari/5g-guard/releases/latest";
-    record Release(String tag, String url, String digest, long bytes) {}
+    public record Release(String tag, String url, String digest, long bytes) {}
 
-    static final class Cancellation {
+    public static final class Cancellation {
         private volatile HttpsURLConnection active;
         private volatile boolean cancelled;
 
-        void cancel() {
+        public void cancel() {
             cancelled = true;
             HttpsURLConnection request = active;
             if (request != null) {
@@ -63,7 +63,7 @@ public final class AppUpdates {
         return latest(new Cancellation());
     }
 
-    static Release latest(Cancellation cancellation) throws Exception {
+    public static Release latest(Cancellation cancellation) throws Exception {
         HttpsURLConnection request = cancellation.connect(API);
         try {
             cancellation.check();
@@ -125,7 +125,7 @@ public final class AppUpdates {
         return null;
     }
 
-    static boolean newer(String release, String installed) {
+    public static boolean newer(String release, String installed) {
         if (!release.matches("v?[0-9]+\\.[0-9]+\\.[0-9]+") ||
                 !installed.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) return false;
         String[] remote = release.replaceFirst("^v", "").split("\\.");
@@ -140,13 +140,13 @@ public final class AppUpdates {
         return false;
     }
 
-    static File staged(Context context) { return new File(context.getCacheDir(), ASSET); }
+    public static File staged(Context context) { return new File(context.getCacheDir(), ASSET); }
 
-    static File download(Context context, Release release) throws Exception {
+    public static File download(Context context, Release release) throws Exception {
         return download(context, release, new Cancellation());
     }
 
-    static File download(Context context, Release release, Cancellation cancellation) throws Exception {
+    public static File download(Context context, Release release, Cancellation cancellation) throws Exception {
         cancellation.check();
         File partial = File.createTempFile("guard-update-", ".apk", context.getCacheDir());
         try {
@@ -208,7 +208,7 @@ public final class AppUpdates {
         return result.toString();
     }
 
-    static boolean matchesInstalled(Context context, File file) throws PackageManager.NameNotFoundException {
+    public static boolean matchesInstalled(Context context, File file) throws PackageManager.NameNotFoundException {
         var manager = context.getPackageManager();
         var installed = manager.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
         var candidate = manager.getPackageArchiveInfo(file.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);

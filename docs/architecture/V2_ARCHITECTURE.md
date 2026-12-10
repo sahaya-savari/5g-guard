@@ -11,7 +11,8 @@
 - `com.guard5g.usage`: `AppUsageRepository` (`NetworkStatsManager` UID aggregation, shared/system/restricted UID attribution, CSV export), `FallbackTrafficEstimator` (`TrafficStats` baseline/reset handling).
 - `com.guard5g.budget`: `AppBudgetStore` (per-UID daily/monthly budgets and deduplicated threshold tracking).
 - `com.guard5g.speedtest`: `SpeedTestProvider` (provider abstraction and data modes), `LibreSpeedHttpEngine` (MIT-licensed HTTPS engine with network binding, route-change detection, byte caps, and cancellation).
-- `com.guard5g.backup`: `BackupManager` (versioned schema `5GGUARD-BACKUP-V1`, preview, merge/replace, size and schema validation).
+- `com.guard5g.backup`: `BackupManager` (versioned schema `5GGUARD-BACKUP-V1` / `5GGUARD-BACKUP-V2`, preview, merge/replace, size/schema validation, and restore-journal protection), `BackupController` (SAF export/import orchestration and restore-journal coordination extracted from `MainActivity`).
+- `com.guard5g.update`: `UpdateController` (GitHub release check, verified APK download, and FileProvider install flow extracted from `MainActivity`).
 - `com.guard5g.diagnostics`: `DiagnosticReport` (privacy-safe previewable report with optional device model redaction).
 - `com.guard5g.util`: `Formatters` (duration, decimal bytes, Mbps).
 

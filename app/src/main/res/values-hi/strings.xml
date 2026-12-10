@@ -60,4 +60,23 @@
     <string name="guide_no_saved_note">अभी कोई सहेजा गया नोट नहीं</string>
     <string name="guide_copy_code">कोड कॉपी करें</string>
     <string name="guide_open_dialer">डायलर खोलें</string>
+
+    <string name="tile_monitoring">निगरानी चालू</string>
+    <string name="tile_off">बंद</string>
+    <string name="widget_paused_status">अलर्ट रुके हुए</string>
+    <string name="widget_stale_status">स्थिति पुरानी है</string>
+    <string name="notif_fallback_title">Android लगातार 4G स्विच दिखा रहा है</string>
+    <string name="notif_fallback_text">मैनुअल Retry 5G गाइड चुनें या 4G पर रहें।</string>
+    <string name="notif_action_retry_5g">Retry 5G</string>
+    <string name="notif_action_stay_4g">4G पर रहें</string>
+    <string name="notif_roaming_active">%1$s पर रोमिंग सक्रिय</string>
+    <string name="notif_outage_offline">इंटरनेट कनेक्शन नहीं है</string>
+    <string name="notif_outage_restored">इंटरनेट कनेक्शन बहाल हुआ</string>
+    <string name="notif_weekly_prefix">साप्ताहिक 5G सारांश: %1$s</string>
+    <string name="notif_app_budget_daily">%1$s दैनिक मोबाइल बजट: %2$d%%</string>
+    <string name="notif_app_budget_monthly">%1$s मासिक मोबाइल बजट: %2$d%%</string>
+    <string name="notif_daily_budget">दैनिक मोबाइल बजट: %1$d%% पूरा हुआ</string>
+    <string name="notif_monthly_budget">मासिक मोबाइल बजट: %1$d%% पूरा हुआ</string>
+    <string name="notif_test_alert">5G Guard परीक्षण सूचना</string>
+    <string name="notif_starting">निगरानी शुरू हो रही है</string>
 </resources>

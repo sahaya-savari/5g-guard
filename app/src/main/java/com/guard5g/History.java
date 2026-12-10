@@ -332,10 +332,18 @@ public final class History extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         List<ActivityData.Gap> gaps = new ArrayList<>();
         if (subscriptionFilter == null) {
-            try (Cursor rows = db.rawQuery("SELECT start,end,clock_offset FROM observation_gaps", null)) {
+            long minOff = 0L, maxOff = 0L;
+            try (Cursor offsets = db.rawQuery("SELECT MIN(clock_offset),MAX(clock_offset) FROM observation_gaps", null)) {
+                if (offsets.moveToFirst() && !offsets.isNull(0)) {
+                    minOff = offsets.getLong(0);
+                    maxOff = offsets.getLong(1);
+                }
+            }
+            try (Cursor rows = db.rawQuery(
+                    "SELECT start,end,clock_offset FROM observation_gaps WHERE end>? AND start<? ORDER BY start",
+                    new String[]{Long.toString(from + minOff), Long.toString(until + maxOff)})) {
                 while (rows.moveToNext()) gaps.add(new ActivityData.Gap(rows.getLong(0), rows.getLong(1), rows.getLong(2)));
             }
-            gaps.sort(java.util.Comparator.comparingLong(ActivityData.Gap::start));
         }
         return ActivityData.summarize(intervals, gaps, from, until);
     }

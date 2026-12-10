@@ -8,6 +8,7 @@ import android.content.Context;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import com.guard5g.backup.BackupController;
 import com.guard5g.backup.BackupManager;
 import com.guard5g.preferences.GuardPrefs;
 import java.util.List;
@@ -111,23 +112,32 @@ public final class MainActivityInstrumentationTest {
         prefs.edit().putInt(GuardPrefs.KEY_DROP_SECONDS, 15).commit();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
-                try {
-                    var m = MainActivity.class.getDeclaredMethod("createRestoreStorage");
-                    m.setAccessible(true);
-                    BackupManager.RestoreStorage storage = (BackupManager.RestoreStorage) m.invoke(activity);
-                    var snap = storage.captureLiveSnapshot();
-                    assertTrue(storage.persistRecoverySnapshot(snap));
-                    assertTrue(storage.setRestoreInProgress(true));
-                    prefs.edit().putInt(GuardPrefs.KEY_DROP_SECONDS, 99).commit();
-                    var recovered = History.get(activity).runExclusive(() -> BackupManager.recoverInterruptedRestore(storage));
-                    assertTrue(recovered.success());
-                    org.junit.Assert.assertFalse(storage.isRestoreInProgress());
-                    org.junit.Assert.assertNull(storage.loadRecoverySnapshot());
-                    assertEquals(15, prefs.getInt(GuardPrefs.KEY_DROP_SECONDS, -1));
-                } catch (ReflectiveOperationException error) {
-                    throw new AssertionError(error);
-                }
+                BackupManager.RestoreStorage storage = BackupController.createRestoreStorage(activity, "2.0.2 (13)");
+                var snap = storage.captureLiveSnapshot();
+                assertTrue(storage.persistRecoverySnapshot(snap));
+                assertTrue(storage.setRestoreInProgress(true));
+                prefs.edit().putInt(GuardPrefs.KEY_DROP_SECONDS, 99).commit();
+                var recovered = History.get(activity).runExclusive(() -> BackupManager.recoverInterruptedRestore(storage));
+                assertTrue(recovered.success());
+                org.junit.Assert.assertFalse(storage.isRestoreInProgress());
+                org.junit.Assert.assertNull(storage.loadRecoverySnapshot());
+                assertEquals(15, prefs.getInt(GuardPrefs.KEY_DROP_SECONDS, -1));
             });
+        }
+    }
+
+    @Test
+    public void localizedWidgetTileAndProviderUriWorkAcrossLocales() {
+        Context context = ApplicationProvider.getApplicationContext();
+        assertEquals("content://" + context.getPackageName() + ".update/" + AppUpdates.ASSET,
+                UpdateApkProvider.apkUri(context).toString());
+        for (String tag : new String[]{"en", "ta", "hi"}) {
+            var cfg = new android.content.res.Configuration(context.getResources().getConfiguration());
+            cfg.setLocale(java.util.Locale.forLanguageTag(tag));
+            Context localized = context.createConfigurationContext(cfg);
+            assertTrue(localized.getString(R.string.tile_monitoring).length() > 0);
+            assertTrue(localized.getString(R.string.widget_paused_status).length() > 0);
+            assertTrue(localized.getString(R.string.notif_fallback_title).length() > 0);
         }
     }
 }
