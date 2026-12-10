@@ -1,4 +1,4 @@
-# 5G Guard v2.0.0 - Final Defect Register & Release Strategy
+# 5G Guard v2.0.1 - Final Defect Register & Release Strategy
 
 ## 1. Defect Register
 
@@ -26,7 +26,7 @@
 
 - **Highest Previously Published Stable Version**: `v1.0.0`
 - **Existing Remote `v2.0.0` Tag**: Points to an earlier pre-audit commit; **must NOT be silently force-moved or overwritten** with a different APK binary.
-- **Current Candidate**: `versionName = "2.0.0"`, `versionCode = 11` (compatible in-place upgrade over all prior `versionCode <= 10` installs with the same `CN=5G Guard Release` certificate).
+- **Current Candidate**: `versionName = "2.0.1"`, `versionCode = 12` (compatible in-place upgrade over all prior `versionCode <= 11` installs with the same `CN=5G Guard Release` certificate).
 - **Recommended Strategy**:
   1. Complete independent review on `review/v2-final-acceptance`.
-  2. When approved for public release, merge finalized code into `main` and publish under a clean next version tag (e.g. `v2.0.1` with `versionCode 12`, or `v2.0.0-r1` / user-approved tag) rather than mutating the historical `v2.0.0` tag.
+  2. When approved for public release, configure the 4 GitHub release signing secrets, merge finalized code into `main`, and publish under tag `v2.0.1` (`versionCode 12`) rather than mutating the historical `v2.0.0` tag.

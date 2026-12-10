@@ -2,6 +2,14 @@
 
 All notable changes to **5G Guard** are documented here.
 
+## [2.0.1] - 2026-12-10
+
+- **Security & Export Hygiene**: Replaced source-review packaging with a strict allowlist and automated secret-scanning gate (`tools/verify_and_package_source.py`) excluding `keystore.properties`, private keystores, and sensitive files.
+- **Backup Atomicity & Interruption Recovery**: Implemented Backup Schema v2 (`speed_tests`, `sim_labels`, `clock_state`, `observations.subscription_id`, `events.clock_offset`), pre-mutation validation, durable private recovery snapshot persistence (`filesDir/guard_restore_recovery.bak`), exclusive `History` locking during restore, verified rollback return checks, journal-clear guards (`DEF-15`), and automatic interrupted-restore recovery on startup.
+- **Speed-Test & Usage Accuracy**: Added HTTP 2xx upload/download status validation, chronological jitter calculation (marking `< 2` samples unavailable), even-sample median averaging, strict remaining-byte payload caps, pure-Java RFC-8259 directory JSON parsing, independent Mobile/Wi-Fi availability tracking, transport-specific FG/BG stats, sort-independent `topConsumer` selection, bounded `> 32`-day date-range aggregation, UID/package identity validation on per-app budgets, collision-free budget notification IDs, and continuous weekly summary scheduling.
+- **UI/UX & Compatibility**: Refined Activity segmented tab and date-filter (`Today / 7 days / Billing cycle`) alignment, wrapped budget dialogs in `ScrollView` with non-truncating 200% hints, isolated QA builds as `5G Guard QA` (`com.guard5g.qa`), and verified single `'5G Guard'` launcher on `com.guard5g`.
+- **Known Limitations**: Real-world carrier NR handover, voice-call suppression, dual-SIM data switching, roaming alerts, overnight Doze battery impact, and native Tamil/Hindi & TalkBack review remain documented in `NOT_VERIFIED.md`.
+
 ## [2.0.0] - 2026-12-09
 
 - **Monitoring & Freshness**: Tracked per-callback monotonic/wall timestamps (`display`, `signal`, `serviceState`) in `NetworkSnapshot`, reset stale readings on SIM changes, and unified deferred quiet-hours delivery across fallback, outage, and roaming alerts.

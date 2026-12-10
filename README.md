@@ -21,7 +21,7 @@
 
 Available readings and network modes depend on your phone, carrier, and Android version. Usage totals may be delayed or combine SIMs.
 
-The current source targets **v2.0.0 (`versionCode 11`)** (local polish candidate pending final physical-device verification). The currently published stable release is [v1.0.0](https://github.com/sahaya-savari/5g-guard/releases/tag/v1.0.0).
+The current production candidate is **v2.0.1 (`versionCode 12`)** (awaiting final publication approval). The currently published stable release is [v1.0.0](https://github.com/sahaya-savari/5g-guard/releases/tag/v1.0.0).
 
 ## Installation
 

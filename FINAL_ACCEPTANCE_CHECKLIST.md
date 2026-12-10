@@ -1,9 +1,9 @@
-# 5G Guard v2.0.0 - Final Acceptance Checklist
+# 5G Guard v2.0.1 - Final Acceptance Checklist
 
 - **Product**: 5G Guard (`com.guard5g`)
-- **Target Version**: `2.0.0` (`versionCode 11`)
+- **Target Version**: `2.0.1` (`versionCode 12`)
 - **Branch**: `polish/v2.0.0-ux` / Review Branch `review/v2-final-acceptance`
-- **Publication Hold**: Active (no production APK/AAB release, website deployment, or remote tag modification until explicit user approval)
+- **Publication Hold**: Active (no production APK/AAB release, website deployment, `main` push, or remote tag modification until explicit user approval)
 
 ## Build, Signature & Automated Verification
 
@@ -12,9 +12,10 @@
 | Clean Gradle Build | Implemented & verified | `.\gradlew.bat clean test lintDebug -PrequireReleaseSigning=true assembleRelease bundleRelease` exited 0 |
 | Unit & Regression Tests | Unit tested (`64/64`) | 64 tests across 25 classes (`0` failures, `0` errors, `0` skipped), including `AuditRegressionTest` |
 | Android Lint | Static check passed | `lintDebug`: `0` errors, `0` warnings |
-| Emulator Instrumentation Tests | Prior-checkpoint emulator verified (`6/6`) | `MainActivityInstrumentationTest` (`4/4`) and `VisualAuditCaptureTest` (`2/2`) passed on `Medium_Phone_API_37.0` prior to the final 1-line `BackupManager.executeRestore()` journal-clear guard edit |
-| Signed Release APK | Artifact & `CPH2569` verified | `app/build/outputs/apk/release/app-release.apk` (`2,881,678` bytes), SHA-256 `F15F3C94281230CE8F402FB848588342644FA8DA78E29130FFF75FE40C2D9B60`, `apksigner` verified (`CN=5G Guard Release`, cert SHA-256 `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`), installed in-place on `CPH2569` with matching `base.apk` SHA-256 |
-| Signed Release AAB | Artifact verified | `app/build/outputs/bundle/release/app-release.aab` (`1,136,756` bytes), SHA-256 `6193807B1F385B52E76D4B4102EEE9B531143CDA5BA82FB4060CDFE751D1C351`, `jarsigner -verify` passed |
+| Emulator Instrumentation Tests | Emulator verified (`4/4`) | `MainActivityInstrumentationTest` (`4/4`) passed on `Medium_Phone_API_37.0` on the `v2.0.1` (`versionCode 12`) build (`0` failures, `0` skipped) |
+| Signed Release APK | Artifact & `CPH2569` verified | `app/build/outputs/apk/release/app-release.apk` (`2,881,674` bytes), SHA-256 `6E049842B4AD53365949916C9A50B11D8194FE632D6E13E1E653A320DD8AABF1`, `apksigner` verified (`CN=5G Guard Release`, cert SHA-256 `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`), installed in-place on `CPH2569` with matching `base.apk` SHA-256 |
+| Signed Release AAB | Artifact verified | `app/build/outputs/bundle/release/app-release.aab` (`1,136,756` bytes), SHA-256 `71F289B3FC1EB59F80DD0A6DB3D3E7ADCA60E1EC789585FFB69260A368E54336`, `jarsigner -verify` passed |
+| GitHub Release Signing Secrets | Prerequisite pending | `0` secrets currently configured in `sahaya-savari/5g-guard`; `.github/workflows/release.yml` requires `GUARD_KEYSTORE_BASE64`, `GUARD_KEYSTORE_PASSWORD`, `GUARD_KEY_ALIAS`, `GUARD_KEY_PASSWORD` before tagging `v2.0.1` |
 | Single Production App Identity | Artifact & device verified | `com.guard5g`, label `'5G Guard'`, 1 `MAIN/LAUNCHER` activity (`com.guard5g/.MainActivity`); temporary QA packages removed from `CPH2569` |
 | Website Static Build | Verified | `python tools/build_website.py` (`8 pages, 15 files`) |
 | Sanitized Source Export Gate | Verified | `python tools/verify_and_package_source.py` (allowlist + secret scan + nested ZIP inspection) |

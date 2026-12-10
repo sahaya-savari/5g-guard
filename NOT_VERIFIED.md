@@ -1,14 +1,14 @@
 # Unverified Scenarios, Pending Work & Future Scope
 
-This document tracks what has **not** been verified on real hardware yet and what belongs to future scope after **v2.0.0 (`versionCode 11`)**.
+This document tracks what has **not** been verified on real hardware yet and what belongs to future scope after **v2.0.1 (`versionCode 12`)**.
 
 ---
 
-## 1. Current Local Verification Gate (`polish/v2.0.0-ux`, v2.0.0 `versionCode 11`)
+## 1. Current Local Verification Gate (`polish/v2.0.0-ux`, v2.0.1 `versionCode 12`)
 
-- Unit & regression tests: `64/64` across `25` classes; Android Lint: `0` errors, `0` warnings; Emulator instrumentation (`Medium_Phone_API_37.0`): `6/6` passed (`MainActivityInstrumentationTest` 4/4 including durable file-backed backup recovery + `VisualAuditCaptureTest` 2/2).
-- Signed `app-release.apk` (`2,881,678` bytes, SHA-256 `F15F3C94281230CE8F402FB848588342644FA8DA78E29130FFF75FE40C2D9B60`) and `app-release.aab` (`1,136,756` bytes, SHA-256 `6193807B1F385B52E76D4B4102EEE9B531143CDA5BA82FB4060CDFE751D1C351`) verified locally; `app-release.apk` installed in-place on `CPH2569` with matching `base.apk` SHA-256, `GuardService` foreground active (`isForeground=true`), `GuardWidgetProvider` & `GuardTile` registered, and `0` fatal exceptions in `logcat`.
-- Historical checkpoints: `CPH2569` screenshot suite (`01_home` through `09_themes_landscape`, including `04_app_data_usage/01-06` with Usage Access loaded) was captured on `6C904B12...`, and `Medium_Phone_API_37.0` instrumentation (`4/4` + `2/2`) ran prior to the 1-line `BackupManager.executeRestore()` journal-clear guard edit (`DEF-15`).
+- Unit & regression tests: `64/64` across `25` classes; Android Lint: `0` errors, `0` warnings; Emulator instrumentation (`Medium_Phone_API_37.0`): `MainActivityInstrumentationTest` `4/4` passed on the `v2.0.1` (`versionCode 12`) build.
+- Signed `app-release.apk` (`2,881,674` bytes, SHA-256 `6E049842B4AD53365949916C9A50B11D8194FE632D6E13E1E653A320DD8AABF1`) and `app-release.aab` (`1,136,756` bytes, SHA-256 `71F289B3FC1EB59F80DD0A6DB3D3E7ADCA60E1EC789585FFB69260A368E54336`) verified locally; `app-release.apk` installed in-place on `CPH2569` with matching `base.apk` SHA-256 (`versionCode=12`, `versionName=2.0.1`).
+- Historical checkpoints: `CPH2569` screenshot suite (`01_home` through `09_themes_landscape`, including `04_app_data_usage/01-06` with Usage Access loaded) was captured on `6C904B12...`, and `VisualAuditCaptureTest` (`2/2`) passed on `Medium_Phone_API_37.0` at an earlier checkpoint.
 - Remaining field-only hardware/carrier scenarios are listed below.
 
 ---

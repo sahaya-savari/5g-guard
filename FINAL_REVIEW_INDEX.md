@@ -1,7 +1,7 @@
-# 5G Guard v2.0.0 - Master Independent Review Index
+# 5G Guard v2.0.1 - Master Independent Review Index
 
 - **Application**: 5G Guard (`com.guard5g`, single launcher `com.guard5g/.MainActivity`)
-- **Version**: `2.0.0` (`versionCode 11`, `minSdk 31`, `compileSdk 37`, `targetSdk 37`)
+- **Version**: `2.0.1` (`versionCode 12`, `minSdk 31`, `compileSdk 37`, `targetSdk 37`)
 - **Review Branch**: `review/v2-final-acceptance`
 - **Publication Status**: **Publication Hold Active** (APK/AAB/website/main/tags are NOT published; this branch is strictly for sanitized source & verification review)
 
@@ -45,9 +45,10 @@
 
 - **Unit & Regression Tests**: **64 tests** across **25 classes** passed (`0` failures, `0` errors, `0` skipped) including [AuditRegressionTest.java](app/src/test/java/com/guard5g/AuditRegressionTest.java).
 - **Android Lint**: `0` errors, `0` warnings (`lintDebug`).
-- **Emulator Instrumentation (`Medium_Phone_API_37.0`, prior checkpoint)**: `MainActivityInstrumentationTest` (`4/4`) + `VisualAuditCaptureTest` (`2/2`) = **6/6 passed** prior to the final 1-line `BackupManager.executeRestore()` journal-clear guard edit (freshly covered by `AuditRegressionTest` in `64/64` unit tests).
+- **Emulator Instrumentation (`Medium_Phone_API_37.0`, `v2.0.1` build)**: `MainActivityInstrumentationTest` (**4/4 passed**) on `Medium_Phone_API_37.0` (prior `VisualAuditCaptureTest` `2/2` also passed on earlier checkpoint).
 - **Website Validation**: `python tools/build_website.py` (`8 pages, 15 files`).
-- **Signed Release APK** (local, unpublished): `2,881,678` bytes, SHA-256 `F15F3C94281230CE8F402FB848588342644FA8DA78E29130FFF75FE40C2D9B60` (`apksigner` verified; matches `CPH2569` installed `base.apk`).
-- **Signed Release AAB** (local, unpublished): `1,136,756` bytes, SHA-256 `6193807B1F385B52E76D4B4102EEE9B531143CDA5BA82FB4060CDFE751D1C351` (`jarsigner` verified).
+- **Signed Release APK** (local, unpublished): `2,881,674` bytes, SHA-256 `6E049842B4AD53365949916C9A50B11D8194FE632D6E13E1E653A320DD8AABF1` (`apksigner` verified; matches `CPH2569` installed `base.apk`).
+- **Signed Release AAB** (local, unpublished): `1,136,756` bytes, SHA-256 `71F289B3FC1EB59F80DD0A6DB3D3E7ADCA60E1EC789585FFB69260A368E54336` (`jarsigner` verified).
+- **GitHub Actions Secrets**: `0` configured currently; `.github/workflows/release.yml` requires `GUARD_KEYSTORE_BASE64`, `GUARD_KEYSTORE_PASSWORD`, `GUARD_KEY_ALIAS`, `GUARD_KEY_PASSWORD` before publishing `v2.0.1`.
 - **Signing Certificate Fingerprint**: `CN=5G Guard Release`, SHA-256 `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`.
 - **Visual Audit Evidence**: Representative sanitized screenshots and manifest are in `docs/verification/final-release-audit/` locally (with full PDF/ZIP packages stored locally rather than bloated into Git).
