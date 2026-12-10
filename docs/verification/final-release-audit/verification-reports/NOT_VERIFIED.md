@@ -7,7 +7,8 @@ This document tracks what has **not** been verified on real hardware yet and wha
 ## 1. Current Local Verification Gate (`polish/v2.0.0-ux`, v2.0.0 `versionCode 11`)
 
 - Unit & regression tests: `64/64` across `25` classes; Android Lint: `0` errors, `0` warnings; Emulator instrumentation (`Medium_Phone_API_37.0`): `6/6` passed (`MainActivityInstrumentationTest` 4/4 including durable file-backed backup recovery + `VisualAuditCaptureTest` 2/2).
-- Signed `app-release.apk` (`2,881,654` bytes, SHA-256 `6C904B12EC20003997C9E31045CF15253CD4B4C1E164E9A8526356DA928CED56`) and `app-release.aab` (`1,136,732` bytes, SHA-256 `FA2A681A848A3F218A01CB4018C6BE5F75677DB792BE17802BBB55A5D420F52F`) verified locally; `app-release.apk` installed in-place on `CPH2569` with matching `base.apk` SHA-256, Usage Access loaded (`04_app_data_usage/01-06`), `GuardService` foreground active (`isForeground=true`), and `0` fatal exceptions in `logcat`.
+- Signed `app-release.apk` (`2,881,678` bytes, SHA-256 `F15F3C94281230CE8F402FB848588342644FA8DA78E29130FFF75FE40C2D9B60`) and `app-release.aab` (`1,136,756` bytes, SHA-256 `6193807B1F385B52E76D4B4102EEE9B531143CDA5BA82FB4060CDFE751D1C351`) verified locally; `app-release.apk` installed in-place on `CPH2569` with matching `base.apk` SHA-256, `GuardService` foreground active (`isForeground=true`), `GuardWidgetProvider` & `GuardTile` registered, and `0` fatal exceptions in `logcat`.
+- Historical checkpoints: `CPH2569` screenshot suite (`01_home` through `09_themes_landscape`, including `04_app_data_usage/01-06` with Usage Access loaded) was captured on `6C904B12...`, and `Medium_Phone_API_37.0` instrumentation (`4/4` + `2/2`) ran prior to the 1-line `BackupManager.executeRestore()` journal-clear guard edit (`DEF-15`).
 - Remaining field-only hardware/carrier scenarios are listed below.
 
 ---

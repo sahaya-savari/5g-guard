@@ -244,5 +244,32 @@ public final class AuditRegressionTest {
         var missing = BackupManager.recoverInterruptedRestore(storage);
         assertFalse(missing.success());
         assertTrue(flags[2]);
+
+        // 5. Journal-clear failure on success path -> must NOT delete recovery snapshot
+        final boolean[] clearFailFlag = {false};
+        var journalClearFailsStorage = new BackupManager.RestoreStorage() {
+            @Override public BackupManager.BackupData captureLiveSnapshot() { return liveSnapshot; }
+            @Override public boolean persistRecoverySnapshot(BackupManager.BackupData s) { storedSnapshot[0] = s; return true; }
+            @Override public BackupManager.BackupData loadRecoverySnapshot() { return storedSnapshot[0]; }
+            @Override public boolean deleteRecoverySnapshot() { storedSnapshot[0] = null; return true; }
+            @Override public boolean setRestoreInProgress(boolean inProgress) {
+                if (!inProgress && clearFailFlag[0]) return false;
+                flags[2] = inProgress;
+                return true;
+            }
+            @Override public boolean isRestoreInProgress() { return flags[2]; }
+            @Override public void restoreDatabase(BackupManager.BackupData d, boolean r) { }
+            @Override public void rollbackDatabase(BackupManager.BackupData s) { }
+            @Override public boolean commitPreferences(Map<String, Object> p, boolean r) { return true; }
+            @Override public boolean rollbackPreferences(BackupManager.BackupData s) { return true; }
+            @Override public boolean commitBudgets(List<AppBudgetStore.AppBudget> b, boolean r) { return true; }
+            @Override public boolean rollbackBudgets(BackupManager.BackupData s) { return true; }
+        };
+        clearFailFlag[0] = true;
+        var clearFailed = BackupManager.executeRestore(incoming, true, journalClearFailsStorage);
+        assertTrue(clearFailed.success());
+        assertEquals("Backup restored (replaced); temporary recovery cleanup pending", clearFailed.message());
+        assertTrue(journalClearFailsStorage.isRestoreInProgress());
+        assertNotNull(journalClearFailsStorage.loadRecoverySnapshot());
     }
 }

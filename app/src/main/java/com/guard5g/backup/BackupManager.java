@@ -436,7 +436,7 @@ public final class BackupManager {
                 throw new IllegalStateException("Failed to save application budgets.");
             }
             boolean journalCleared = storage.setRestoreInProgress(false);
-            boolean snapshotDeleted = storage.deleteRecoverySnapshot();
+            boolean snapshotDeleted = journalCleared && storage.deleteRecoverySnapshot();
             if (!journalCleared || !snapshotDeleted) {
                 return new RestoreOutcome(true, replace
                         ? "Backup restored (replaced); temporary recovery cleanup pending"
