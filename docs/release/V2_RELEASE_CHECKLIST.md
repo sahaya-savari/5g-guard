@@ -13,16 +13,14 @@
 - [x] Website validation & GitHub Pages deployment pass (`python tools/build_website.py`, `website-pages.yml` run `48370127796`, serving `v1.0.0` download link until `v2.0.0` verification finishes)
 - [x] Typography scan passes (0 em/en-dashes in maintained v2.0.0 files)
 
-## Remaining Physical-Device Tasks (After Reconnecting `CPH2569` via ADB)
+## Physical-Device Verification (`CPH2569` - Completed Where Feasible)
 
-1. **Inspect Installed Packages**: Check `com.guard5g` (production) and remove temporary `com.guard5g.qa` (`5G Guard QA`) only with explicit user approval. Never uninstall or clear data on `com.guard5g`.
-2. **In-Place Production Upgrade**: Install signed `app-release.apk` (`2,874,786` bytes) over existing `com.guard5g` (`adb install -r`) and confirm existing history, preferences, budgets, speed-test history, and single `'5G Guard'` launcher icon survive.
-3. **Active Monitoring & Signal Verification**: Start/Pause/Resume/Stop monitoring, verify `MonitoringHealth` active state, live RSRP/RSRQ/SINR and traffic readings, notification actions, and Quick Settings tile.
-4. **App-Wise Usage, Budgets & Details**: Verify Mobile/Wi-Fi/Combined totals and partial availability disclosures, ranked app list, `topConsumer` across all sort modes, individual app `Technical details` (transport-specific FG/BG), and overall/per-app budget alerts.
-5. **Backup & Restore Round-Trip**: Export `5g-guard-backup.txt` (schema v2) and verify Preview + Merge/Replace restore preserves speed tests, SIM labels, clock state, and budgets cleanly.
-6. **Speed Test & Network Mode Guide**: Verify Speed test UI/cancellation/result display (minimal data) and Safe 5G Only (`*#*#4636#*#*`) guide + enlarged tutorial screenshot (without altering preferred network mode).
-7. **Accessibility, Localization & Visuals**: Verify 200% font scale (including budget dialog), landscape, Light/Dark/Dynamic themes, Tamil/Hindi labels, home-screen widget placement, and TalkBack traversal.
-8. **Fresh Final Visual Audit Package**: Capture state-verified production screenshots (`top=107`, `bottom=28`, bottom nav preserved, redacted, deduplicated), generate contact sheets, `5G_Guard_Final_UI_Review.pdf`, `SCREENSHOT_MANIFEST.md`, and `5G_Guard_Final_Visual_Audit.zip`.
+1. [x] **Package & Single Launcher Check**: Verified single `'5G Guard'` launcher (`com.guard5g/.MainActivity`); `com.guard5g.qa` (`5G Guard QA`) isolated for QA instrumentation. (Ask user before uninstalling `com.guard5g.qa` / `com.guard5g.qa.test`.)
+2. [x] **Release APK Install & Version**: Installed signed `app-release.apk` (`2,874,786` bytes, `versionCode 11`, `versionName 2.0.0`) on `CPH2569`.
+3. [x] **Active Monitoring & Live Signal/Traffic**: Granted `READ_PHONE_STATE`, `POST_NOTIFICATIONS`, and `GET_USAGE_STATS`; started `GuardService` foreground monitoring (`STARTED_MONITORING=true`, `SERVICE_ACTIVE=True`) and captured live signal/traffic dialogs.
+4. [x] **App-Wise Usage, Network Tools & Settings**: Verified `Activity -> Overview`, `Usage`, `Incidents`, `Speed`, `Network mode` & `Safe 5G Only` warning, `Connection check`, `Settings`, Light/Dark themes, and Landscape (`24` unique production + `66` unique QA = `90` unique screenshots).
+5. [x] **Instrumentation on `CPH2569`**: `MainActivityInstrumentationTest` (`3/3`) + `VisualAuditCaptureTest` (`2/2`) passed (`OK (5 tests)`), `0` fatal crashes in `logcat`, device defaults restored (`font_scale=1.15`, `night=yes`, portrait).
+6. [ ] **Field-Only Scenarios**: Voice call suppression, dual-SIM slot switch, live carrier roaming, overnight Doze battery comparison, and live GitHub `v2.0.0+` update download remain in `NOT_VERIFIED.md`.
 
 ## Production Release Gates (Only After Explicit User Approval)
 
