@@ -138,6 +138,13 @@ class CDPClient:
 
 def verify_external_links():
     meta = json.loads((ROOT / "release-metadata.json").read_text(encoding="utf-8"))
+    if meta.get("releaseStatus") == "preparing":
+        req = urllib.request.Request(meta["githubRepo"], method="HEAD", headers={"User-Agent": "5g-guard-verify"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status >= 400:
+                raise AssertionError(f"githubRepo returned HTTP {resp.status}")
+        print("EXTERNAL_RELEASE_LINKS: PREPARING (repo reachable; binary publication held until acceptance)")
+        return
     for key in ("releaseUrl", "apkUrl", "aabUrl", "checksumsUrl"):
         req = urllib.request.Request(meta[key], method="HEAD", headers={"User-Agent": "5g-guard-verify"})
         with urllib.request.urlopen(req, timeout=15) as resp:

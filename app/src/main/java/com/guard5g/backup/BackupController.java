@@ -49,17 +49,25 @@ public final class BackupController {
                 history.allGapsForBackup(),
                 history.allSpeedTestsForBackup(),
                 history.knownSims(),
-                history.clockStateForBackup());
+                history.clockStateForBackup(),
+                history.allSignalSamplesForBackup());
     }
 
     public static String exportToUri(Context context, String appVersion, Uri destination) {
+        return exportToUri(context, appVersion, destination, false);
+    }
+
+    public static String exportToUri(Context context, String appVersion, Uri destination, boolean settingsOnly) {
         try {
-            String payload = BackupManager.serialize(captureSnapshot(context, appVersion));
+            BackupManager.BackupData raw = captureSnapshot(context, appVersion);
+            BackupManager.BackupData data = settingsOnly ? BackupManager.exportSettingsOnly(raw) : raw;
+            String payload = BackupManager.serialize(data);
             try (var output = Objects.requireNonNull(context.getContentResolver().openOutputStream(destination, "wt"));
                  var writer = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
                 writer.write(payload);
             }
-            return "Backup saved";
+            GuardPrefs.get(context).edit().putLong(GuardPrefs.KEY_LAST_BACKUP_AT, System.currentTimeMillis()).apply();
+            return settingsOnly ? "Settings backup saved" : "Backup saved";
         } catch (IOException | RuntimeException error) {
             return error.getMessage() != null && error.getMessage().contains("8 MB")
                     ? error.getMessage() : "Could not save backup";
@@ -163,14 +171,16 @@ public final class BackupController {
 
             @Override
             public void restoreDatabase(BackupManager.BackupData incoming, boolean isReplace) {
-                history.restoreFull(incoming.events(), incoming.observations(), incoming.gaps(),
-                        incoming.speedTests(), incoming.simLabels(), incoming.clockState(), isReplace);
+                history.restoreFullV3(incoming.events(), incoming.observations(), incoming.gaps(),
+                        incoming.speedTests(), incoming.simLabels(), incoming.signalSamples(),
+                        incoming.clockState(), isReplace);
             }
 
             @Override
             public void rollbackDatabase(BackupManager.BackupData snapshot) {
-                history.restoreFull(snapshot.events(), snapshot.observations(), snapshot.gaps(),
-                        snapshot.speedTests(), snapshot.simLabels(), snapshot.clockState(), true);
+                history.restoreFullV3(snapshot.events(), snapshot.observations(), snapshot.gaps(),
+                        snapshot.speedTests(), snapshot.simLabels(), snapshot.signalSamples(),
+                        snapshot.clockState(), true);
             }
 
             @Override

@@ -30,7 +30,7 @@
       <a href="../faq">FAQ</a>
       <a href="../privacy">Privacy</a>
       <a href="../project">Project</a>
-      <a href="../download" class="nav-download">Download v2.0.1</a>
+      <a href="../download" class="nav-download">Download v1.0.1</a>
     </nav>
   </header>
 
@@ -77,13 +77,18 @@
           <span class="feature-tag">Local reminders</span>
         </article>
         <article class="feature-card">
-          <h2>Live signal and traffic</h2>
-          <p>Foreground dialogs and expanded Home details show carrier, active data SIM, device-reported <code>RSRP</code>, <code>RSRQ</code>, and <code>SINR</code>, plus live Android byte counters.</p>
+          <h2>Signal quality &amp; history</h2>
+          <p>Foreground dialogs and bounded SQLite signal history separate <code>NR-SS</code>, <code>NR-CSI</code>, and <code>LTE</code> readings across <code>RSRP</code>, <code>RSRQ</code>, and <code>SINR</code> with gap-split charts and CSV export.</p>
           <span class="feature-tag">Device-dependent</span>
         </article>
         <article class="feature-card">
+          <h2>Mobile plan &amp; forecasting</h2>
+          <p>Optional local plan assistant tracks daily/cycle allowance, validity days, fallback share estimates, and trend forecasts using Android device counters.</p>
+          <span class="feature-tag">Local estimates</span>
+        </article>
+        <article class="feature-card">
           <h2>Speed tests</h2>
-          <p>On-demand LibreSpeed-compatible HTTPS testing with Data saver (20 MB), Balanced (100 MB), and Full test (300 MB) payload caps, cancellation, and local history.</p>
+          <p>On-demand LibreSpeed-compatible HTTPS testing with Data saver (20 MB), Balanced (100 MB), and Full test (300 MB) payload caps, transport filters, test notes, side-by-side comparison, and cancellation.</p>
           <span class="feature-tag">User-initiated</span>
         </article>
         <article class="feature-card">
@@ -92,8 +97,8 @@
           <span class="feature-tag">Manual only</span>
         </article>
         <article class="feature-card">
-          <h2>Backup and export</h2>
-          <p>Versioned schema v2 backup and restore (<code>5GGUARD-BACKUP-V1</code> Base64-escaped records, 8 MiB limit) supporting Merge or Replace with pre-commit validation, best-effort rollback recovery, retention controls, and redacted diagnostic previews.</p>
+          <h2>Backup, export &amp; offline Help</h2>
+          <p>Versioned schema v3 backup and restore (<code>5GGUARD-BACKUP-V1</code> Base64-escaped records, full or Settings-only export, 8 MiB limit) with pre-commit validation, durable rollback recovery, searchable Settings, and an offline Help Center in English, Tamil, and Hindi.</p>
           <span class="feature-tag">Local file picker</span>
         </article>
         <article class="feature-card">
@@ -116,8 +121,8 @@
 
     <section class="cta-band" aria-label="Install 5G Guard">
       <div>
-        <h2>Ready to try v2.0.1?</h2>
-        <p>Download the signed APK directly from GitHub Releases or review checksums and build instructions.</p>
+        <h2>Ready to try v1.0.1?</h2>
+        <p>Check the Download page for release status, checksums, and source build instructions.</p>
       </div>
       <div class="actions">
         <a class="button primary" href="../download">Go to Download page <span aria-hidden="true">&#8594;</span></a>
@@ -129,7 +134,7 @@
     <div class="shell">
       <div class="footer-grid">
         <div class="footer-brand"><a class="wordmark" href="../"><img src="../assets/app-icon.png" alt="" width="36" height="36">5G Guard</a><p>Free, open-source Android monitor for sustained 5G-to-4G drops, stability analytics, and local data budgets.</p></div>
-        <nav class="footer-group" aria-label="Product"><h2>Product</h2><a href="../features" aria-current="page">Features</a><a href="../faq">FAQ</a><a href="../download">Download v2.0.1</a><a href="https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.1">Official release <span aria-hidden="true">&#8599;</span></a></nav>
+        <nav class="footer-group" aria-label="Product"><h2>Product</h2><a href="../features" aria-current="page">Features</a><a href="../faq">FAQ</a><a href="../download">Download v1.0.1</a><a href="https://github.com/sahaya-savari/5g-guard/releases">GitHub Releases <span aria-hidden="true">&#8599;</span></a></nav>
         <nav class="footer-group" aria-label="Project"><h2>Project</h2><a href="https://github.com/sahaya-savari/5g-guard">GitHub <span aria-hidden="true">&#8599;</span></a><a href="https://gitlab.com/sahaya-savari/5g-guard">GitLab <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/sahaya-savari/5g-guard/blob/main/CONTRIBUTING.md">Contribution guide <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/sahaya-savari/5g-guard/blob/main/SECURITY.md">Security reporting <span aria-hidden="true">&#8599;</span></a><a href="../project">Support &amp; sponsors</a></nav>
         <nav class="footer-group" aria-label="About and legal"><h2>About &amp; legal</h2><a href="../privacy">Privacy Policy</a><a href="../terms">Terms and Conditions</a><a href="../license">MIT License</a></nav>
       </div>

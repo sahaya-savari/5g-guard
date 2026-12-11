@@ -17,42 +17,36 @@ public final class AboutAndHelp {
     private AboutAndHelp() { }
 
     public static void showFaq(Context context, ThemePalette palette) {
-        String[][] qa = {
-                {"What does 5G Guard do?", "Monitors Android-reported 5G and 4G changes locally, alerts you on sustained fallbacks, tracks stability analytics and app-wise data usage, and provides safe manual network-mode guidance and user-initiated speed tests."},
-                {"Does 5G Guard force my phone to use 5G?", "No. Android restricts preferred network writes to system/carrier apps. 5G Guard provides a manual guide with safety warnings."},
-                {"Why does my phone switch to 4G?", "Carriers and modems switch based on signal strength, congestion, battery, or voice calls."},
-                {"What is the difference between 5G SA and NSA?", "5G SA (Standalone) uses a 5G core and 5G radio. 5G NSA (Non-Standalone) anchors 5G data onto a 4G LTE control connection."},
-                {"What does NR Only mean?", "NR Only restricts the modem to 5G NR radio access. If your carrier or device lacks VoNR, voice calls or SMS may fail."},
-                {"Why might calls stop working in NR Only mode?", "Many networks fall back to 4G VoLTE for calls. Blocking 4G fallback prevents that handoff."},
-                {"How do I restore normal network settings?", "Open Android SIM & Mobile Network settings and select the recommended automatic mode (e.g. 5G/4G/3G/2G Auto)."},
-                {"Why does *#*#4636#*#* not work on my phone?", "Some manufacturers and carriers disable the hidden Testing menu or hide Phone information."},
-                {"Why does monitoring require Phone permission?", "Android requires READ_PHONE_STATE to observe reported network type, active data SIM, and call suppression."},
-                {"Why does app-wise usage require Usage Access?", "Android's NetworkStatsManager requires Usage Access to read device and per-UID mobile/Wi-Fi byte totals."},
-                {"Why do usage totals differ from carrier billing?", "Android counts device-level bytes by UID (including shared UIDs) and may lag behind carrier billing."},
-                {"Can 5G Guard block an app's internet access?", "No. Budgets are local reminder thresholds only; Android controls system data limits."},
-                {"Why are some signal readings unavailable?", "Some devices, Wi-Fi states, or idle modems do not emit NR/LTE signal callbacks until active."},
-                {"How much data does a speed test consume?", "Up to 20 MB (Data saver), 100 MB (Balanced), or 300 MB (Full test) plus protocol overhead."},
-                {"Why might a speed test underestimate 5G?", "Short or small-payload tests may finish before TCP/HTTP throughput ramps up on very fast 5G links."},
-                {"Why did monitoring stop after reboot?", "Android stops foreground services on reboot or app update. 5G Guard logs the gap and shows a Resume notification."},
-                {"How do I back up, restore, or delete data?", "Go to Settings -> History, backup and privacy to export a local backup, merge/replace, set retention, or clear history."},
-                {"How do I report a bug or contribute?", "Open About -> Report a bug or Contribute to 5G Guard to visit GitHub Issues and CONTRIBUTING.md."}
-        };
         float d = context.getResources().getDisplayMetrics().density;
         int pad = Math.round(16 * d);
         ScrollView scroll = new ScrollView(context);
         LinearLayout body = UiComponents.column(context);
         body.setPadding(pad, pad, pad, pad);
         scroll.addView(body);
-        for (String[] item : qa) {
-            TextView q = UiComponents.text(context, item[0], 15, palette.ink, true);
+        for (HelpTopicRegistry.Topic item : HelpTopicRegistry.all()) {
+            TextView q = UiComponents.text(context, context.getString(item.titleRes()), 15, palette.ink, true);
             q.setPadding(0, Math.round(10 * d), 0, Math.round(2 * d));
             q.setAccessibilityHeading(true);
             body.addView(q);
-            body.addView(UiComponents.text(context, item[1], 14, palette.muted, false));
+            body.addView(UiComponents.text(context, context.getString(item.bodyRes()), 14, palette.muted, false));
         }
         UiComponents.dialogBuilder(context)
                 .setTitle(context.getString(R.string.polish_051))
                 .setView(scroll)
+                .setPositiveButton(context.getString(R.string.polish_053), null)
+                .show();
+    }
+
+    public static void showReleaseNotes(Context context, String versionDisplay) {
+        UiComponents.dialogBuilder(context)
+                .setTitle("Release notes - " + versionDisplay)
+                .setMessage("5G Guard v1.0.1 highlights:\n"
+                        + "- Network intelligence: separates Android-reported cellular state (5G SA/NSA, LTE anchor vs NR) from active internet transport (Wi-Fi/Cellular/VPN), validation, captive portal, IPv4/IPv6 & Private DNS.\n"
+                        + "- Signal quality & history: technology-aware Strong/Good/Fair/Weak assessment, RSRP/RSRQ/SINR history plots, and gap-safe sampling.\n"
+                        + "- Mobile plan assistant & forecasting: optional daily/cycle allowance tracker, fallback estimates, and trend forecasts (local estimates only, not carrier billing).\n"
+                        + "- Period comparisons & incident intelligence: matched Today/7d/Cycle comparisons, search/filters, and Before -> Transition -> After evidence.\n"
+                        + "- Help Center & Settings search: dedicated offline explanations for why every feature and permission exists, glossary, and troubleshooting in English, Tamil, and Hindi.\n"
+                        + "- Limitations: Android cannot lock preferred radio modes or access exact carrier-billed balances; optional checks only connect when you request them.")
                 .setPositiveButton(context.getString(R.string.polish_053), null)
                 .show();
     }

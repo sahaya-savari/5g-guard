@@ -9,8 +9,8 @@ Radio indicators (such as 5G SA, 5G NSA, or 4G) reflect what Android and your ca
 3. Advanced Network-Mode Guidance (*#*#4636#*#*)
 Any manual preferred-network changes (such as NR Only or LTE Only) are performed by you in Android's system menus at your own discretion. Restrictive modes may affect incoming/outgoing calls, SMS, and emergency service reachability depending on VoNR/VoLTE support and coverage. Restore your original automatic mode if connectivity issues occur.
 
-4. Usage, Budgets & Speed Testing
-Usage totals and budgets are local estimates and reminders only; they do not block internet access or match carrier billing. Speed tests transfer real data (up to 20 MB, 100 MB, or 300 MB plus protocol overhead) and depend on server, route, and network conditions.
+4. Usage, Mobile Plan Estimates, Budgets & Speed Testing
+Usage totals, mobile plan projections, forecasts, and budgets are local estimates and reminders only; they do not block internet access, read carrier SMS/accounts, or match carrier billing. Signal quality ratings estimate radio comfort and do not guarantee speed. Speed tests transfer real data (up to 20 MB, 100 MB, or 300 MB plus protocol overhead) and depend on server, route, and network conditions.
 
 5. Open-Source License & Liability
 5G Guard is provided "AS IS" under the MIT License without warranty of any kind, to the extent permitted by applicable law. Third-party services (GitHub, Google connectivity check, LibreSpeed directory/servers) operate under their own terms.

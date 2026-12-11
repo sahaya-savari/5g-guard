@@ -5,24 +5,41 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import com.guard5g.analytics.SignalAnalytics;
 import java.util.ArrayList;
 import java.util.List;
 
 public final class History extends SQLiteOpenHelper {
-    private static final int DATABASE_VERSION = 9;
+    public static final int DATABASE_VERSION = 10;
     public record SimInfo(int subscriptionId, String label, long updatedAt) {}
     public record ClockState(long clockOffset, boolean needsReconcile) {}
+    public record StorageStats(long dbBytes, int eventCount, int observationCount, int signalSampleCount, int speedTestCount) {}
     public record Entry(long time, String title, Long end, String suppression, String eventType,
-                 String oldState, String newState, Integer subscription, String source, String incidentId, long clockOffset) {
+                 String oldState, String newState, Integer subscription, String source, String incidentId,
+                 long clockOffset, Integer sigRsrp, Integer sigRsrq, Integer sigSinr, String sigSource, Integer netValidated) {
         public Entry(long time, String title, Long end, String suppression, String eventType,
                      String oldState, String newState, Integer subscription, String source, String incidentId) {
-            this(time, title, end, suppression, eventType, oldState, newState, subscription, source, incidentId, 0L);
+            this(time, title, end, suppression, eventType, oldState, newState, subscription, source, incidentId,
+                    0L, null, null, null, null, null);
+        }
+        public Entry(long time, String title, Long end, String suppression, String eventType,
+                     String oldState, String newState, Integer subscription, String source, String incidentId, long clockOffset) {
+            this(time, title, end, suppression, eventType, oldState, newState, subscription, source, incidentId,
+                    clockOffset, null, null, null, null, null);
         }
     }
     public record SpeedTestEntry(long id, long time, String provider, String serverName, String serverUrl,
                           String connectionType, String carrier, String mode,
                           double downloadMbps, double uploadMbps, double latencyMs, double jitterMs,
-                          long bytesTransferred, long durationMs) {}
+                          long bytesTransferred, long durationMs, String notes) {
+        public SpeedTestEntry(long id, long time, String provider, String serverName, String serverUrl,
+                              String connectionType, String carrier, String mode,
+                              double downloadMbps, double uploadMbps, double latencyMs, double jitterMs,
+                              long bytesTransferred, long durationMs) {
+            this(id, time, provider, serverName, serverUrl, connectionType, carrier, mode,
+                    downloadMbps, uploadMbps, latencyMs, jitterMs, bytesTransferred, durationMs, null);
+        }
+    }
     static final String[] V2 = {
             "ALTER TABLE events ADD COLUMN end_time INTEGER",
             "ALTER TABLE events ADD COLUMN suppression TEXT",
@@ -59,6 +76,16 @@ public final class History extends SQLiteOpenHelper {
     static final String[] V9 = {
             "ALTER TABLE observations ADD COLUMN subscription_id INTEGER",
             "CREATE TABLE sim_labels (subscription_id INTEGER PRIMARY KEY, label TEXT NOT NULL, updated_at INTEGER NOT NULL)"
+    };
+    static final String[] V10 = {
+            "CREATE TABLE signal_samples (time INTEGER NOT NULL, tech TEXT NOT NULL, source TEXT NOT NULL, rsrp INTEGER NOT NULL, rsrq INTEGER NOT NULL, sinr INTEGER NOT NULL, level INTEGER NOT NULL, clock_offset INTEGER NOT NULL DEFAULT 0, subscription_id INTEGER)",
+            "CREATE INDEX signal_samples_time_idx ON signal_samples(time)",
+            "ALTER TABLE speed_tests ADD COLUMN notes TEXT",
+            "ALTER TABLE events ADD COLUMN sig_rsrp INTEGER",
+            "ALTER TABLE events ADD COLUMN sig_rsrq INTEGER",
+            "ALTER TABLE events ADD COLUMN sig_sinr INTEGER",
+            "ALTER TABLE events ADD COLUMN sig_source TEXT",
+            "ALTER TABLE events ADD COLUMN net_validated INTEGER"
     };
     private static final long DEFAULT_RETENTION_MS = 30L * 24 * 60 * 60 * 1000;
     private volatile long retentionMs = DEFAULT_RETENTION_MS;
@@ -109,6 +136,7 @@ public final class History extends SQLiteOpenHelper {
             db.delete("observations", "end < ?", new String[]{Long.toString(cutoff)});
             db.delete("observation_gaps", "end < ?", new String[]{Long.toString(cutoff)});
             db.delete("speed_tests", "time < ?", new String[]{Long.toString(cutoff)});
+            db.delete("signal_samples", "time < ?", new String[]{Long.toString(cutoff)});
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
@@ -129,6 +157,7 @@ public final class History extends SQLiteOpenHelper {
         if (oldVersion < 7 && newVersion >= 7) for (String statement : V7) statements.add(statement);
         if (oldVersion < 8 && newVersion >= 8) for (String statement : V8) statements.add(statement);
         if (oldVersion < 9 && newVersion >= 9) for (String statement : V9) statements.add(statement);
+        if (oldVersion < 10 && newVersion >= 10) for (String statement : V10) statements.add(statement);
         return statements;
     }
     synchronized void add(String title) {
@@ -149,18 +178,29 @@ public final class History extends SQLiteOpenHelper {
 
     synchronized long add(long now, String title, String suppression, String eventType,
                           String oldState, String newState, Integer subscription, String source, String incidentId) {
-        return add(now, title, suppression, eventType, oldState, newState, subscription, source, incidentId, 0);
+        return add(now, title, suppression, eventType, oldState, newState, subscription, source, incidentId, 0,
+                null, null, null, null, null);
+    }
+
+    synchronized long addWithContext(long now, String title, String suppression, String eventType,
+                                     String oldState, String newState, Integer subscription, String source,
+                                     String incidentId, Integer sigRsrp, Integer sigRsrq, Integer sigSinr,
+                                     String sigSource, Integer netValidated) {
+        return add(now, title, suppression, eventType, oldState, newState, subscription, source, incidentId, 0,
+                sigRsrp, sigRsrq, sigSinr, sigSource, netValidated);
     }
 
     synchronized long clockAdjustment(long now, long offset, String oldState, String newState,
                                       Integer subscription, String incidentId) {
         return add(now, "System clock changed; connection-time timestamps may be shifted", null,
-                "clock_adjustment", oldState, newState, subscription, "observation_clock", incidentId, offset);
+                "clock_adjustment", oldState, newState, subscription, "observation_clock", incidentId, offset,
+                null, null, null, null, null);
     }
 
     private synchronized long add(long now, String title, String suppression, String eventType,
                                  String oldState, String newState, Integer subscription, String source,
-                                 String incidentId, long clockOffset) {
+                                 String incidentId, long clockOffset,
+                                 Integer sigRsrp, Integer sigRsrq, Integer sigSinr, String sigSource, Integer netValidated) {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put("time", now);
@@ -174,6 +214,11 @@ public final class History extends SQLiteOpenHelper {
         values.put("source", source);
         values.put("incident_id", incidentId);
         values.put("clock_offset", clockOffset);
+        if (sigRsrp == null) values.putNull("sig_rsrp"); else values.put("sig_rsrp", sigRsrp);
+        if (sigRsrq == null) values.putNull("sig_rsrq"); else values.put("sig_rsrq", sigRsrq);
+        if (sigSinr == null) values.putNull("sig_sinr"); else values.put("sig_sinr", sigSinr);
+        if (sigSource == null) values.putNull("sig_source"); else values.put("sig_source", sigSource);
+        if (netValidated == null) values.putNull("net_validated"); else values.put("net_validated", netValidated);
         db.beginTransaction();
         try {
             long id = db.insertOrThrow("events", null, values);
@@ -354,12 +399,18 @@ public final class History extends SQLiteOpenHelper {
                 : new String[]{Long.toString(System.currentTimeMillis() - retentionMs)};
         try (Cursor rows = getReadableDatabase().query("events",
                 new String[]{"time", "title", "end_time", "suppression", "event_type", "old_state", "new_state",
-                        "subscription_id", "source", "incident_id"},
+                        "subscription_id", "source", "incident_id", "clock_offset",
+                        "sig_rsrp", "sig_rsrq", "sig_sinr", "sig_source", "net_validated"},
                 selection, args, null, null, "time DESC, id DESC", "200")) {
             while (rows.moveToNext()) items.add(new Entry(rows.getLong(0), rows.getString(1),
                     rows.isNull(2) ? null : rows.getLong(2), rows.getString(3), rows.getString(4),
                     rows.getString(5), rows.getString(6), rows.isNull(7) ? null : rows.getInt(7),
-                    rows.getString(8), rows.getString(9)));
+                    rows.getString(8), rows.getString(9), rows.getLong(10),
+                    rows.isNull(11) ? null : rows.getInt(11),
+                    rows.isNull(12) ? null : rows.getInt(12),
+                    rows.isNull(13) ? null : rows.getInt(13),
+                    rows.getString(14),
+                    rows.isNull(15) ? null : rows.getInt(15)));
         }
         return items;
     }
@@ -368,12 +419,18 @@ public final class History extends SQLiteOpenHelper {
         List<Entry> items = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().query("events",
                 new String[]{"time", "title", "end_time", "suppression", "event_type", "old_state", "new_state",
-                        "subscription_id", "source", "incident_id", "clock_offset"},
+                        "subscription_id", "source", "incident_id", "clock_offset",
+                        "sig_rsrp", "sig_rsrq", "sig_sinr", "sig_source", "net_validated"},
                 null, null, null, null, "time ASC, id ASC")) {
             while (rows.moveToNext()) items.add(new Entry(rows.getLong(0), rows.getString(1),
                     rows.isNull(2) ? null : rows.getLong(2), rows.getString(3), rows.getString(4),
                     rows.getString(5), rows.getString(6), rows.isNull(7) ? null : rows.getInt(7),
-                    rows.getString(8), rows.getString(9), rows.getLong(10)));
+                    rows.getString(8), rows.getString(9), rows.getLong(10),
+                    rows.isNull(11) ? null : rows.getInt(11),
+                    rows.isNull(12) ? null : rows.getInt(12),
+                    rows.isNull(13) ? null : rows.getInt(13),
+                    rows.getString(14),
+                    rows.isNull(15) ? null : rows.getInt(15)));
         }
         return items;
     }
@@ -404,17 +461,33 @@ public final class History extends SQLiteOpenHelper {
         try (Cursor rows = getReadableDatabase().query("speed_tests",
                 new String[]{"id", "time", "provider", "server_name", "server_url", "connection_type",
                         "carrier", "mode", "download_mbps", "upload_mbps", "latency_ms", "jitter_ms",
-                        "bytes_transferred", "duration_ms"},
+                        "bytes_transferred", "duration_ms", "notes"},
                 null, null, null, null, "time ASC, id ASC")) {
             while (rows.moveToNext()) {
                 list.add(new SpeedTestEntry(
                         rows.getLong(0), rows.getLong(1), rows.getString(2), rows.getString(3),
                         rows.getString(4), rows.getString(5), rows.getString(6), rows.getString(7),
                         rows.getDouble(8), rows.getDouble(9), rows.getDouble(10), rows.getDouble(11),
-                        rows.getLong(12), rows.getLong(13)));
+                        rows.getLong(12), rows.getLong(13), rows.getString(14)));
             }
         }
         return list;
+    }
+
+    public synchronized List<SignalAnalytics.Sample> allSignalSamplesForBackup() {
+        List<SignalAnalytics.Sample> samples = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().rawQuery(
+                "SELECT time,tech,source,rsrp,rsrq,sinr,level,clock_offset,subscription_id FROM signal_samples ORDER BY time ASC",
+                null)) {
+            while (rows.moveToNext()) {
+                Integer sub = rows.isNull(8) ? null : rows.getInt(8);
+                samples.add(new SignalAnalytics.Sample(
+                        rows.getLong(0), rows.getString(1), rows.getString(2),
+                        rows.getInt(3), rows.getInt(4), rows.getInt(5), rows.getInt(6),
+                        rows.getLong(7), sub));
+            }
+        }
+        return samples;
     }
 
     public synchronized List<ActivityData.Gap> allGapsForBackup() {
@@ -433,6 +506,13 @@ public final class History extends SQLiteOpenHelper {
     public synchronized void restoreFull(List<Entry> events, List<ActivityData.Interval> intervals,
                                          List<ActivityData.Gap> gaps, List<SpeedTestEntry> speedTests,
                                          List<SimInfo> simLabels, ClockState clockState, boolean replace) {
+        restoreFullV3(events, intervals, gaps, speedTests, simLabels, List.of(), clockState, replace);
+    }
+
+    public synchronized void restoreFullV3(List<Entry> events, List<ActivityData.Interval> intervals,
+                                           List<ActivityData.Gap> gaps, List<SpeedTestEntry> speedTests,
+                                           List<SimInfo> simLabels, List<SignalAnalytics.Sample> signalSamples,
+                                           ClockState clockState, boolean replace) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -442,6 +522,7 @@ public final class History extends SQLiteOpenHelper {
                 db.delete("observation_gaps", null, null);
                 db.delete("speed_tests", null, null);
                 db.delete("sim_labels", null, null);
+                db.delete("signal_samples", null, null);
             }
             for (Entry e : events) {
                 if (!replace) {
@@ -462,6 +543,11 @@ public final class History extends SQLiteOpenHelper {
                 v.put("source", e.source());
                 v.put("incident_id", e.incidentId());
                 v.put("clock_offset", e.clockOffset());
+                if (e.sigRsrp() == null) v.putNull("sig_rsrp"); else v.put("sig_rsrp", e.sigRsrp());
+                if (e.sigRsrq() == null) v.putNull("sig_rsrq"); else v.put("sig_rsrq", e.sigRsrq());
+                if (e.sigSinr() == null) v.putNull("sig_sinr"); else v.put("sig_sinr", e.sigSinr());
+                if (e.sigSource() == null) v.putNull("sig_source"); else v.put("sig_source", e.sigSource());
+                if (e.netValidated() == null) v.putNull("net_validated"); else v.put("net_validated", e.netValidated());
                 db.insertOrThrow("events", null, v);
             }
             for (ActivityData.Interval iv : intervals) {
@@ -500,6 +586,7 @@ public final class History extends SQLiteOpenHelper {
                     sv.put("jitter_ms", st.jitterMs());
                     sv.put("bytes_transferred", st.bytesTransferred());
                     sv.put("duration_ms", st.durationMs());
+                    if (st.notes() == null) sv.putNull("notes"); else sv.put("notes", st.notes());
                     db.insertOrThrow("speed_tests", null, sv);
                 }
             }
@@ -508,6 +595,28 @@ public final class History extends SQLiteOpenHelper {
                     if (sim.subscriptionId() < 0 || sim.label() == null || sim.label().isBlank()) continue;
                     db.execSQL("INSERT OR REPLACE INTO sim_labels (subscription_id,label,updated_at) VALUES (?,?,?)",
                             new Object[]{sim.subscriptionId(), sim.label(), sim.updatedAt()});
+                }
+            }
+            if (signalSamples != null) {
+                for (SignalAnalytics.Sample s : signalSamples) {
+                    if (!replace) {
+                        try (Cursor dup = db.rawQuery("SELECT 1 FROM signal_samples WHERE time=? AND tech=? LIMIT 1",
+                                new String[]{Long.toString(s.time()), s.tech()})) {
+                            if (dup.moveToFirst()) continue;
+                        }
+                    }
+                    ContentValues cv = new ContentValues();
+                    cv.put("time", s.time());
+                    cv.put("tech", s.tech());
+                    cv.put("source", s.source());
+                    cv.put("rsrp", s.rsrp());
+                    cv.put("rsrq", s.rsrq());
+                    cv.put("sinr", s.sinr());
+                    cv.put("level", s.level());
+                    cv.put("clock_offset", s.clockOffset());
+                    if (s.subscriptionId() == null || s.subscriptionId() < 0) cv.putNull("subscription_id");
+                    else cv.put("subscription_id", s.subscriptionId());
+                    db.insertOrThrow("signal_samples", null, cv);
                 }
             }
             if (clockState != null && replace) {
@@ -549,17 +658,96 @@ public final class History extends SQLiteOpenHelper {
         try (Cursor rows = getReadableDatabase().query("speed_tests",
                 new String[]{"id", "time", "provider", "server_name", "server_url", "connection_type",
                         "carrier", "mode", "download_mbps", "upload_mbps", "latency_ms", "jitter_ms",
-                        "bytes_transferred", "duration_ms"},
+                        "bytes_transferred", "duration_ms", "notes"},
                 null, null, null, null, "time DESC, id DESC", "100")) {
             while (rows.moveToNext()) {
                 list.add(new SpeedTestEntry(
                         rows.getLong(0), rows.getLong(1), rows.getString(2), rows.getString(3),
                         rows.getString(4), rows.getString(5), rows.getString(6), rows.getString(7),
                         rows.getDouble(8), rows.getDouble(9), rows.getDouble(10), rows.getDouble(11),
-                        rows.getLong(12), rows.getLong(13)));
+                        rows.getLong(12), rows.getLong(13), rows.getString(14)));
             }
         }
         return list;
+    }
+
+    public synchronized void updateSpeedTestNote(long id, String note) {
+        ContentValues v = new ContentValues();
+        if (note == null || note.isBlank()) v.putNull("notes");
+        else v.put("notes", note.trim());
+        getWritableDatabase().update("speed_tests", v, "id=?", new String[]{Long.toString(id)});
+    }
+
+    public synchronized void addSignalSample(long time, String tech, String source, int rsrp, int rsrq,
+                                             int sinr, int level, long clockOffset, Integer subscriptionId) {
+        if (tech == null || tech.isEmpty() || "Unavailable".equals(tech)) return;
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put("time", time);
+            cv.put("tech", tech);
+            cv.put("source", source == null ? tech : source);
+            cv.put("rsrp", rsrp);
+            cv.put("rsrq", rsrq);
+            cv.put("sinr", sinr);
+            cv.put("level", level);
+            cv.put("clock_offset", clockOffset);
+            if (subscriptionId == null || subscriptionId < 0) cv.putNull("subscription_id");
+            else cv.put("subscription_id", subscriptionId);
+            db.insertOrThrow("signal_samples", null, cv);
+            if (retentionMs != Long.MAX_VALUE) {
+                db.delete("signal_samples", "time < ?", new String[]{Long.toString(time - retentionMs)});
+            }
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+
+    public synchronized List<SignalAnalytics.Sample> signalSamples(long from, long until, String techFilter, Integer subscriptionFilter) {
+        List<SignalAnalytics.Sample> list = new ArrayList<>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT time,tech,source,rsrp,rsrq,sinr,level,clock_offset,subscription_id FROM signal_samples WHERE time>=? AND time<=?");
+        List<String> args = new ArrayList<>();
+        args.add(Long.toString(from));
+        args.add(Long.toString(until));
+        if (techFilter != null && !techFilter.isEmpty()) {
+            sql.append(" AND tech=?");
+            args.add(techFilter);
+        }
+        if (subscriptionFilter != null) {
+            sql.append(" AND subscription_id=?");
+            args.add(Integer.toString(subscriptionFilter));
+        }
+        sql.append(" ORDER BY time ASC LIMIT 2000");
+        try (Cursor rows = getReadableDatabase().rawQuery(sql.toString(), args.toArray(new String[0]))) {
+            while (rows.moveToNext()) {
+                Integer sub = rows.isNull(8) ? null : rows.getInt(8);
+                list.add(new SignalAnalytics.Sample(
+                        rows.getLong(0), rows.getString(1), rows.getString(2),
+                        rows.getInt(3), rows.getInt(4), rows.getInt(5), rows.getInt(6),
+                        rows.getLong(7), sub));
+            }
+        }
+        return list;
+    }
+
+    public synchronized void clearSignalSamplesOnly() {
+        getWritableDatabase().delete("signal_samples", null, null);
+    }
+
+    public synchronized StorageStats storageStats(Context context) {
+        long bytes = databaseSizeBytes(context);
+        int events = countRows("events");
+        int obs = countRows("observations");
+        int sig = countRows("signal_samples");
+        int spd = countRows("speed_tests");
+        return new StorageStats(bytes, events, obs, sig, spd);
+    }
+
+    private int countRows(String table) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM " + table, null)) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
     }
 
     public synchronized void deleteSpeedTest(long id) {
@@ -587,6 +775,7 @@ public final class History extends SQLiteOpenHelper {
             db.delete("observation_gaps", null, null);
             db.delete("speed_tests", null, null);
             db.delete("sim_labels", null, null);
+            db.delete("signal_samples", null, null);
             db.execSQL("UPDATE clock_state SET clock_offset=0,needs_reconcile=0 WHERE id=1");
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }

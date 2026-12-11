@@ -73,6 +73,9 @@ public final class GuardService extends Service {
     private boolean outageAlerted;
     private int lastRoamingSub = -1;
     private long lastRoamingAtElapsed;
+    private long lastSignalSampleElapsed;
+    private int lastSampledRsrp = NetworkSnapshot.UNAVAILABLE;
+    private String lastSampledTech = "";
     private int subscription = -1;
     private String simLabel = "Data SIM";
     private TelephonyManager base, selected;
@@ -350,6 +353,17 @@ public final class GuardService extends Service {
         }
         wasAllowed = allowed;
         SharedPreferences prefs = settings(this);
+        NetworkSnapshot.SignalReading sigReading = listener != null
+                ? NetworkSnapshot.extractSignalReading(listener.signalStrength)
+                : new NetworkSnapshot.SignalReading(NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE,
+                        NetworkSnapshot.UNAVAILABLE, -1, NetworkSnapshot.MeasurementSource.UNAVAILABLE);
+        Integer ctxRsrp = sigReading.rsrpDbm() != NetworkSnapshot.UNAVAILABLE ? sigReading.rsrpDbm() : null;
+        Integer ctxRsrq = sigReading.rsrqDb() != NetworkSnapshot.UNAVAILABLE ? sigReading.rsrqDb() : null;
+        Integer ctxSinr = sigReading.sinrDb() != NetworkSnapshot.UNAVAILABLE ? sigReading.sinrDb() : null;
+        String ctxSource = sigReading.source() != NetworkSnapshot.MeasurementSource.UNAVAILABLE ? sigReading.source().name() : null;
+        Integer ctxNetVal = route == null ? null : (validated ? 1 : 0);
+        maybeRecordSignalSample(prefs, wall, now, sigReading);
+
         boolean powerPause = prefs.getBoolean("battery", false) && getSystemService(PowerManager.class).isPowerSaveMode();
         boolean callPause = prefs.getBoolean("call", true) && onCall;
         boolean eligible = allowed && mobile && !paused && !powerPause && !callPause;
@@ -379,8 +393,9 @@ public final class GuardService extends Service {
             if (event.startsWith("Recovered")) {
                 int observedSubscription = subscription;
                 String linkedIncident = incidentId;
-                persist(history -> history.add(wall, event, null, "recovery_alert", "4G", "5G",
-                        observedSubscription, "telephony_policy", linkedIncident));
+                persist(history -> history.addWithContext(wall, event, null, "recovery_alert", "4G", "5G",
+                        observedSubscription, "telephony_policy", linkedIncident,
+                        ctxRsrp, ctxRsrq, ctxSinr, ctxSource, ctxNetVal));
                 endIncident(wall, null);
                 quietFallbackPending = false;
                 if (checkIn != null) clearCheckIn();
@@ -396,8 +411,14 @@ public final class GuardService extends Service {
                     fallbackEstimator.start(TrafficStats.getMobileRxBytes(), TrafficStats.getMobileTxBytes());
                 }
                 String linkedIncident = incidentId;
-                persist(history -> incidentRow = history.add(start, "Switched to 4G", reason,
-                        "fallback_alert", "5G", "4G", subscription, "telephony_policy", linkedIncident));
+                int todayDay = java.time.LocalDate.now().getDayOfMonth() + java.time.LocalDate.now().getMonthValue() * 100;
+                int prevCount = prefs.getInt("widgetTodayKey", -1) == todayDay ? prefs.getInt("widgetTodayFallbacks", 0) : 0;
+                if (event.equals("Switched to 4G")) {
+                    prefs.edit().putInt("widgetTodayKey", todayDay).putInt("widgetTodayFallbacks", prevCount + 1).apply();
+                }
+                persist(history -> incidentRow = history.addWithContext(start, "Switched to 4G", reason,
+                        "fallback_alert", "5G", "4G", subscription, "telephony_policy", linkedIncident,
+                        ctxRsrp, ctxRsrq, ctxSinr, ctxSource, ctxNetVal));
             }
             if (!quiet && event.equals("Switched to 4G")) {
                 if (prefs.getBoolean("checkIn", true)) {
@@ -461,8 +482,6 @@ public final class GuardService extends Service {
                     quietNow ? "Quiet hours" : null, "roaming_alert", "Home", "Roaming", obsSub,
                     "telephony_policy", null));
         }
-        int[] sig = listener != null ? NetworkSnapshot.extractSignal(listener.signalStrength)
-                : new int[]{NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE, NetworkSnapshot.UNAVAILABLE};
         String detail = listener != null ? NetworkSnapshot.radioDetailLabel(listener.inService, listener.display)
                 : (wifi ? "Wi-Fi" : offlineNow ? "Offline" : "Unavailable");
         long displayElapsed = listener != null ? listener.displayAtElapsed : 0L;
@@ -471,7 +490,9 @@ public final class GuardService extends Service {
         long latestElapsed = Math.max(displayElapsed, Math.max(signalElapsed, serviceElapsed));
         long latestWall = listener != null
                 ? Math.max(listener.displayAtWall, Math.max(listener.signalAtWall, listener.serviceAtWall)) : 0L;
-        snapshot = new NetworkSnapshot(subscription, simLabel, detail, sig[0], sig[1], sig[2], roamingNow,
+        snapshot = new NetworkSnapshot(subscription, simLabel, detail,
+                sigReading.rsrpDbm(), sigReading.rsrqDb(), sigReading.sinrDb(),
+                sigReading.androidLevel(), sigReading.source(), roamingNow,
                 latestWall, latestElapsed, displayElapsed, signalElapsed, serviceElapsed, true);
         if (Policy.deferredFallbackDue(quietFallbackPending, quietNow, policy.hasOpenIncident(), eligible, radio)) {
             quietFallbackPending = false;
@@ -611,6 +632,25 @@ public final class GuardService extends Service {
             }
             incidentRow = 0;
         });
+    }
+
+    private void maybeRecordSignalSample(SharedPreferences prefs, long wall, long elapsed, NetworkSnapshot.SignalReading reading) {
+        if (!running || reading == null || !prefs.getBoolean(GuardPrefs.KEY_SIGNAL_HISTORY_ENABLED, true)) return;
+        if (reading.source() == NetworkSnapshot.MeasurementSource.UNAVAILABLE) return;
+        String tech = NetworkSnapshot.techGroup(reading.source());
+        boolean techChanged = !tech.equals(lastSampledTech);
+        boolean enoughTime = elapsed - lastSignalSampleElapsed >= 15_000L;
+        boolean significantDelta = lastSampledRsrp == NetworkSnapshot.UNAVAILABLE
+                || reading.rsrpDbm() == NetworkSnapshot.UNAVAILABLE
+                || Math.abs(reading.rsrpDbm() - lastSampledRsrp) >= 3;
+        if (!techChanged && !enoughTime && !(elapsed - lastSignalSampleElapsed >= 4_000L && significantDelta)) return;
+        lastSignalSampleElapsed = elapsed;
+        lastSampledRsrp = reading.rsrpDbm();
+        lastSampledTech = tech;
+        int obsSub = subscription;
+        long offset = observationOffset;
+        persist(history -> history.addSignalSample(wall, tech, reading.source().name(),
+                reading.rsrpDbm(), reading.rsrqDb(), reading.sinrDb(), reading.androidLevel(), offset, obsSub));
     }
 
     private void persist(java.util.function.Consumer<History> work) {

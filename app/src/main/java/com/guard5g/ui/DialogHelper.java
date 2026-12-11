@@ -29,6 +29,18 @@ public final class DialogHelper {
                 .show();
     }
 
+    public static void showWhyThisDialog(Context context, int titleRes, int bodyRes,
+                                         String actionLabel, Runnable action) {
+        var builder = UiComponents.dialogBuilder(context)
+                .setTitle(titleRes)
+                .setMessage(bodyRes)
+                .setNegativeButton(R.string.action_done, null);
+        if (actionLabel != null && action != null) {
+            builder.setPositiveButton(actionLabel, (d, w) -> action.run());
+        }
+        builder.show();
+    }
+
     public static void showStreamingGuide(Context context, Runnable openCalculator) {
         UiComponents.dialogBuilder(context)
                 .setTitle(R.string.streaming_guide_title)

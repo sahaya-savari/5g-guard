@@ -1,32 +1,37 @@
 # Unverified Scenarios, Pending Work & Future Scope
 
-This document tracks what has **not** been verified on real hardware yet and what belongs to future scope. At maintainer request, prior GitHub Releases (`v1.0.0`, `v2.0.1`) and historical tags (`v1.0.0`, `v2.0.0`, `v2.0.1`) were deleted for a clean reset starting at **v1.0.1 (`versionCode 1`)** on branch `maintenance/v2.0.2`.
+This document tracks what has **not** been verified on real hardware yet and what belongs to future scope. At maintainer request, prior GitHub Releases (`v1.0.0`, `v2.0.1`) and historical tags (`v1.0.0`, `v2.0.0`, `v2.0.1`) were deleted for a clean reset starting at **v1.0.1 (`versionCode 14`)** on branch `maintenance/v2.0.2`.
 
 ---
 
 ## 1. Current Verification Checkpoints
 
-### Clean-Reset Release Candidate (`maintenance/v2.0.2`, v1.0.1 `versionCode 1`)
+### Release Candidate (`maintenance/v2.0.2`, v1.0.1 `versionCode 14`)
 
-- Unit & integration tests: `71/71` passing across `27` test classes (including `MaintenanceRegressionTest` and `SpeedTestIntegrationTest`); Android Lint: `0` errors, `0` warnings.
-- Emulator instrumentation (`Medium_Phone_API_37.0`): `connectedDebugAndroidTest` `7/7` passed (`5` in `MainActivityInstrumentationTest` + `2` in `VisualAuditCaptureTest`, `0` skipped, `0` failed), plus clean production APK install & launch (`versionCode=1`, `versionName=1.0.1`, `EMU_CRASH_LEN=0`).
-- Local environment limitation: only the `android-37.0\google_apis_playstore\x86_64` emulator system image is installed locally; an `API 31` (`Android 12`) emulator image is not installed locally, so `minSdk 31` runtime testing relies on physical devices or CI/manual installation.
-- Signed `v1.0.1` (`versionCode 1`) candidate `5g-guard.apk` (`2,891,810` bytes, SHA-256 `234709ea205ec1f737585ea437c3c69954bfe77bf7e2b6e81d72f0f08101ec71`) and `5g-guard.aab` (`1,140,855` bytes, SHA-256 `0a8587df4d70c0825fb21bbec3cc3b2c2d78212d059a753ed17bff3c8d768c1a`) verified locally with `CN=5G Guard Release` (`02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`), not yet tested on physical hardware (see [PHYSICAL_DEVICE_CHECKLIST.md](docs/release/PHYSICAL_DEVICE_CHECKLIST.md)).
-- Remaining field-only hardware/carrier scenarios are listed below.
+- **Unit & integration tests:** `82/82` passing across `30` test classes (including `IntelligentAnalyticsTest`, `IntelligenceMonitoringTest`, `HelpAndSearchTest`, `HistoryMigrationTest` v1-v10, `BackupManagerTest` v3 + settings-only export, `DiagnosticReportTest`, `IncidentGroupTest`, `MaintenanceRegressionTest`, and `SpeedTestIntegrationTest`); Android Lint: `0` errors, `0` warnings; `en`/`ta`/`hi` string parity: `0` missing keys across `214` strings.
+- **Emulator instrumentation (`Medium_Phone_API_37.0`):** `connectedDebugAndroidTest` `8/8` passed (`6` in `MainActivityInstrumentationTest` + `2` in `VisualAuditCaptureTest`, `0` skipped, `0` failed), plus clean production signed APK install & cold launch (`versionCode=14`, `versionName=1.0.1`, `CRASH_LEN=0`).
+- **Website validation (`tools/verify_website.py`):** Passed (`8` routes x `10` widths = `80` responsive checks, nested 404 `<base>` verified, keyboard skip-link focus verified, `0` console JS errors).
+- **Local environment limitation:** Only the `android-37.0\google_apis_playstore\x86_64` emulator system image is installed locally; an `API 31` (`Android 12`) emulator image is not installed locally, so `minSdk 31` runtime testing relies on physical devices or CI/manual installation.
+- **Signed release candidate (`v1.0.1`, `versionCode 14`):**
+  - `dist/5g-guard.apk`: `3,087,010` bytes (`3.09 MB`), SHA-256 `1b91617ef76b21b90064eb2ca8a255d980e52485aafc074f4ff4bf493a49d3ae`
+  - `dist/5g-guard.aab`: `1,219,730` bytes (`1.22 MB`), SHA-256 `7a73059c341e15ebdd85eff3ee3d3672b5290f258788d3bd594b930d5bf899f7`
+  - Signing cert: `CN=5G Guard Release` (`02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`), verified via `apksigner verify` and `jarsigner -verify`, not yet tested on physical hardware (see [PHYSICAL_DEVICE_CHECKLIST.md](docs/release/PHYSICAL_DEVICE_CHECKLIST.md)).
 
 ---
 
-## 2. Unverified Field Scenarios (Requires Additional Hardware / Carrier / Human Review)
+## 2. Unverified Field Scenarios (Requires Physical Hardware / Carrier / Human Review)
 
 | Area | What is not verified yet | Why / how to verify |
 | --- | --- | --- |
 | **Voice call suppression** | Suppressing alerts during an active phone call and resuming after the call | Place or receive a real voice call while monitoring is active on 5G/4G. |
-| **Dual-SIM active data slot switch** | Switching active data SIM mid-session (`sim_change` event and fresh per-SIM baseline) | Tested device (`CPH2569`) has 1 active SIM (`SIM 2` empty); needs a second active SIM. |
+| **Real 5G/4G transitions & live signal metrics** | Real NR SA / NR NSA / LTE signal callbacks (`RSRP`/`RSRQ`/`SINR`, `signal_samples` history) | Observe outdoors/indoors on OnePlus CPH2569 with mobile data active. |
+| **Dual-SIM active data slot switch** | Switching active data SIM mid-session (`sim_change` event and fresh per-SIM baseline) | Needs a second active SIM (`CPH2569` SIM 2 was empty in earlier checks). |
 | **Roaming reminder** | Live `roaming_alert` notification when active data SIM enters carrier roaming | Tested in `PolicyTest`; live delivery requires an active roaming network. |
-| **Overnight Doze & battery impact** | Multi-hour screen-off monitoring reliability and battery comparison | Compare **Settings -> Battery** after a full night with monitoring **ON** vs a comparable night **OFF**. |
-| **Home-screen widget launcher placement** | Live widget state updates (`5G reported`, `4G`, `Paused`, `Stopped`, `Stale`) on physical home screen | Tap **Add** in **Settings -> Monitoring and permissions -> Add home-screen widget** to place and test quick actions. |
-| **Tamil & Hindi localization + TalkBack** | Native linguistic review of Tamil/Hindi strings and full spoken TalkBack traversal | Requires native Tamil/Hindi speakers and manual TalkBack swipe-through on physical phone. |
-| **Live `AppUpdates` in-app APK upgrade** | End-to-end download + checksum + cert verification from a public GitHub Release | Requires a newer signed release tag published after `v2.0.0`. |
+| **Overnight Doze & battery impact** | Multi-hour screen-off monitoring reliability and battery comparison | Compare **Settings -> Battery** after a full night with monitoring **ON** vs **OFF**. |
+| **App-wise Usage, Plan & Live Speed Test** | Real device UID traffic totals, Mobile Plan allowance tracking, and live LibreSpeed transfer/cancellation | Verify on physical phone under real Wi-Fi and cellular conditions. |
+| **Home-screen widget launcher placement & QS Tile** | Live widget state updates (`signalQuality`, daily fallback count) & tile toggles on physical launcher | Pin widget from **Settings -> Monitoring and permissions -> Add home-screen widget**. |
+| **Tamil & Hindi Help Center + TalkBack sweep** | Native linguistic review of new Help/Glossary strings and full spoken TalkBack traversal | Requires native Tamil/Hindi speakers and manual TalkBack swipe-through on physical phone. |
+| **Live `AppUpdates` in-app APK upgrade** | End-to-end download + checksum + cert verification from a published GitHub Release | Requires publishing `v1.0.1` (and a subsequent tag) after physical acceptance. |
 
 ---
 
@@ -34,5 +39,5 @@ This document tracks what has **not** been verified on real hardware yet and wha
 
 - **Automatic preferred-mode `Retry 5G`:** Android restricts programmatic preferred-network writes to system/carrier apps holding `MODIFY_PHONE_STATE`. `5G Guard` keeps **Retry 5G** as an honestly labeled manual recovery guide.
 - **Speed test:** Uses `LibreSpeedHttpEngine` against user-configured HTTPS servers or the official LibreSpeed public server directory (`https://librespeed.org/backend-servers/servers.php`) only when explicitly requested by the user.
-- **Per-SIM / 4G-vs-5G exact billing split:** Android's `NetworkStatsManager` reports UID-based totals (combining shared UIDs and without 4G-vs-5G billing split).
+- **Per-SIM / 4G-vs-5G exact billing split:** Android's `NetworkStatsManager` reports UID-based totals (combining shared UIDs and without 4G-vs-5G billing split) and does not access carrier accounts or billing SMS.
 - **iOS companion app:** Deferred; evaluated separately in `docs/architecture/IOS_FEASIBILITY.md`.

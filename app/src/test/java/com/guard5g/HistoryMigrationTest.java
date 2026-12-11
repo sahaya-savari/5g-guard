@@ -92,6 +92,19 @@ public class HistoryMigrationTest {
                 assertTrue(row.next());
                 assertEquals("Carrier B", row.getString(1));
             }
+            for (String migration : History.migrations(9, 10)) sql.execute(migration);
+            sql.execute("INSERT INTO signal_samples (time,tech,source,rsrp,rsrq,sinr,level,clock_offset,subscription_id) VALUES (6000,'5G NR','NR-SS',-88,-9,16,4,0,2)");
+            try (var row = sql.executeQuery("SELECT tech,rsrp,sinr FROM signal_samples WHERE time=6000")) {
+                assertTrue(row.next());
+                assertEquals("5G NR", row.getString(1));
+                assertEquals(-88, row.getInt(2));
+                assertEquals(16, row.getInt(3));
+            }
+            sql.execute("UPDATE speed_tests SET notes='Indoor check' WHERE time=5000");
+            try (var row = sql.executeQuery("SELECT notes FROM speed_tests WHERE time=5000")) {
+                assertTrue(row.next());
+                assertEquals("Indoor check", row.getString(1));
+            }
         }
     }
 }

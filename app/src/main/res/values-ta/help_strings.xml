@@ -1,0 +1,99 @@
+<resources>
+    <string name="cat_help_explanations">உதவி மற்றும் விளக்கங்கள்</string>
+    <string name="cat_help_summary">ஒவ்வொரு அம்சத்தின் நோக்கம், சொற்களஞ்சியம் &amp; தீர்வுகள்</string>
+    <string name="settings_search_hint">அமைப்புகள், தமிழ்/ஆங்கில சொற்கள் அல்லது உதவியைத் தேடு…</string>
+    <string name="settings_search_empty">பொருந்தும் அமைப்புகள் அல்லது உதவித் தலைப்புகள் இல்லை.</string>
+    <string name="help_search_hint">உதவித் தலைப்புகளை வடிகட்டு (எ.கா. backup, 5G, battery)…</string>
+    <string name="help_tab_why">அம்சங்கள் ஏன் உள்ளன</string>
+    <string name="help_tab_glossary">சொற்களஞ்சியம்</string>
+    <string name="help_tab_troubleshoot">சிக்கல் தீர்வு</string>
+    <string name="help_why_btn">ஏன்?</string>
+
+    <string name="help_why_monitoring_title">5G / 4G கண்காணிப்பு &amp; தொலைபேசி அனுமதி</string>
+    <string name="help_why_monitoring_sum">நீடித்த 4G மாற்றங்களை எச்சரிக்கிறது மற்றும் உள்ளூர் நிலைத்தன்மையைப் பதிவு செய்கிறது</string>
+    <string name="help_why_monitoring_body">செயல்பாடு: Android அறிவிக்கும் 5G/4G மாற்றங்களை உள்ளூரில் கண்காணித்து எச்சரிக்கை அனுப்பும்.\n\nஏன் தேவை: பல மொபைல்கள் கட்டிடங்களுக்குள் அமைதியாக 4G-க்கு மாறும்; வரம்பற்ற 5G திட்டங்களில் இது முக்கியம்.\n\nபயன்பாடு: முகப்பு திரையில் கண்காணிப்பைத் தொடங்கவும்.\n\nஅனுமதி: ரேடியோ மற்றும் அழைப்பு நிலையைப் பார்க்க READ_PHONE_STATE மட்டுமே தேவை.\n\nவரம்பு: 5G Guard வலையமைப்பை வலுக்கட்டாயமாக 5G-க்கு மாற்றாது.</string>
+
+    <string name="help_why_backup_title">உள்ளூர் காப்புப்பிரதி (Backup), அமைப்புகள் ஏற்றுமதி &amp; மீட்டெடுப்பு</string>
+    <string name="help_why_backup_sum">கிளவுட் கணக்கு இல்லாதபோது காப்புப்பிரதி ஏன் தேவை</string>
+    <string name="help_why_backup_body">செயல்பாடு: அமைப்புகள், பட்ஜெட்கள், மொபைல் திட்டம் மற்றும் வரலாற்றை உள்ளூர் கோப்பில் சேமிக்கும்.\n\nஏன் தேவை: 5G Guard-ல் கிளவுட் சர்வர், கணக்கு அல்லது தானியங்கி Google காப்புப்பிரதி இல்லை. மொபைல் மாற்றும்போது அல்லது ஆப்பை நீக்கும்போது தரவைப் பாதுகாக்க இது பயன்படும்.\n\nபயன்பாடு: அமைப்புகள் -> வரலாறு, காப்புப்பிரதி மற்றும் தனியுரிமை.\n\nஅனுமதி: நீங்கள் தேர்ந்தெடுக்கும் கோப்பு அணுகல் மட்டும்.</string>
+
+    <string name="help_why_usage_title">பயன்பாட்டு அணுகல், ஆப் டேட்டா &amp; பட்ஜெட்கள்</string>
+    <string name="help_why_usage_sum">விருப்ப ஆப்-வாரியான மொபைல்/Wi-Fi அளவீடு மற்றும் நினைவூட்டல்கள்</string>
+    <string name="help_why_usage_body" formatted="false">செயல்பாடு: ஆப் வாரியாக மொபைல் மற்றும் Wi-Fi டேட்டாவையும் 80%/100% நினைவூட்டல்களையும் காட்டும்.\n\nஏன் தேவை: VPN இல்லாமல் பின்னணியில் டேட்டா பயன்படுத்தும் ஆப்களைக் கண்டறிய உதவும்.\n\nவரம்பு: Android UID அடிப்படையில் அளவிடும்; கேரியர் பில்லிங்குடன் சிறிது மாறுபடலாம். பட்ஜெட்கள் இணையத்தைத் தடுக்காது.</string>
+
+    <string name="help_why_plan_title">மொபைல் திட்ட உதவியாளர் &amp; டேட்டா கணிப்பு</string>
+    <string name="help_why_plan_sum">திட்ட அளவு, fallback மதிப்பீடு மற்றும் சுழற்சி கணிப்பு</string>
+    <string name="help_why_plan_body">செயல்பாடு: தினசரி/மாதாந்திர அளவை உள்ளிட்டு சுழற்சி முடிவில் பயன்பாட்டை மதிப்பிடுகிறது.\n\nஏன் தேவை: வரம்பற்ற 5G மற்றும் தினசரி 4G வரம்பு உள்ள பயனர்கள் எஞ்சிய நாட்களைத் திட்டமிட உதவும்.\n\nவரம்பு: உள்ளூர் Android மதிப்பீடு மட்டுமே; SMS அல்லது கேரியர் கணக்கை அணுகாது.</string>
+
+    <string name="help_why_alerts_title">எச்சரிக்கை சுயவிவரங்கள், அமைதி நேரம் &amp; அழைப்பு இடைநிறுத்தம்</string>
+    <string name="help_why_alerts_sum">குறுகிய மாற்றங்கள், அழைப்புகள் அல்லது தூக்க நேரத்தில் தேவையற்ற எச்சரிக்கைகளைத் தவிர்க்கவும்</string>
+    <string name="help_why_alerts_body">செயல்பாடு: குறுகிய தடுமாற்றங்களைத் தவிர்த்து நீடித்த 4G மாற்றங்களுக்கு மட்டும் எச்சரிக்கும்; அழைப்புகள் மற்றும் அமைதி நேரத்தில் ஒலியை நிறுத்தும்.\n\nபயன்பாடு: Sensitive, Balanced, Minimal அல்லது Custom தேர்வு செய்யவும்.</string>
+
+    <string name="help_why_signal_title">நெட்வொர்க் தகவல், சிக்னல் தரம் &amp; வரலாறு</string>
+    <string name="help_why_signal_sum">செல்லுலார் ரேடியோவை செயலில் உள்ள இணையப் பாதையிலிருந்து பிரிக்கிறது</string>
+    <string name="help_why_signal_body">செயல்பாடு: செயலில் உள்ள இணையம் (Wi-Fi/Cellular/VPN), RSRP/RSRQ/SINR மற்றும் விருப்ப சிக்னல் வரலாற்றைக் காட்டும்.\n\nஏன் தேவை: 5G எனக் காட்டினாலும் Wi-Fi வழியாக இணையம் செல்லலாம்; 5G NSA பெரும்பாலும் LTE அளவீடுகளைத் தரும்.</string>
+
+    <string name="help_why_speed_title">வேகச் சோதனை, இணைப்பு சரிபார்ப்பு &amp; கணிப்பான்</string>
+    <string name="help_why_speed_sum">பயனர் தொடங்கும் LibreSpeed சோதனைகள் மற்றும் இணைப்பு நோயறிதல்</string>
+    <string name="help_why_speed_body">செயல்பாடு: HTTPS 204 பதில், LibreSpeed வேகம் (Data saver 20 MB / Balanced 100 MB / Full 300 MB) மற்றும் ஸ்ட்ரீமிங் டேட்டாவை கணக்கிடும்.\n\nவரம்பு: பின்னணியில் தானாக இயங்காது; Data saver குறைந்த டேட்டாவைப் பயன்படுத்தும்.</string>
+
+    <string name="help_why_mode_title">பாதுகாப்பான 5G Only &amp; *#*#4636#*#* வழிகாட்டி</string>
+    <string name="help_why_mode_sum">அழைப்பு பாதுகாப்பு எச்சரிக்கைகள் மற்றும் மீட்டமைப்பு படிகளுடன் கையேடு</string>
+    <string name="help_why_mode_body">செயல்பாடு: Android நெட்வொர்க் அமைப்புகளைப் பாதுகாப்பாகத் திறக்க உதவுகிறது.\n\nஏன் தேவை: சாதாரண ஆப்கள் நெட்வொர்க் பயன்முறையை தானாக மாற்ற முடியாது; VoNR இல்லாவிடில் NR Only அழைப்புகளைத் தடுக்கலாம்.</string>
+
+    <string name="help_why_widgets_title">விட்ஜெட், Quick Settings, தனியுரிமை &amp; புதுப்பிப்புகள்</string>
+    <string name="help_why_widgets_sum">முகப்பு திரை கட்டுப்பாடு, CSV ஏற்றுமதி, மொழிகள் மற்றும் கையேடு புதுப்பிப்பு</string>
+    <string name="help_why_widgets_body" formatted="false">செயல்பாடு: விட்ஜெட், Quick Settings டைல், CSV ஏற்றுமதி, தமிழ்/இந்தி மொழிகள் மற்றும் GitHub கையொப்பமிட்ட புதுப்பிப்பு சரிபார்ப்பு ஆகியவற்றை வழங்குகிறது.</string>
+
+    <string name="glossary_radio_title">5G, 5G SA, 5G NSA, LTE &amp; NR</string>
+    <string name="glossary_radio_body">- 5G / NR: ஐந்தாம் தலைமுறை செல்லுலார் ரேடியோ.\n- 5G SA: முழுமையான 5G கோர் மற்றும் ரேடியோ.\n- 5G NSA: 4G LTE ஆதாரத்துடன் கூடிய 5G.\n- LTE / 4G: அழைப்புகள் மற்றும் மாற்று கவரேஜுக்கான 4G வலையமைப்பு.</string>
+
+    <string name="glossary_signal_title">RSRP, RSRQ, SINR, RSSI &amp; தரம்</string>
+    <string name="glossary_signal_body">- RSRP (dBm): பெறப்படும் சிக்னல் சக்தி.\n- RSRQ (dB): சிக்னல் தரம் மற்றும் குறுக்கீடு.\n- SINR (dB): சத்தம் ஒப்பிடும்போது தெளிவான சிக்னல் விகிதம்.\n- சக்தி vs தரம்: அதிக சக்தி இருந்தாலும் குறுக்கீடு வேகத்தைக் குறைக்கலாம்.</string>
+
+    <string name="glossary_rates_title">Mbps, MB/s, MB/GB, Latency &amp; Jitter</string>
+    <string name="glossary_rates_body">- Mbps vs MB/s: 8 Mbps = 1 MB/s.\n- MB / GB: தசம அளவு (1,000^n).\n- Latency (ms): பதில் தாமதம்.\n- Jitter (ms): தாமத மாறுபாடு.</string>
+
+    <string name="glossary_network_title">இணைப்பு சரிபார்ப்பு, Captive portal, DNS, UID &amp; கவரேஜ்</string>
+    <string name="glossary_network_body">- Validated: Android இணைய அணுகலை உறுதிப்படுத்தியது.\n- Captive portal: உள்நுழைவு தேவைப்படும் Wi-Fi.\n- Metered: வரம்புக்குட்பட்ட டேட்டா இணைப்பு.\n- UID &amp; Usage Access: ஆப் வாரியான Android புள்ளிவிவரம்; கேரியர் பில்லிங்குடன் மாறுபடலாம்.</string>
+
+    <string name="ts_stopped_title">மறுதொடக்கம் அல்லது திரை அணைந்த பிறகு கண்காணிப்பு நின்றது</string>
+    <string name="ts_stopped_body">தொலைபேசி மறுதொடக்கம் செய்யப்பட்டாலோ பேட்டரி கட்டுப்பாடு இருந்தாலோ சேவை நிற்கும். முகப்பு திரையில் மீண்டும் தொடங்கவும் மற்றும் பேட்டரி அமைப்புகளைச் சரிபார்க்கவும்.</string>
+
+    <string name="ts_perms_title">அனுமதிகள் இல்லை அல்லது அறிவிப்புகள் தோன்றவில்லை</string>
+    <string name="ts_perms_body">கண்காணிப்புக்கு Phone state, எச்சரிக்கைகளுக்கு Notifications, மற்றும் ஆப் டேட்டாவுக்கு Usage Access தேவை.</string>
+
+    <string name="ts_signal_title">சிக்னல் கிடைக்கவில்லை அல்லது SIM / டேட்டா அளவு வேறுபடுகிறது</string>
+    <string name="ts_signal_body">Wi-Fi-ல் அல்லது செயலற்ற நிலையில் Android சிக்னல் தரவை நிறுத்தலாம்; அப்போது 0 என்பதற்குப் பதிலாக கிடைக்கவில்லை எனக் காட்டும்.</string>
+
+    <string name="ts_tools_title">வேகச் சோதனை, காப்புப்பிரதி, புதுப்பிப்பு அல்லது *#*#4636#*#* பிழை</string>
+    <string name="ts_tools_body">செல்லுபடியாகும் HTTPS LibreSpeed முகவரி மற்றும் இணைய இணைப்பைச் சரிபார்க்கவும். *#*#4636#*#* செயல்படாவிட்டால் Android SIM அமைப்புகளைப் பயன்படுத்தவும்.</string>
+
+    <string name="signal_strong">வலுவான சிக்னல்</string>
+    <string name="signal_good">நல்ல சிக்னல்</string>
+    <string name="signal_fair">நடுத்தர சிக்னல்</string>
+    <string name="signal_weak">பலவீனமான சிக்னல்</string>
+    <string name="signal_stale">பழைய தகவல்</string>
+    <string name="signal_unavailable">கிடைக்கவில்லை</string>
+
+    <string name="empty_observations_title">இதுவரை பதிவுகள் இல்லை</string>
+    <string name="empty_observations_body">5G/4G கால அளவு மற்றும் சிக்னல் நிலைத்தன்மையைப் பதிவு செய்ய முகப்பு திரையில் கண்காணிப்பைத் தொடங்கவும்.</string>
+    <string name="empty_signal_title">சிக்னல் வரலாறு இன்னும் இல்லை</string>
+    <string name="empty_signal_body">RSRP/RSRQ/SINR வரைபடங்களைப் பார்க்க கண்காணிப்பைத் தொடங்கி மொபைல் டேட்டாவைப் பயன்படுத்தவும்.</string>
+    <string name="empty_incidents_title">இந்தப் பார்வையில் நிகழ்வுகள் இல்லை</string>
+    <string name="empty_incidents_body">நீடித்த மாற்றங்கள் இல்லாமை அல்லது கண்காணிக்கப்படாத நேரமாக இருக்கலாம்.</string>
+    <string name="empty_speed_title">வேகச் சோதனைகள் இன்னும் சேமிக்கப்படவில்லை</string>
+    <string name="empty_speed_body">நீங்கள் தொடங்கும்போது மட்டுமே வேகச் சோதனை இயங்கும். Data saver முறையை முயற்சிக்கவும்.</string>
+    <string name="empty_plan_title">மொபைல் திட்டம் அமைக்கப்படவில்லை</string>
+    <string name="empty_plan_body">தினசரி/மாதாந்திர டேட்டா வரம்பை அமைத்து மதிப்பீடுகளைக் கண்காணிக்கலாம்.</string>
+    <string name="live_signal_stopped">நிகழ்நேர சிக்னல் அளவுகளைப் பார்க்க முகப்புப் பக்கத்தில் கண்காணிப்பைத் தொடங்கவும்.</string>
+    <string name="live_signal_idle_note">இந்த சாளரம் மூடியிருக்கும்போது பின்னணி சோதனை இயங்காது.</string>
+    <string name="live_signal_fg_note">%1$s முன்பக்கக் காட்சி மட்டுமே.</string>
+    <string name="live_traffic_units_mbps">அலகுகள்: Mbps (MB/s-க்கு தட்டவும்)</string>
+    <string name="live_traffic_units_mbs">அலகுகள்: MB/s (Mbps-க்கு தட்டவும்)</string>
+    <string name="live_traffic_reset">%1$s\nதூக்கம் அல்லது நெட்வொர்க் மாற்றத்தால் கவுண்டர்கள் மீட்டமைக்கப்பட்டன.</string>
+    <string name="live_traffic_summary">செயலில் உள்ள பாதை: %1$s\nதற்போது: %2$s\nஉச்சம்: %3$s\nசராசரி (%4$d வி): %5$s</string>
+    <string name="plan_type_label">திட்ட வகை: %1$s</string>
+    <string name="help_topic_state">%1$s %2$s</string>
+    <string name="signal_tap_sample">%1$s - %2$s: %3$d%4$s</string>
+</resources>

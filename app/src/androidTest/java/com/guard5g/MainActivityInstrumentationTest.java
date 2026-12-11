@@ -138,6 +138,33 @@ public final class MainActivityInstrumentationTest {
             assertTrue(localized.getString(R.string.tile_monitoring).length() > 0);
             assertTrue(localized.getString(R.string.widget_paused_status).length() > 0);
             assertTrue(localized.getString(R.string.notif_fallback_title).length() > 0);
+            assertTrue(localized.getString(R.string.cat_help_explanations).length() > 0);
+            assertTrue(localized.getString(R.string.help_why_monitoring_title).length() > 0);
+        }
+    }
+
+    @Test
+    public void helpCenterAndActivityOverviewRenderWithoutCrash() {
+        Context context = ApplicationProvider.getApplicationContext();
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                try {
+                    var tab = MainActivity.class.getDeclaredField("tab"); tab.setAccessible(true);
+                    var cat = MainActivity.class.getDeclaredField("settingsCategory"); cat.setAccessible(true);
+                    var render = MainActivity.class.getDeclaredMethod("render"); render.setAccessible(true);
+                    tab.setInt(activity, 2);
+                    cat.set(activity, "Help and explanations");
+                    render.invoke(activity);
+                    assertEquals(2, tab.getInt(activity));
+
+                    tab.setInt(activity, 1);
+                    var section = MainActivity.class.getDeclaredField("activitySection"); section.setAccessible(true);
+                    section.setInt(activity, 0);
+                    render.invoke(activity);
+                    assertEquals(1, tab.getInt(activity));
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+            });
         }
     }
 }

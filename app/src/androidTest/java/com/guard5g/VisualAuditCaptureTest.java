@@ -122,13 +122,23 @@ public final class VisualAuditCaptureTest {
         var prefs = GuardService.settings(context);
         prefs.edit().putInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_DARK).commit();
         long now = System.currentTimeMillis();
-        History.get(context).restore(java.util.List.of(
+        History.get(context).restoreFullV3(java.util.List.of(
                 new History.Entry(now - 120000, "Controlled 5G to 4G fallback", now - 60000,
-                        "", "fallback_alert", "5G", "4G", null, "QA controlled fixture", "qa-visual-incident"),
+                        "", "fallback_alert", "5G", "4G", null, "QA controlled fixture", "qa-visual-incident",
+                        0L, -108, -14, 4, "LTE", 1),
                 new History.Entry(now - 60000, "Controlled recovery to 5G", null,
-                        "", "recovery", "4G", "5G", null, "QA controlled fixture", "qa-visual-incident")),
+                        "", "recovery_alert", "4G", "5G", null, "QA controlled fixture", "qa-visual-incident",
+                        0L, -84, -9, 18, "NR-SS", 1)),
                 java.util.List.of(new ActivityData.Interval(now - 3600000, now - 120000, "5G", 0),
-                        new ActivityData.Interval(now - 120000, now - 60000, "4G", 0)), java.util.List.of(), false);
+                        new ActivityData.Interval(now - 120000, now - 60000, "4G", 0),
+                        new ActivityData.Interval(now - 60000, now, "5G", 0)),
+                java.util.List.of(), java.util.List.of(), java.util.List.of(),
+                java.util.List.of(
+                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 300000, "5G NR", "NR-SS", -86, -9, 17, 4, 0L, null),
+                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 240000, "5G NR", "NR-SS", -91, -10, 14, 4, 0L, null),
+                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 180000, "5G NR", "NR-SS", -96, -12, 11, 3, 0L, null),
+                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 60000, "5G NR", "NR-SS", -84, -9, 18, 4, 0L, null)),
+                null, true);
         capture("qa_dark_home", a -> {});
         capture("qa_dark_overview", a -> route(a, 1, 0));
         capture("qa_dark_usage_permission_off", a -> route(a, 1, 1));
@@ -136,7 +146,8 @@ public final class VisualAuditCaptureTest {
         capture("qa_dark_speed_history_empty", a -> route(a, 1, 3));
         capture("qa_dark_settings", a -> route(a, 2, 0));
         String[] categories = {"Monitoring and permissions", "Alerts and sounds", "Alert profiles",
-                "Quiet hours and pauses", "Data and budgets", "Appearance and accessibility", "History, backup and privacy", "About and updates"};
+                "Quiet hours and pauses", "Data and budgets", "Appearance and accessibility",
+                "History, backup and privacy", "Help and explanations", "About and updates"};
         for (int i = 0; i < categories.length; i++) {
             String category = categories[i];
             capture("qa_dark_settings_" + i, a -> settings(a, category));
@@ -178,6 +189,7 @@ public final class VisualAuditCaptureTest {
                     capture("qa_" + language + "_activity_" + section, a -> route(a, 1, selected));
                 }
                 capture("qa_" + language + "_settings", a -> route(a, 2, 0));
+                capture("qa_" + language + "_help", a -> settings(a, "Help and explanations"));
                 capture("qa_" + language + "_budget", a -> call(a, "budget"));
             }
             localeManager.setApplicationLocales(LocaleList.getEmptyLocaleList());

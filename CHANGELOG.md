@@ -2,9 +2,22 @@
 
 All notable changes to **5G Guard** are documented here.
 
-## [1.0.1] - Unreleased Clean-Reset Release Candidate (`versionCode 1`)
+## [1.0.1] - Unreleased Clean-Reset Release Candidate (`versionCode 14`)
 
-Local release candidate prepared on branch `maintenance/v2.0.2` (not yet published). Prior GitHub Releases (`v1.0.0`, `v2.0.1`) and historical tags (`v1.0.0`, `v2.0.0`, `v2.0.1`) were deleted at maintainer request for a clean reset starting at `v1.0.1` (`versionCode 1`). Not yet installed/verified on physical hardware.
+Local release candidate prepared on branch `maintenance/v2.0.2` (not yet published). Prior GitHub Releases (`v1.0.0`, `v2.0.1`) and historical tags (`v1.0.0`, `v2.0.0`, `v2.0.1`) were deleted at maintainer request for a clean reset starting at `v1.0.1` (`versionCode 14`, preserving compatible upgrades over prior internal/emulator builds). Not yet installed/verified on physical hardware.
+
+### Added
+
+- **Dedicated Offline Help Center & Searchable Settings:** Added 9th Settings category **Help and explanations** (`HelpCenter`, `HelpTopicRegistry`, `SettingsSearchRegistry`) with localized **Why features exist**, **Glossary**, and **Troubleshoot** sections, inline "Why?" explanations, and live cross-language Settings search in English, Tamil (`ta`), and Hindi (`hi`).
+- **Network Intelligence & Structured Diagnostics:** Added `com.guard5g.net.NetworkIntelligence` and structured `ConnectionCheck.DiagnosticResult` (`NO_ACTIVE_NETWORK`, `UNVALIDATED`, `CAPTIVE_PORTAL`, `DNS_FAILED`, `HTTP_FAILED`, `TIMEOUT`, `ROUTE_CHANGED`) separating active transport, validation, captive portal, IPv4/IPv6, DNS, and Private DNS from cellular radio status.
+- **Technology-Aware Signal Quality & Bounded History:** Added `SignalQualityEvaluator` (technology-aware `Strong`/`Good`/`Fair`/`Weak`/`Stale`/`Unavailable` assessment detecting power-vs-interference divergence), `SignalAnalytics`, SQLite v10 `signal_samples` table separating `NR-SS`, `NR-CSI`, and `LTE` measurements, gap-split `Charts.signalLineChart`, and Signal CSV export.
+- **Mobile Plan Assistant, Forecasts & Insights:** Added `MobilePlanStore`, `DataForecastEngine`, `Charts.forecastChart`, and optional `UsageInsightsEngine` for local allowance/validity tracking, fallback ratio estimates, and trend projections without carrier account or SMS access.
+- **Period Comparison, Reliability, Speed Notes & Selective Backup:** Added `PeriodComparisonAnalytics`, `MonitoringReliability`, `AdaptiveRecommendations`, speed-test transport filters/comparisons/notes, `Before -> Transition -> After` incident evidence, Backup schema **v3** (supporting `signal_samples`, Speed notes, and Settings-only export), backup reminders, Home dashboard customization, and offline release notes.
+
+### Changed & Improved
+
+- Updated `app/build.gradle` to `versionName '1.0.1'` and `versionCode 14`, upgraded SQLite `History.DATABASE_VERSION` to `10`, and migrated `BackupManager` to schema `3` with full v1/v2 backward compatibility.
+- Updated `assets/privacy.txt`, `assets/terms.txt`, `README.md`, website pages, and `release-metadata.json` (`releaseStatus: "preparing"`) with honest local-candidate status.
 
 ### Fixed
 

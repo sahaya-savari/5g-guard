@@ -36,6 +36,8 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.request
           meta = json.load(open("release-metadata.json", encoding="utf-8"))
+          if meta.get("releaseStatus", "published") != "published":
+              raise SystemExit(f"Release status is {meta.get('releaseStatus')!r}; refusing live Pages deployment before publication.")
           repo = os.environ["GITHUB_REPOSITORY"]
           api_url = f"https://api.github.com/repos/{repo}/releases/tags/{meta['tag']}"
           req = urllib.request.Request(api_url, headers={

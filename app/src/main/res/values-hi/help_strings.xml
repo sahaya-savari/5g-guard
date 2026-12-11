@@ -1,0 +1,99 @@
+<resources>
+    <string name="cat_help_explanations">सहायता और विवरण</string>
+    <string name="cat_help_summary">हर सुविधा क्यों है, शब्दावली और समाधान</string>
+    <string name="settings_search_hint">सेटिंग्स, हिंदी/अंग्रेजी शब्द या सहायता खोजें…</string>
+    <string name="settings_search_empty">कोई मिलती-जुलती सेटिंग या सहायता विषय नहीं मिला।</string>
+    <string name="help_search_hint">सहायता विषय फ़िल्टर करें (जैसे backup, 5G, battery)…</string>
+    <string name="help_tab_why">सुविधाएं क्यों हैं</string>
+    <string name="help_tab_glossary">शब्दावली</string>
+    <string name="help_tab_troubleshoot">समस्या समाधान</string>
+    <string name="help_why_btn">क्यों?</string>
+
+    <string name="help_why_monitoring_title">5G / 4G मॉनिटरिंग और फ़ोन अनुमति</string>
+    <string name="help_why_monitoring_sum">लगातार 4G बदलाव पर अलर्ट देता है और स्थानीय स्थिरता रिकॉर्ड करता है</string>
+    <string name="help_why_monitoring_body">क्या करता है: Android द्वारा रिपोर्ट किए गए 5G/4G बदलावों को स्थानीय रूप से देखकर अलर्ट देता है।\n\nक्यों ज़रूरी है: कई फ़ोन अंदर या भीड़ वाले टावर पर चुपचाप 4G पर आ जाते हैं, जिससे अनलिमिटेड 5G प्लान प्रभावित होते हैं।\n\nअनुमति: रेडियो और कॉल स्थिति देखने के लिए READ_PHONE_STATE चाहिए।\n\nसीमा: ऐप ज़बरदस्ती 5G लॉक नहीं करता।</string>
+
+    <string name="help_why_backup_title">स्थानीय बैकअप (Backup), सेटिंग्स निर्यात और रिस्टोर</string>
+    <string name="help_why_backup_sum">क्लाउड अकाउंट न होने पर बैकअप क्यों ज़रूरी है</string>
+    <string name="help_why_backup_body">क्या करता है: सेटिंग्स, बजट, मोबाइल प्लान और इतिहास को एक निजी फ़ाइल में सहेजता है।\n\nक्यों ज़रूरी है: 5G Guard में कोई अकाउंट, सर्वर या ऑटो क्लाउड बैकअप नहीं है। फ़ोन बदलने या ऐप हटाने पर डेटा बचाने के लिए यह विकल्प है।\n\nकैसे उपयोग करें: सेटिंग्स -> इतिहास, बैकअप और गोपनीयता।</string>
+
+    <string name="help_why_usage_title">Usage Access, ऐप डेटा और बजट</string>
+    <string name="help_why_usage_sum">वैकल्पिक ऐप-वार मोबाइल/Wi-Fi उपयोग और रिमाइंडर</string>
+    <string name="help_why_usage_body" formatted="false">क्या करता है: प्रत्येक ऐप UID का मोबाइल व Wi-Fi डेटा और 80%/100% रिमाइंडर दिखाता है।\n\nक्यों ज़रूरी है: बिना VPN के बैकग्राउंड डेटा उपयोग समझने में मदद करता है।\n\nसीमा: Android UID आंकड़े कैरियर बिल से थोड़े अलग हो सकते हैं। बजट केवल चेतावनी देते हैं, इंटरनेट ब्लॉक नहीं करते।</string>
+
+    <string name="help_why_plan_title">मोबाइल प्लान सहायक और डेटा पूर्वानुमान</string>
+    <string name="help_why_plan_sum">प्लान सीमा, fallback अनुमान और साइकिल पूर्वानुमान</string>
+    <string name="help_why_plan_body">क्या करता है: दैनिक/साइकिल सीमा और वैधता तारीख के आधार पर अनुमान दिखाता है।\n\nक्यों ज़रूरी है: अनलिमिटेड 5G और सीमित 4G प्लान वालों को दैनिक उपयोग संतुलित रखने में मदद करता है।\n\nसीमा: केवल स्थानीय अनुमान है; SMS या कैरियर अकाउंट नहीं पढ़ता।</string>
+
+    <string name="help_why_alerts_title">अलर्ट प्रोफ़ाइल, शांत समय और कॉल पॉज़</string>
+    <string name="help_why_alerts_sum">छोटे बदलाव, फ़ोन कॉल या रात में अनावश्यक अलर्ट रोकें</string>
+    <string name="help_why_alerts_body">क्या करता है: छोटे झटकों को अनदेखा कर केवल लगातार 4G बदलाव पर अलर्ट देता है और कॉल के दौरान अलर्ट रोकता है।\n\nकैसे उपयोग करें: अलर्ट प्रोफ़ाइल में Sensitive, Balanced, Minimal या Custom चुनें।</string>
+
+    <string name="help_why_signal_title">नेटवर्क जानकारी, सिग्नल गुणवत्ता और इतिहास</string>
+    <string name="help_why_signal_sum">सेलुलर रेडियो को सक्रिय इंटरनेट पथ से अलग दिखाता है</string>
+    <string name="help_why_signal_body">क्या करता है: सक्रिय इंटरनेट (Wi-Fi/Cellular/VPN), RSRP/RSRQ/SINR और वैकल्पिक सिग्नल इतिहास दिखाता है।\n\nक्यों ज़रूरी है: 5G दिखने पर भी डेटा Wi-Fi पर जा सकता है, और 5G NSA अक्सर LTE माप दिखाता है।</string>
+
+    <string name="help_why_speed_title">स्पीड टेस्ट, कनेक्शन जांच और कैलकुलेटर</string>
+    <string name="help_why_speed_sum">मैन्युअल LibreSpeed टेस्ट और कनेक्शन डायग्नोस्टिक्स</string>
+    <string name="help_why_speed_body">क्या करता है: HTTPS 204 जांच, LibreSpeed गति (Data saver 20 MB / Balanced 100 MB / Full 300 MB) और स्ट्रीमिंग डेटा अनुमान चलाता है।\n\nसीमा: बैकग्राउंड में स्वतः नहीं चलता।</string>
+
+    <string name="help_why_mode_title">सुरक्षित 5G Only और *#*#4636#*#* गाइड</string>
+    <string name="help_why_mode_sum">कॉल सुरक्षा चेतावनी और रीस्टोर निर्देशों के साथ मैन्युअल गाइड</string>
+    <string name="help_why_mode_body">क्या करता है: Android नेटवर्क सेटिंग्स तक सुरक्षित मार्गदर्शन देता है।\n\nचेतावनी: VoNR न होने पर NR Only से कॉल और SMS बंद हो सकते हैं; हमेशा स्वचालित मोड वापस लाने का तरीका याद रखें।</string>
+
+    <string name="help_why_widgets_title">विजेट, Quick Settings, गोपनीयता और अपडेट</string>
+    <string name="help_why_widgets_sum">होम विजेट, CSV निर्यात, भाषाएं और मैन्युअल अपडेट जांच</string>
+    <string name="help_why_widgets_body" formatted="false">क्या करता है: होम विजेट, Quick Settings टाइल, CSV निर्यात, तमिल/हिंदी भाषा और GitHub हस्ताक्षरित अपडेट जांच प्रदान करता है।</string>
+
+    <string name="glossary_radio_title">5G, 5G SA, 5G NSA, LTE और NR</string>
+    <string name="glossary_radio_body">- 5G / NR: पांचवीं पीढ़ी का सेलुलर रेडियो।\n- 5G SA: पूर्ण 5G कोर और 5G रेडियो।\n- 5G NSA: 4G LTE एंकर पर आधारित 5G।\n- LTE / 4G: कॉल और बैकअप कवरेज के लिए 4G नेटवर्क।</string>
+
+    <string name="glossary_signal_title">RSRP, RSRQ, SINR, RSSI और गुणवत्ता</string>
+    <string name="glossary_signal_body">- RSRP (dBm): प्राप्त सिग्नल शक्ति।\n- RSRQ (dB): सिग्नल गुणवत्ता और हस्तक्षेप।\n- SINR (dB): शोर की तुलना में सिग्नल स्पष्टता।\n- शक्ति बनाम गुणवत्ता: तेज़ सिग्नल में भी शोर होने पर गति कम हो सकती है।</string>
+
+    <string name="glossary_rates_title">Mbps, MB/s, MB/GB, Latency और Jitter</string>
+    <string name="glossary_rates_body">- Mbps बनाम MB/s: 8 Mbps = 1 MB/s।\n- MB / GB: दशमलव इकाइयाँ (1,000^n)।\n- Latency (ms): अनुरोध समय देरी।\n- Jitter (ms): देरी में उतार-चढ़ाव।</string>
+
+    <string name="glossary_network_title">वैलिडेशन, Captive portal, DNS, UID और कवरेज</string>
+    <string name="glossary_network_body">- Validated: Android ने सक्रिय इंटरनेट की पुष्टि की।\n- Captive portal: लॉगिन पेज वाला Wi-Fi।\n- Metered: सीमित मोबाइल/हॉटस्पॉट कनेक्शन।\n- UID और Usage Access: ऐप के अनुसार Android डेटा आँकड़े (कैरियर बिल से थोड़ा भिन्न हो सकते हैं)।</string>
+
+    <string name="ts_stopped_title">रीबूट या स्क्रीन बंद होने के बाद मॉनिटरिंग रुकी</string>
+    <string name="ts_stopped_body">रीबूट, ऐप अपडेट या बैटरी पाबंदी से सेवा रुक सकती है। मॉनिटरिंग फिर से शुरू करें और सिस्टम बैटरी सेटिंग्स जांचें।</string>
+
+    <string name="ts_perms_title">अनुमति गायब या नोटिफ़िकेशन बंद</string>
+    <string name="ts_perms_body">मॉनिटरिंग के लिए फ़ोन अनुमति, अलर्ट के लिए नोटिफ़िकेशन चैनल और ऐप डेटा के लिए Usage Access जांचें।</string>
+
+    <string name="ts_signal_title">सिग्नल अनुपलब्ध या पुराना दिखना</string>
+    <string name="ts_signal_body">Wi-Fi या निष्क्रिय रेडियो में Android सिग्नल मान नहीं भेजता, इसलिए उन्हें 0 के बजाय Unavailable दिखाया जाता है।</string>
+
+    <string name="ts_tools_title">स्पीड टेस्ट, बैकअप, अपडेट या *#*#4636#*#* त्रुटि</string>
+    <string name="ts_tools_body">सक्रिय इंटरनेट और वैध HTTPS LibreSpeed URL जांचें। यदि *#*#4636#*#* काम न करे तो Android SIM और मोबाइल नेटवर्क सेटिंग्स खोलें।</string>
+
+    <string name="signal_strong">मज़बूत</string>
+    <string name="signal_good">अच्छा</string>
+    <string name="signal_fair">सामान्य</string>
+    <string name="signal_weak">कमज़ोर</string>
+    <string name="signal_stale">पुराना</string>
+    <string name="signal_unavailable">उपलब्ध नहीं</string>
+
+    <string name="empty_observations_title">अभी कोई अवलोकन दर्ज नहीं है</string>
+    <string name="empty_observations_body">5G/4G अवधि और सिग्नल स्थिरता रिकॉर्ड करने के लिए होम पर मॉनिटरिंग शुरू करें।</string>
+    <string name="empty_signal_title">अभी कोई सिग्नल इतिहास नहीं है</string>
+    <string name="empty_signal_body">RSRP/RSRQ/SINR ग्राफ़ देखने के लिए मॉनिटरिंग शुरू करें और मोबाइल डेटा चालू रखें।</string>
+    <string name="empty_incidents_title">इस दृश्य में कोई घटना नहीं है</string>
+    <string name="empty_incidents_body">इसका अर्थ स्थिर 5G कवरेज या बिना मॉनिटर किया गया समय हो सकता है।</string>
+    <string name="empty_speed_title">कोई स्पीड टेस्ट सहेजा नहीं गया</string>
+    <string name="empty_speed_body">स्पीड टेस्ट केवल आपके शुरू करने पर ही चलते हैं। Data saver (20 MB तक) आज़माएँ।</string>
+    <string name="empty_plan_title">कोई मोबाइल प्लान सेट नहीं है</string>
+    <string name="empty_plan_body">दैनिक/मासिक सीमा और वैधता जोड़कर डेटा अनुमान देखें।</string>
+    <string name="live_signal_stopped">लाइव सिग्नल कॉलबैक देखने के लिए होम से मॉनिटरिंग शुरू करें।</string>
+    <string name="live_signal_idle_note">यह संवाद बंद होने पर कोई बैकग्राउंड पोलिंग नहीं चलती।</string>
+    <string name="live_signal_fg_note">%1$s केवल फ़ोरग्राउंड कॉलबैक दृश्य।</string>
+    <string name="live_traffic_units_mbps">इकाइयाँ: Mbps (MB/s के लिए टैप करें)</string>
+    <string name="live_traffic_units_mbs">इकाइयाँ: MB/s (Mbps के लिए टैप करें)</string>
+    <string name="live_traffic_reset">%1$s\nस्लीप या नेटवर्क बदलाव के कारण काउंटर रीसेट हुए।</string>
+    <string name="live_traffic_summary">सक्रिय पथ: %1$s\nवर्तमान: %2$s\nअधिकतम: %3$s\nऔसत (%4$d से): %5$s</string>
+    <string name="plan_type_label">प्लान प्रकार: %1$s</string>
+    <string name="help_topic_state">%1$s %2$s</string>
+    <string name="signal_tap_sample">%1$s - %2$s: %3$d%4$s</string>
+</resources>

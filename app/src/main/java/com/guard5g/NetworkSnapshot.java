@@ -8,39 +8,67 @@ import android.telephony.SignalStrength;
 import android.telephony.TelephonyDisplayInfo;
 import android.telephony.TelephonyManager;
 
-final class NetworkSnapshot {
-    static final int UNAVAILABLE = CellInfo.UNAVAILABLE;
+public final class NetworkSnapshot {
+    public enum MeasurementSource { NR_SS, NR_CSI, LTE, UNAVAILABLE }
 
-    final int subscriptionId;
-    final String carrier;
-    final String radioDetail;
-    final int rsrpDbm;
-    final int rsrqDb;
-    final int sinrDb;
-    final boolean roaming;
-    final long updatedWall;
-    final long updatedElapsed;
-    final long displayUpdatedElapsed;
-    final long signalUpdatedElapsed;
-    final long serviceStateUpdatedElapsed;
-    final boolean monitoring;
+    public record SignalReading(
+            int rsrpDbm,
+            int rsrqDb,
+            int sinrDb,
+            int androidLevel,
+            MeasurementSource source
+    ) { }
 
-    NetworkSnapshot(String carrier, String radioDetail, int rsrpDbm, int rsrqDb, int sinrDb,
-                    boolean roaming, long updatedWall, boolean monitoring) {
-        this(-1, carrier, radioDetail, rsrpDbm, rsrqDb, sinrDb, roaming,
-                updatedWall, 0L, 0L, 0L, 0L, monitoring);
+    public static final int UNAVAILABLE = CellInfo.UNAVAILABLE;
+
+    public final int subscriptionId;
+    public final String carrier;
+    public final String radioDetail;
+    public final int rsrpDbm;
+    public final int rsrqDb;
+    public final int sinrDb;
+    public final int signalLevel;
+    public final MeasurementSource signalSource;
+    public final boolean roaming;
+    public final long updatedWall;
+    public final long updatedElapsed;
+    public final long displayUpdatedElapsed;
+    public final long signalUpdatedElapsed;
+    public final long serviceStateUpdatedElapsed;
+    public final boolean monitoring;
+
+    public NetworkSnapshot(String carrier, String radioDetail, int rsrpDbm, int rsrqDb, int sinrDb,
+                           boolean roaming, long updatedWall, boolean monitoring) {
+        this(-1, carrier, radioDetail, rsrpDbm, rsrqDb, sinrDb, -1,
+                rsrpDbm == UNAVAILABLE && rsrqDb == UNAVAILABLE && sinrDb == UNAVAILABLE
+                        ? MeasurementSource.UNAVAILABLE : MeasurementSource.LTE,
+                roaming, updatedWall, 0L, 0L, 0L, 0L, monitoring);
     }
 
-    NetworkSnapshot(int subscriptionId, String carrier, String radioDetail, int rsrpDbm, int rsrqDb, int sinrDb,
-                    boolean roaming, long updatedWall, long updatedElapsed,
-                    long displayUpdatedElapsed, long signalUpdatedElapsed, long serviceStateUpdatedElapsed,
-                    boolean monitoring) {
+    public NetworkSnapshot(int subscriptionId, String carrier, String radioDetail, int rsrpDbm, int rsrqDb, int sinrDb,
+                           boolean roaming, long updatedWall, long updatedElapsed,
+                           long displayUpdatedElapsed, long signalUpdatedElapsed, long serviceStateUpdatedElapsed,
+                           boolean monitoring) {
+        this(subscriptionId, carrier, radioDetail, rsrpDbm, rsrqDb, sinrDb, -1,
+                rsrpDbm == UNAVAILABLE && rsrqDb == UNAVAILABLE && sinrDb == UNAVAILABLE
+                        ? MeasurementSource.UNAVAILABLE : MeasurementSource.LTE,
+                roaming, updatedWall, updatedElapsed, displayUpdatedElapsed,
+                signalUpdatedElapsed, serviceStateUpdatedElapsed, monitoring);
+    }
+
+    public NetworkSnapshot(int subscriptionId, String carrier, String radioDetail, int rsrpDbm, int rsrqDb, int sinrDb,
+                           int signalLevel, MeasurementSource signalSource,
+                           boolean roaming, long updatedWall, long updatedElapsed,
+                           long displayUpdatedElapsed, long signalUpdatedElapsed, long serviceStateUpdatedElapsed,
+                           boolean monitoring) {
         this.subscriptionId = subscriptionId;
         this.carrier = carrier;
         this.radioDetail = radioDetail;
         this.rsrpDbm = rsrpDbm;
         this.rsrqDb = rsrqDb;
         this.sinrDb = sinrDb;
+        this.signalLevel = signalLevel;
+        this.signalSource = signalSource == null ? MeasurementSource.UNAVAILABLE : signalSource;
         this.roaming = roaming;
         this.updatedWall = updatedWall;
         this.updatedElapsed = updatedElapsed;
@@ -50,9 +78,10 @@ final class NetworkSnapshot {
         this.monitoring = monitoring;
     }
 
-    static NetworkSnapshot idle() {
+    public static NetworkSnapshot idle() {
         return new NetworkSnapshot(-1, "Unavailable", "Monitoring is off",
-                UNAVAILABLE, UNAVAILABLE, UNAVAILABLE, false, 0L, 0L, 0L, 0L, 0L, false);
+                UNAVAILABLE, UNAVAILABLE, UNAVAILABLE, -1, MeasurementSource.UNAVAILABLE,
+                false, 0L, 0L, 0L, 0L, 0L, false);
     }
 
     static String radioDetailLabel(boolean inService, TelephonyDisplayInfo display) {
@@ -69,25 +98,56 @@ final class NetworkSnapshot {
         return "Other cellular";
     }
 
-    static int[] extractSignal(SignalStrength strength) {
-        if (strength == null) return new int[]{UNAVAILABLE, UNAVAILABLE, UNAVAILABLE};
+    static SignalReading extractSignalReading(SignalStrength strength) {
+        if (strength == null) {
+            return new SignalReading(UNAVAILABLE, UNAVAILABLE, UNAVAILABLE, -1, MeasurementSource.UNAVAILABLE);
+        }
+        int overallLevel = strength.getLevel();
         for (CellSignalStrength cell : strength.getCellSignalStrengths()) {
             if (cell instanceof CellSignalStrengthNr nr) {
-                int rsrp = nr.getSsRsrp();
-                if (rsrp == UNAVAILABLE) rsrp = nr.getCsiRsrp();
-                int rsrq = nr.getSsRsrq();
-                if (rsrq == UNAVAILABLE) rsrq = nr.getCsiRsrq();
-                int sinr = nr.getSsSinr();
-                if (sinr == UNAVAILABLE) sinr = nr.getCsiSinr();
-                return new int[]{rsrp, rsrq, sinr};
+                int ssRsrp = nr.getSsRsrp();
+                int ssRsrq = nr.getSsRsrq();
+                int ssSinr = nr.getSsSinr();
+                if (ssRsrp != UNAVAILABLE || ssRsrq != UNAVAILABLE || ssSinr != UNAVAILABLE) {
+                    return new SignalReading(ssRsrp, ssRsrq, ssSinr, nr.getLevel(), MeasurementSource.NR_SS);
+                }
+                int csiRsrp = nr.getCsiRsrp();
+                int csiRsrq = nr.getCsiRsrq();
+                int csiSinr = nr.getCsiSinr();
+                if (csiRsrp != UNAVAILABLE || csiRsrq != UNAVAILABLE || csiSinr != UNAVAILABLE) {
+                    return new SignalReading(csiRsrp, csiRsrq, csiSinr, nr.getLevel(), MeasurementSource.NR_CSI);
+                }
             }
         }
         for (CellSignalStrength cell : strength.getCellSignalStrengths()) {
             if (cell instanceof CellSignalStrengthLte lte) {
-                return new int[]{lte.getRsrp(), lte.getRsrq(), lte.getRssnr()};
+                return new SignalReading(lte.getRsrp(), lte.getRsrq(), lte.getRssnr(), lte.getLevel(), MeasurementSource.LTE);
             }
         }
-        return new int[]{UNAVAILABLE, UNAVAILABLE, UNAVAILABLE};
+        return new SignalReading(UNAVAILABLE, UNAVAILABLE, UNAVAILABLE, overallLevel, MeasurementSource.UNAVAILABLE);
+    }
+
+    static int[] extractSignal(SignalStrength strength) {
+        SignalReading r = extractSignalReading(strength);
+        return new int[]{r.rsrpDbm(), r.rsrqDb(), r.sinrDb()};
+    }
+
+    public static String sourceLabel(MeasurementSource source, String radioDetail) {
+        return switch (source) {
+            case NR_SS -> "NR (SS)";
+            case NR_CSI -> "NR (CSI)";
+            case LTE -> radioDetail != null && radioDetail.contains("NSA")
+                    ? "LTE anchor (while 5G NSA reported)" : "LTE";
+            case UNAVAILABLE -> "Unavailable";
+        };
+    }
+
+    public static String techGroup(MeasurementSource source) {
+        return switch (source) {
+            case NR_SS, NR_CSI -> "NR";
+            case LTE -> "LTE";
+            case UNAVAILABLE -> "Unavailable";
+        };
     }
 
     static String formatSignal(int rsrpDbm, int rsrqDb, int sinrDb) {
@@ -105,7 +165,7 @@ final class NetworkSnapshot {
         return sb.toString();
     }
 
-    static String formatFreshness(long updatedWall, long nowWall) {
+    public static String formatFreshness(long updatedWall, long nowWall) {
         if (updatedWall <= 0) return "Not sampled yet";
         long sec = Math.max(0, (nowWall - updatedWall) / 1000);
         if (sec < 5) return "Just now";
@@ -114,7 +174,7 @@ final class NetworkSnapshot {
         return min < 60 ? "Updated " + min + " min ago" : "Stale (" + (min / 60) + " h ago)";
     }
 
-    static String formatElapsedFreshness(long updatedElapsed, long nowElapsed) {
+    public static String formatElapsedFreshness(long updatedElapsed, long nowElapsed) {
         if (updatedElapsed <= 0) return "Not sampled yet";
         long sec = Math.max(0, (nowElapsed - updatedElapsed) / 1000);
         if (sec < 5) return "Just now";
@@ -123,11 +183,11 @@ final class NetworkSnapshot {
         return min < 60 ? "Updated " + min + " min ago" : "Stale (" + (min / 60) + " h ago)";
     }
 
-    static boolean isStale(long updatedElapsed, long nowElapsed, long thresholdMs) {
+    public static boolean isStale(long updatedElapsed, long nowElapsed, long thresholdMs) {
         return updatedElapsed > 0 && nowElapsed - updatedElapsed > thresholdMs;
     }
 
-    static String formatDetailedFreshness(NetworkSnapshot snap, long nowElapsed) {
+    public static String formatDetailedFreshness(NetworkSnapshot snap, long nowElapsed) {
         if (snap == null || !snap.monitoring) return "Not monitoring";
         if (snap.updatedElapsed <= 0) return "Not sampled yet";
         return "Display: " + formatElapsedFreshness(snap.displayUpdatedElapsed, nowElapsed)

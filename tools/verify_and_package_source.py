@@ -21,9 +21,7 @@ ALLOWED_ROOT_FILES = {
     "SECURITY.md",
     "LICENSE",
     "NOT_VERIFIED.md",
-    "FINAL_ACCEPTANCE_CHECKLIST.md",
-    "FINAL_DEFECT_REGISTER.md",
-    "FINAL_REVIEW_INDEX.md",
+    "release-metadata.json",
     ".gitignore",
 }
 
@@ -34,23 +32,14 @@ ALLOWED_PREFIXES = (
     "gradle/wrapper/",
     "tools/",
     "website/",
+    "docs/architecture/",
+    "docs/release/",
+    "docs/security/",
     ".github/",
 )
 
 ALLOWED_DOCS = {
-    "docs/planning/V2_REQUIREMENTS_MATRIX.md",
-    "docs/release/V2_RELEASE_CHECKLIST.md",
-    "docs/security/NETWORK_PRIVACY_AUDIT.md",
-    "docs/verification/LOCAL_QA_REPORT.md",
-    "docs/verification/V2_VERIFICATION_REPORT.md",
-    "docs/verification/COMPONENT_INTERACTION_MATRIX.md",
-    "docs/verification/DEVICE_COMPATIBILITY.md",
-    "docs/verification/EDGE_CASE_VERIFICATION_MATRIX.md",
-    "docs/verification/PERFORMANCE_REPORT.md",
-    "docs/verification/SCREEN_BY_SCREEN_MATRIX.md",
-    "docs/verification/SETTINGS_MATRIX.md",
-    "docs/verification/UI_UX_POLISH_REPORT.md",
-    "docs/verification/VISUALIZATION_VERIFICATION_MATRIX.md",
+    "docs/NATIVE_ANDROID.md",
 }
 
 REQUIRED_ENTRIES = {
@@ -70,8 +59,8 @@ FORBIDDEN_NAMES = {
     "release.keystore", "keystore.jks", "credentials.json", ".env",
 }
 SECRET_PATTERNS = [
-    re.compile(rb"storePassword\s*="),
-    re.compile(rb"keyPassword\s*="),
+    re.compile(rb"storePassword\s*=\s*(?!\.\.\.\s*$|<)", re.MULTILINE),
+    re.compile(rb"keyPassword\s*=\s*(?!\.\.\.\s*$|<)", re.MULTILINE),
     re.compile(rb"-----BEGIN\s+(?:RSA\s+|EC\s+|OPENSSH\s+|DSA\s+)?PRIVATE\s+KEY-----"),
     re.compile(rb"\"private_key\"\s*:"),
     re.compile(rb"ghp_[A-Za-z0-9]{20,}"),
