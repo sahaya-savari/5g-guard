@@ -79,4 +79,22 @@
     <string name="notif_monthly_budget">மாதாந்திர மொபைல் வரம்பு: %1$d%% எட்டியது</string>
     <string name="notif_test_alert">5G Guard சோதனை அறிவிப்பு</string>
     <string name="notif_starting">கண்காணிப்பு தொடங்குகிறது</string>
+
+    <string name="home_monitor_intro">உங்கள் தொலைபேசி 5G-லிருந்து 4G-க்கு தொடர்ந்து மாறும்போது அறிவிப்பு பெறுங்கள்.</string>
+    <string name="all_tools_btn">அனைத்து கருவிகள் &amp; மேம்பட்டவை</string>
+    <string name="open_activity_btn">செயல்பாட்டைத் திற</string>
+    <string name="home_budget_title">தரவு பயன்பாடு, திட்டம் &amp; வரம்புகள்</string>
+    <string name="home_budget_cta">பயன்பாடு, திட்டம் &amp; கணிப்பைப் பார்</string>
+    <string name="home_caption_active">தற்போதைய இணைப்பு</string>
+    <string name="home_caption_idle">இணைப்பு கண்காணிப்பி</string>
+    <string name="tool_speed_title">வேகச் சோதனை</string>
+    <string name="tool_speed_desc">பதிவிறக்க &amp; பதிவேற்ற வேகத்தை அளவிடு</string>
+    <string name="tool_5g_title">5G அமைப்புகள்</string>
+    <string name="tool_5g_desc">கைமுறை பிணைய பயன்முறை &amp; மீட்டமைப்பு</string>
+    <string name="tool_usage_desc">செயலி வாரியான மொபைல் &amp; Wi-Fi பயன்பாடு</string>
+    <string name="tool_check_desc">இணைய இணைப்புச் சோதனை &amp; தரவு கணிப்பான்</string>
+    <string name="action_dismiss">மறை</string>
+    <string name="action_change_server">சேவையகத்தை மாற்று</string>
+    <string name="selector_tap_to_switch">%1$s (மாற்ற தட்டவும்)</string>
+    <string name="action_resume_monitoring">கண்காணிப்பை மீண்டும் தொடங்கு</string>
 </resources>

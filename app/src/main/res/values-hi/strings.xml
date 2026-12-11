@@ -79,4 +79,22 @@
     <string name="notif_monthly_budget">मासिक मोबाइल बजट: %1$d%% पूरा हुआ</string>
     <string name="notif_test_alert">5G Guard परीक्षण सूचना</string>
     <string name="notif_starting">निगरानी शुरू हो रही है</string>
+
+    <string name="home_monitor_intro">जब आपका फ़ोन लगातार 5G से 4G पर स्विच हो तो सूचना प्राप्त करें।</string>
+    <string name="all_tools_btn">सभी टूल और उन्नत विकल्प</string>
+    <string name="open_activity_btn">गतिविधि खोलें</string>
+    <string name="home_budget_title">डेटा उपयोग, प्लान और बजट</string>
+    <string name="home_budget_cta">उपयोग, प्लान और अनुमान देखें</string>
+    <string name="home_caption_active">वर्तमान कनेक्शन</string>
+    <string name="home_caption_idle">कनेक्शन मॉनिटर</string>
+    <string name="tool_speed_title">स्पीड टेस्ट</string>
+    <string name="tool_speed_desc">डाउनलोड और अपलोड स्पीड मापें</string>
+    <string name="tool_5g_title">5G सेटिंग्स</string>
+    <string name="tool_5g_desc">मैनुअल नेटवर्क मोड और रीस्टोर गाइड</string>
+    <string name="tool_usage_desc">ऐप-वार मोबाइल और Wi-Fi उपयोग</string>
+    <string name="tool_check_desc">इंटरनेट जांच और डेटा कैलकुलेटर</string>
+    <string name="action_dismiss">बंद करें</string>
+    <string name="action_change_server">सर्वर बदलें</string>
+    <string name="selector_tap_to_switch">%1$s (बदलने के लिए टैप करें)</string>
+    <string name="action_resume_monitoring">निगरानी फिर शुरू करें</string>
 </resources>

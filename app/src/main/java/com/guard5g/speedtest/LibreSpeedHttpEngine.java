@@ -241,6 +241,10 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
                     totalBytes,
                     totalDuration
             );
+        } catch (java.io.EOFException eof) {
+            if (cancelled) throw new IOException("Speed test cancelled.", eof);
+            if (routeChanged) throw new IOException("Active network changed during the test.", eof);
+            throw new IOException("The speed-test server closed the connection unexpectedly. Retry or change server.", eof);
         } catch (IOException error) {
             if (cancelled) throw new IOException("Speed test cancelled.", error);
             if (routeChanged) throw new IOException("Active network changed during the test.", error);
@@ -271,7 +275,11 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
                 if (code >= 200 && code < 300) {
                     rtts.add(dtNs / 1_000_000.0);
                 }
-            } catch (IOException error) {
+            } catch (java.io.EOFException eof) {
+            if (cancelled) throw new IOException("Speed test cancelled.", eof);
+            if (routeChanged) throw new IOException("Active network changed during the test.", eof);
+            throw new IOException("The speed-test server closed the connection unexpectedly. Retry or change server.", eof);
+        } catch (IOException error) {
                 if (cancelled) throw new IOException("Speed test cancelled.", error);
                 if (timedOut || clock.elapsedMs() >= overallDeadline) {
                     throw new IOException("Speed test exceeded maximum execution time.", error);
@@ -371,6 +379,8 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
         conn.setConnectTimeout(4000);
         conn.setReadTimeout(5000);
         conn.setUseCaches(false);
+        conn.setRequestProperty("Connection", "close");
+        conn.setRequestProperty("Accept-Encoding", "identity");
         return conn;
     }
 

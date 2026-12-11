@@ -398,49 +398,20 @@ final class NetworkDialogs {
                 }).show());
         form.addView(typeBtn);
 
-        EditText nameIn = new EditText(activity);
-        nameIn.setHint("Plan name (optional, e.g. Unlimited 5G 2GB/day)");
-        nameIn.setText(current.planName());
-        form.addView(nameIn);
+        int padTop = Math.round(8 * d);
+        EditText nameIn = labeledInput(activity, palette, form, "Plan name (optional)", "e.g. Unlimited 5G 2GB/day", InputType.TYPE_CLASS_TEXT, current.planName(), padTop);
+        EditText dailyIn = labeledInput(activity, palette, form, "Daily allowance (decimal MB, 0 = none)", "0", InputType.TYPE_CLASS_NUMBER, current.dailyAllowanceMb() > 0 ? String.valueOf(current.dailyAllowanceMb()) : "", padTop);
+        EditText cycleIn = labeledInput(activity, palette, form, "Cycle / monthly allowance (decimal MB, 0 = none)", "0", InputType.TYPE_CLASS_NUMBER, current.cycleAllowanceMb() > 0 ? String.valueOf(current.cycleAllowanceMb()) : "", padTop);
+        EditText validityIn = labeledInput(activity, palette, form, "Validity period (days, 1-366)", "28", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.validityDays()), padTop);
+        EditText resetDayIn = labeledInput(activity, palette, form, "Billing reset day of month (1-31)", "1", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.resetDay()), padTop);
+        EditText warnIn = labeledInput(activity, palette, form, "Warning threshold (% of allowance, 10-99)", "80", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.warnPercent()), padTop);
+        EditText notesIn = labeledInput(activity, palette, form, "Plan note (optional)", "e.g. Unlimited 5G note", InputType.TYPE_CLASS_TEXT, current.notes(), padTop);
 
-        EditText dailyIn = new EditText(activity);
-        dailyIn.setInputType(InputType.TYPE_CLASS_NUMBER);
-        dailyIn.setHint("Daily allowance (decimal MB, 0 = none)");
-        if (current.dailyAllowanceMb() > 0) dailyIn.setText(String.valueOf(current.dailyAllowanceMb()));
-        form.addView(dailyIn);
-
-        EditText cycleIn = new EditText(activity);
-        cycleIn.setInputType(InputType.TYPE_CLASS_NUMBER);
-        cycleIn.setHint("Cycle/monthly allowance (decimal MB, 0 = none)");
-        if (current.cycleAllowanceMb() > 0) cycleIn.setText(String.valueOf(current.cycleAllowanceMb()));
-        form.addView(cycleIn);
-
-        EditText validityIn = new EditText(activity);
-        validityIn.setInputType(InputType.TYPE_CLASS_NUMBER);
-        validityIn.setHint("Validity days (1 to 366, e.g. 28)");
-        validityIn.setText(String.valueOf(current.validityDays()));
-        form.addView(validityIn);
-
-        EditText resetDayIn = new EditText(activity);
-        resetDayIn.setInputType(InputType.TYPE_CLASS_NUMBER);
-        resetDayIn.setHint("Billing reset day (1 to 31)");
-        resetDayIn.setText(String.valueOf(current.resetDay()));
-        form.addView(resetDayIn);
-
-        EditText warnIn = new EditText(activity);
-        warnIn.setInputType(InputType.TYPE_CLASS_NUMBER);
-        warnIn.setHint("Warning threshold % (10 to 99, default 80)");
-        warnIn.setText(String.valueOf(current.warnPercent()));
-        form.addView(warnIn);
-
-        EditText notesIn = new EditText(activity);
-        notesIn.setHint("Plan note (optional, e.g. Unlimited 5G note)");
-        notesIn.setText(current.notes());
-        form.addView(notesIn);
-
-        form.addView(UiComponents.text(activity,
+        TextView disclaimer = UiComponents.text(activity,
                 "All plan calculations compare local Android device usage against your entered allowance. Does not read carrier billing or SMS.",
-                12, palette.muted, false));
+                12, palette.muted, false);
+        disclaimer.setPadding(0, padTop, 0, 0);
+        form.addView(disclaimer);
 
         AlertDialog dialog = UiComponents.dialogBuilder(activity, palette)
                 .setTitle("Mobile plan assistant")
@@ -453,12 +424,27 @@ final class NetworkDialogs {
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             long dailyMb = parseNonNeg(dailyIn, 0L);
             long cycleMb = parseNonNeg(cycleIn, 0L);
-            int valDays = (int) Math.max(1L, Math.min(366L, parseNonNeg(validityIn, 28L)));
-            int rDay = (int) Math.max(1L, Math.min(31L, parseNonNeg(resetDayIn, 1L)));
-            int warn = (int) Math.max(10L, Math.min(99L, parseNonNeg(warnIn, 80L)));
+            long valRaw = parseNonNeg(validityIn, -1L);
+            if (valRaw < 1 || valRaw > 366) {
+                validityIn.setError("Enter 1 to 366 days");
+                validityIn.requestFocus();
+                return;
+            }
+            long resetRaw = parseNonNeg(resetDayIn, -1L);
+            if (resetRaw < 1 || resetRaw > 31) {
+                resetDayIn.setError("Enter day 1 to 31");
+                resetDayIn.requestFocus();
+                return;
+            }
+            long warnRaw = parseNonNeg(warnIn, -1L);
+            if (warnRaw < 10 || warnRaw > 99) {
+                warnIn.setError("Enter 10% to 99%");
+                warnIn.requestFocus();
+                return;
+            }
             MobilePlanStore.save(prefs, new MobilePlanStore.PlanConfig(
-                    types[chosenIdx[0]], nameIn.getText().toString(), dailyMb, cycleMb, valDays,
-                    LocalDate.now().toEpochDay(), rDay, current.resetHour(), warn,
+                    types[chosenIdx[0]], nameIn.getText().toString(), dailyMb, cycleMb, (int) valRaw,
+                    LocalDate.now().toEpochDay(), (int) resetRaw, current.resetHour(), (int) warnRaw,
                     current.subscriptionId(), notesIn.getText().toString()));
             if (GuardService.running) {
                 activity.startService(new android.content.Intent(activity, GuardService.class).setAction(GuardService.REFRESH_BUDGET));
@@ -467,6 +453,19 @@ final class NetworkDialogs {
             onSaved.run();
         }));
         dialog.show();
+    }
+
+    private static EditText labeledInput(MainActivity activity, ThemePalette palette, LinearLayout form,
+                                         String label, String hint, int inputType, String value, int padTop) {
+        TextView title = UiComponents.text(activity, label, 13, palette.ink, true);
+        title.setPadding(0, padTop, 0, 0);
+        form.addView(title);
+        EditText et = new EditText(activity);
+        et.setInputType(inputType);
+        et.setHint(hint);
+        if (value != null && !value.isEmpty()) et.setText(value);
+        form.addView(et);
+        return et;
     }
 
     private static long parseNonNeg(EditText et, long fallback) {
