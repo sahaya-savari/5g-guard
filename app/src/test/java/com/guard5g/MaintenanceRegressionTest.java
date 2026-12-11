@@ -67,7 +67,7 @@ public final class MaintenanceRegressionTest {
         };
 
         var incoming = new BackupManager.BackupData(
-                BackupManager.CURRENT_SCHEMA, "2.0.2", 1_700_000_000_000L,
+                BackupManager.CURRENT_SCHEMA, "1.0.1", 1_700_000_000_000L,
                 Map.of("I:" + GuardPrefs.KEY_DROP_SECONDS, "5"), "",
                 List.of(), List.of(), List.of());
         var outcome = BackupManager.executeRestore(incoming, true, storage);

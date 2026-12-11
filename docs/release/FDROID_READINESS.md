@@ -1,6 +1,6 @@
 # 5G Guard - F-Droid Distribution Readiness Assessment
 
-This document assesses 5G Guard (`v2.0.2`, `versionCode 13`) for future inclusion in [F-Droid](https://f-droid.org/) without creating unnecessary distribution variants or altering direct-distribution signing.
+This document assesses 5G Guard (`v1.0.1`, `versionCode 1`) for future inclusion in [F-Droid](https://f-droid.org/) without creating unnecessary distribution variants or altering direct-distribution signing.
 
 ## 1. Source Buildability & Dependencies
 

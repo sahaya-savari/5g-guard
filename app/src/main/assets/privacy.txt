@@ -1,4 +1,4 @@
-5G Guard Privacy Policy (v2.0.2)
+5G Guard Privacy Policy (v1.0.1)
 
 1. Local-First Commitments
 5G Guard has no advertisements, no mandatory accounts, no subscriptions, and no analytics or tracking SDKs.

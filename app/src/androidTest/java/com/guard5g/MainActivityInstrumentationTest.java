@@ -112,7 +112,7 @@ public final class MainActivityInstrumentationTest {
         prefs.edit().putInt(GuardPrefs.KEY_DROP_SECONDS, 15).commit();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
-                BackupManager.RestoreStorage storage = BackupController.createRestoreStorage(activity, "2.0.2 (13)");
+                BackupManager.RestoreStorage storage = BackupController.createRestoreStorage(activity, "1.0.1 (1)");
                 var snap = storage.captureLiveSnapshot();
                 assertTrue(storage.persistRecoverySnapshot(snap));
                 assertTrue(storage.setRestoreInProgress(true));

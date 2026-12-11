@@ -1,4 +1,4 @@
-5G Guard Terms and Conditions (v2.0.2)
+5G Guard Terms and Conditions (v1.0.1)
 
 1. Purpose & Voluntary Use
 5G Guard is a free, open-source (MIT) utility for monitoring Android-reported 5G/4G connectivity, local stability analytics, app-wise usage summaries, and user-initiated diagnostics. Use of the application is voluntary.

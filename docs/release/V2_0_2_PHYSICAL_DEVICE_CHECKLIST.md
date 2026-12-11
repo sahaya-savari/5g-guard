@@ -1,15 +1,15 @@
-# 5G Guard v2.0.2 - Physical Device Acceptance Checklist
+# 5G Guard v1.0.1 - Physical Device Acceptance Checklist
 
-Use this single consolidated checklist when your physical Android device (such as OnePlus CPH2569, plus any Android 12 / API 31 device if available) is connected via ADB or ready for in-place acceptance testing of the `v2.0.2` (`versionCode 13`) release candidate.
+Use this single consolidated checklist when your physical Android device (such as OnePlus CPH2569, plus any Android 12 / API 31 device if available) is connected via ADB or ready for acceptance testing of the clean-reset `v1.0.1` (`versionCode 1`) release candidate.
 
-> Do NOT install `.qa` test builds on your personal phone. Install only the signed production `com.guard5g` candidate (`dist/5g-guard.apk`, SHA-256 `1bca89142e48088004cc00ae55771a2651ff4b34cdd5fa5897dde8fe867c9882`) over existing data.
+> Do NOT install `.qa` test builds on your personal phone. Note that because `versionCode` is reset to `1`, Android cannot install over an older higher-`versionCode` build (`12`) in-place; back up existing data via SAF if desired before replacing the prior install.
 
-## Pre-Install & Compatibility
+## Pre-Install & Clean-Reset Installation
 
-1. Confirm device connection (`adb devices -l`) and preserve all existing personal data, history, and preferences.
-2. Record existing `com.guard5g` database counts, preferences, and app budgets before upgrading.
-3. Install `dist/5g-guard.apk` in-place (`adb install -r dist/5g-guard.apk`) and verify `versionCode=13`, `versionName=2.0.2`, matching signing certificate `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`, and a single production launcher icon.
-4. Launch 5G Guard and confirm all prior history, budgets, SIM labels, speed-test records, and preferences migrated intact with zero crashes.
+1. Confirm device connection (`adb devices -l`) and check whether an existing higher-`versionCode` `com.guard5g` package is present.
+2. Export a private SAF backup first if you want to keep existing history/budgets, then remove the old higher-`versionCode` build (only with explicit confirmation) and install `dist/5g-guard.apk`.
+3. Verify `versionCode=1`, `versionName=1.0.1`, matching signing certificate `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`, and a single production launcher icon.
+4. Launch 5G Guard and confirm clean startup (plus optional SAF backup merge/restore if migrating prior data) with zero crashes.
 
 ## Real 5G / 4G Monitoring & Notifications
 
@@ -42,6 +42,6 @@ Use this single consolidated checklist when your physical Android device (such a
 
 ## Security, Updater & Android 12 Compatibility
 
-22. Confirm `Check for updates` queries GitHub Releases cleanly and prompts / verifies cleanly when a newer release exists (or reports up to date on `2.0.2`).
+22. Confirm `Check for updates` queries GitHub Releases cleanly and prompts / verifies cleanly when a newer release exists (or handles no published release / up to date on `1.0.1`).
 23. Verify zero unexpected network connections, zero leaked logs/secrets in `adb logcat`, and normal OEM battery optimization exemption prompt behavior.
 24. If an Android 12 (API 31) physical device is available, confirm notification permissionless startup, dynamic-color fallback, widget, and Quick Settings compatibility on API 31 (API 31 emulator image is not installed locally).
