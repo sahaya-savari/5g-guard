@@ -20,8 +20,6 @@ ALLOWED_ROOT_FILES = {
     "CONTRIBUTING.md",
     "SECURITY.md",
     "LICENSE",
-    "NOT_VERIFIED.md",
-    "PROJECT_INDEX.md",
     "release-metadata.json",
     ".gitignore",
 }
@@ -33,16 +31,12 @@ ALLOWED_PREFIXES = (
     "gradle/wrapper/",
     "tools/",
     "website/",
-    "docs/architecture/",
-    "docs/design/",
-    "docs/release/",
-    "docs/security/",
+    "docs/guides/",
     ".github/",
 )
 
 ALLOWED_DOCS = {
     "docs/NATIVE_ANDROID.md",
-    "docs/verification/FINAL_A_TO_Z_ACCEPTANCE_REPORT.md",
 }
 
 REQUIRED_ENTRIES = {
