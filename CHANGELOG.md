@@ -4,7 +4,7 @@ All notable changes to **5G Guard** are documented here.
 
 ## [1.0.1] - Unreleased Clean-Reset Release Candidate (`versionCode 14`)
 
-Local release candidate prepared on branch `maintenance/v2.0.2` (not yet published). Prior GitHub Releases (`v1.0.0`, `v2.0.1`) and historical tags (`v1.0.0`, `v2.0.0`, `v2.0.1`) were deleted at maintainer request for a clean reset starting at `v1.0.1` (`versionCode 14`, preserving compatible upgrades over prior internal/emulator builds). Not yet installed/verified on physical hardware.
+Local release candidate prepared on branch `maintenance/v2.0.2` (not yet published). Prior GitHub Releases (`v1.0.0`, `v2.0.1`) and historical tags (`v1.0.0`, `v2.0.0`, `v2.0.1`) were deleted at maintainer request for a clean reset starting at `v1.0.1` (`versionCode 14`, preserving compatible upgrades over prior internal/emulator builds). Initial physical acceptance completed on OnePlus CPH2569 (`8086855c...`); final candidate (`114aae25...`) awaits physical re-verification after independent-review UI/UX corrections.
 
 ### Added
 
@@ -18,8 +18,13 @@ Local release candidate prepared on branch `maintenance/v2.0.2` (not yet publish
 
 - Updated `app/build.gradle` to `versionName '1.0.1'` and `versionCode 14`, upgraded SQLite `History.DATABASE_VERSION` to `10`, and migrated `BackupManager` to schema `3` with full v1/v2 backward compatibility.
 - Updated `assets/privacy.txt`, `assets/terms.txt`, `README.md`, website pages, and `release-metadata.json` (`releaseStatus: "preparing"`) with honest local-candidate status.
+- Simplified Home (`Today's connection` & `Data usage` prioritized above collapsible `Show network details`, compact dismissible recommendation banner, non-redundant `Resume monitoring`), shortened Onboarding to 3 concise bullets, added persistent visible labels + inline validation in `Mobile plan assistant`, replaced beginner `UID` / `HTTPS` jargon on Home/Usage with plain-language descriptions, added adaptive dropdown selectors at `fontScale >= 1.35f`, clarified observed vs projected forecast labels, and expanded Tamil/Hindi string coverage (`232` keys).
 
 ### Fixed
+
+- `MainActivity.settings()` (`DEF-PHYS-01`): fixed duplicate-parent `IllegalStateException` crash when typing in Settings Search (`cardInto(searchHost)`), with instrumentation regression test coverage.
+- `NetworkDialogs.showLiveSignal()` + `UiComponents.styleDialogTree()` (`DEF-PHYS-02`): preserved `onAccent` text color on selected `RSRP`/`RSRQ`/`SINR` buttons so active labels remain legible in Dark and Light themes.
+- `LibreSpeedHttpEngine` & speed-test error dialog: set `Connection: close` and `Accept-Encoding: identity`, mapped `EOFException` to a clear server-disconnect message, and added a `Change server` action alongside `Retry`.
 
 - `AppBudgetStore.inspectUidIdentity` / `matchesCurrentUidIdentity`: tightened UID identity verification so `null` `PackageManager`, uninstalled packages, or UID reassignment no longer silently match existing per-app budgets (`MainActivity` also checks UID identity before displaying `Budget active`).
 - `LibreSpeedHttpEngine`: added an overall deadline watchdog using a `ScheduledExecutorService` to disconnect active HTTP connections even during blocking uploads, guarded `measureUpload()` against early loop exits before `out.flush()` / HTTP validation, and normalized timeout/cancel/route `IOException` messages.

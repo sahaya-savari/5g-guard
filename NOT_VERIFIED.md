@@ -8,14 +8,15 @@ This document tracks what has **not** been verified on real hardware yet and wha
 
 ### Release Candidate (`maintenance/v2.0.2`, v1.0.1 `versionCode 14`)
 
-- **Unit & integration tests:** `83/83` passing across `30` test classes (including `IntelligentAnalyticsTest`, `IntelligenceMonitoringTest`, `HelpAndSearchTest`, `UiComponentsTest`, `HistoryMigrationTest` v1-v10, `BackupManagerTest` v3 + settings-only export, `DiagnosticReportTest`, `IncidentGroupTest`, `MaintenanceRegressionTest`, and `SpeedTestIntegrationTest`); Android Lint: `0` errors, `0` warnings; `en`/`ta`/`hi` string parity: `0` missing keys across `214` strings.
-- **Emulator instrumentation (`Medium_Phone_API_37.0`):** `MainActivityInstrumentationTest` `6/6` passed (`0` skipped, `0` failed; `VisualAuditCaptureTest` `2/2` also verified on prior suite run), plus clean production signed APK install & cold launch (`versionCode=14`, `versionName=1.0.1`).
+- **Unit & integration tests:** `83/83` passing across `30` test classes (including `IntelligentAnalyticsTest`, `IntelligenceMonitoringTest`, `HelpAndSearchTest`, `UiComponentsTest`, `HistoryMigrationTest` v1-v10, `BackupManagerTest` v3 + settings-only export, `DiagnosticReportTest`, `IncidentGroupTest`, `MaintenanceRegressionTest`, and `SpeedTestIntegrationTest`); Android Lint: `0` errors, `0` warnings; `en`/`ta`/`hi` string parity: `0` missing keys across `232` strings.
+- **Emulator instrumentation (`Medium_Phone_API_37.0`):** `MainActivityInstrumentationTest` `7/7` passed in `53.014s` (`0` skipped, `0` failed, including `settingsSearchRendersResultsWithoutDuplicateParentCrash` regression test), plus clean production signed APK install & visual verification (`versionCode=14`, `versionName=1.0.1`).
+- **Physical device baseline (OnePlus CPH2569, Android 15 / API 35, prior candidate `8086855c...`):** In-place upgrade verified preserving user history; cold/warm/hot startup medians `347 ms` / `176 ms` / `90 ms`; Light/Dark/Dynamic themes, Tamil/Hindi, `100%-200%` font scales, and `2412x1080` landscape Navigation Rail verified; `DEF-PHYS-01` & `DEF-PHYS-02` fixed and verified. Re-verification of the latest UI/UX, Mobile Plan, large-text selector, and Data Saver speed-test changes on CPH2569 is pending device reconnection.
 - **Website validation (`tools/verify_website.py`):** Passed (`8` routes x `10` widths = `80` responsive checks, nested 404 `<base>` verified, keyboard skip-link focus verified, `0` console JS errors).
 - **Local environment limitation:** Only the `android-37.0\google_apis_playstore\x86_64` emulator system image is installed locally; an `API 31` (`Android 12`) emulator image is not installed locally, so `minSdk 31` runtime testing relies on physical devices or CI/manual installation.
 - **Signed release candidate (`v1.0.1`, `versionCode 14`):**
-  - `dist/5g-guard.apk`: `3,100,706` bytes (`3.10 MB`), SHA-256 `fed24415077dc5047739761b8fb700ccb183ab34141f5950488c15b8967d4e83`
-  - `dist/5g-guard.aab`: `1,225,170` bytes (`1.23 MB`), SHA-256 `c30c032f0988cfce4f3c041654b633e1891efc02a10cc50c88c4675e2e1899f0`
-  - Signing cert: `CN=5G Guard Release` (`02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`), verified via `apksigner verify` and `jarsigner -verify`, not yet tested on physical hardware (see [PHYSICAL_DEVICE_CHECKLIST.md](docs/release/PHYSICAL_DEVICE_CHECKLIST.md)).
+  - `dist/5g-guard.apk`: `3,108,710` bytes (`3.11 MB`), SHA-256 `114aae25e8d142b8dcfc34f7362acb776290be75146c55c92a0db42af4747a6b`
+  - `dist/5g-guard.aab`: `1,227,641` bytes (`1.23 MB`), SHA-256 `99f77886724ebd3ea5c45962c07db10ec5cbfdcc6ecd5812c03b5534204af7b6`
+  - Signing cert: `CN=5G Guard Release` (`02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`), verified via `apksigner verify` and `jarsigner -verify` (see [PHYSICAL_DEVICE_CHECKLIST.md](docs/release/PHYSICAL_DEVICE_CHECKLIST.md)).
 
 ---
 
