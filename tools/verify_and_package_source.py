@@ -21,6 +21,7 @@ ALLOWED_ROOT_FILES = {
     "SECURITY.md",
     "LICENSE",
     "NOT_VERIFIED.md",
+    "PROJECT_INDEX.md",
     "release-metadata.json",
     ".gitignore",
 }
