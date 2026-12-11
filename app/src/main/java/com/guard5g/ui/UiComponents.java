@@ -171,6 +171,24 @@ public final class UiComponents {
         return shape;
     }
 
+    public static GradientDrawable pillIndicatorDrawable(Context context, ThemePalette palette) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(palette.primaryContainer);
+        shape.setCornerRadius(999f * context.getResources().getDisplayMetrics().density);
+        return shape;
+    }
+
+    public static GradientDrawable tonalButtonDrawable(Context context, ThemePalette palette) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(palette.primaryContainer);
+        shape.setCornerRadius(context.getResources().getDimension(R.dimen.control_radius));
+        return shape;
+    }
+
+    public static boolean useNavigationRail(int screenWidthDp) {
+        return screenWidthDp >= 600;
+    }
+
     public static int cardPaddingPx(Context context) {
         return context.getResources().getDimensionPixelSize(R.dimen.card_padding);
     }

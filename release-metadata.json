@@ -18,11 +18,11 @@
   "apkUrl": "https://github.com/sahaya-savari/5g-guard/releases",
   "aabUrl": "https://github.com/sahaya-savari/5g-guard/releases",
   "checksumsUrl": "https://github.com/sahaya-savari/5g-guard/releases",
-  "apkSizeBytes": 3099010,
-  "apkSizeDisplay": "3.10 MB (3,099,010 bytes)",
-  "aabSizeBytes": 1224127,
-  "aabSizeDisplay": "1.22 MB (1,224,127 bytes)",
-  "apkSha256": "7f9fc764322ee27d5d3727d2351b0102a2b003d0237425220c152c6557a58e9f",
-  "aabSha256": "c7df99b8171ccfa49b68ff6a1923eec48b422a4c7daed048ca629ec8d0574455",
+  "apkSizeBytes": 3100706,
+  "apkSizeDisplay": "3.10 MB (3,100,706 bytes)",
+  "aabSizeBytes": 1225170,
+  "aabSizeDisplay": "1.23 MB (1,225,170 bytes)",
+  "apkSha256": "fed24415077dc5047739761b8fb700ccb183ab34141f5950488c15b8967d4e83",
+  "aabSha256": "c30c032f0988cfce4f3c041654b633e1891efc02a10cc50c88c4675e2e1899f0",
   "certSha256": "02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae"
 }

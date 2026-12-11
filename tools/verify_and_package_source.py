@@ -33,6 +33,7 @@ ALLOWED_PREFIXES = (
     "tools/",
     "website/",
     "docs/architecture/",
+    "docs/design/",
     "docs/release/",
     "docs/security/",
     ".github/",

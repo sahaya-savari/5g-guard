@@ -238,11 +238,14 @@ public final class MainActivity extends Activity {
         accent = palette.accent;
         onAccent = palette.onAccent;
         hairline = palette.hairline;
+        boolean reducedMotion = prefs.getBoolean(GuardPrefs.KEY_REDUCED_MOTION, false);
+        boolean useRail = UiComponents.useNavigationRail(getResources().getConfiguration().screenWidthDp);
         LinearLayout root = column();
         root.setBackgroundColor(paper);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
-            android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            android.graphics.Insets sys = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+            view.setPadding(sys.left, sys.top, sys.right, Math.max(sys.bottom, ime.bottom));
             return insets;
         });
         getWindow().setStatusBarColor(Color.TRANSPARENT);
@@ -256,18 +259,28 @@ public final class MainActivity extends Activity {
         }
         root.requestApplyInsets();
 
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(useRail ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        root.addView(shell, new LinearLayout.LayoutParams(-1, -1));
+
+        LinearLayout mainHost = column();
         if (showingAbout) {
             LinearLayout header = column();
             header.setPadding(dp(24), dp(16), dp(24), dp(4));
             Button back = action(getString(R.string.polish_050), false, closeAbout);
             header.addView(back, new LinearLayout.LayoutParams(-2, -2));
-            root.addView(header, 0);
+            mainHost.addView(header, 0);
         }
         ScrollView scroll = new ScrollView(this);
         currentScroll = scroll;
         scroll.setFillViewport(true);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        mainHost.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         page = column();
+        if (!reducedMotion) {
+            android.animation.LayoutTransition lt = new android.animation.LayoutTransition();
+            lt.setDuration(160);
+            page.setLayoutTransition(lt);
+        }
         int pagePadding = getResources().getDimensionPixelSize(R.dimen.page_padding);
         page.setPadding(pagePadding, pagePadding, pagePadding, dp(20));
         FrameLayout content = new FrameLayout(this);
@@ -278,6 +291,7 @@ public final class MainActivity extends Activity {
         label(page, "5G GUARD", 13, accent, true);
         gap(page, 16);
         if (showingAbout) {
+            shell.addView(mainHost, new LinearLayout.LayoutParams(-1, -1));
             about();
             return;
         }
@@ -287,11 +301,23 @@ public final class MainActivity extends Activity {
         else if (tab == 1) activity();
         else settings();
 
-        divider(root);
         LinearLayout nav = new LinearLayout(this);
-        nav.setBackgroundColor(surface);
-        nav.setPadding(dp(4), dp(6), dp(4), dp(10));
-        root.addView(nav);
+        nav.setOrientation(useRail ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(palette.surfaceContainer);
+        if (useRail) {
+            nav.setPadding(dp(8), dp(20), dp(8), dp(16));
+            nav.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            shell.addView(nav, new LinearLayout.LayoutParams(dp(84), -1));
+            View railDiv = new View(this);
+            railDiv.setBackgroundColor(hairline);
+            shell.addView(railDiv, new LinearLayout.LayoutParams(Math.max(1, dp(1)), -1));
+            shell.addView(mainHost, new LinearLayout.LayoutParams(0, -1, 1));
+        } else {
+            shell.addView(mainHost, new LinearLayout.LayoutParams(-1, 0, 1));
+            divider(shell);
+            nav.setPadding(dp(8), dp(8), dp(8), dp(10));
+            shell.addView(nav, new LinearLayout.LayoutParams(-1, -2));
+        }
         String[] names = {getString(R.string.nav_home), getString(R.string.nav_activity), getString(R.string.nav_settings)};
         int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_activity, R.drawable.ic_nav_settings};
         for (int index = 0; index < names.length; index++) {
@@ -302,25 +328,32 @@ public final class MainActivity extends Activity {
             item.setAllCaps(false);
             item.setTextSize(12);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(4), dp(6), dp(4), dp(6));
+            item.setPadding(dp(6), dp(8), dp(6), dp(8));
             item.setMinimumWidth(0);
             item.setMinWidth(0);
             item.setMinHeight(getResources().getDimensionPixelSize(R.dimen.minimum_touch_target));
-            item.setTextColor(active ? accent : muted);
+            item.setTextColor(active ? palette.onPrimaryContainer : muted);
             item.setTypeface(UiComponents.typeface(active, false));
             item.setSelected(active);
             item.setContentDescription(active ? getString(R.string.a11y_selected, names[index]) : names[index]);
             var icon = getDrawable(icons[index]).mutate();
-            icon.setTint(active ? accent : muted);
+            icon.setTint(active ? palette.onPrimaryContainer : muted);
             item.setCompoundDrawablesRelativeWithIntrinsicBounds(null, icon, null, null);
-            item.setCompoundDrawablePadding(dp(3));
+            item.setCompoundDrawablePadding(dp(4));
+            android.graphics.drawable.Drawable bg = active
+                    ? UiComponents.pillIndicatorDrawable(this, palette)
+                    : null;
             item.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(hairline), null, null));
+                    android.content.res.ColorStateList.valueOf(hairline), bg, null));
             item.setStateListAnimator(null);
             item.setOnClickListener(ignored -> {
                 if (tab != destination) navigate(() -> tab = destination);
             });
-            nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams navLp = useRail
+                    ? new LinearLayout.LayoutParams(-1, -2)
+                    : new LinearLayout.LayoutParams(0, -2, 1);
+            if (useRail && index > 0) navLp.topMargin = dp(8);
+            nav.addView(item, navLp);
         }
     }
 
@@ -380,7 +413,14 @@ public final class MainActivity extends Activity {
         gap(page, 10);
         buildTools();
         gap(page, 8);
-        button(page, "All tools & advanced", false, this::showAllToolsHub);
+        Button allToolsBtn = action("All tools & advanced", false, this::showAllToolsHub);
+        if (currentPalette != null) {
+            allToolsBtn.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(hairline),
+                    UiComponents.tonalButtonDrawable(this, currentPalette), null));
+            allToolsBtn.setTextColor(currentPalette.onPrimaryContainer);
+        }
+        page.addView(allToolsBtn, new LinearLayout.LayoutParams(-1, -2));
 
         if (showToday) {
             gap(page, 12);

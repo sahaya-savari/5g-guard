@@ -26,4 +26,11 @@ public class UiComponentsTest {
         assertTrue(UiComponents.shouldUseScrollableTabs(360f, 1.0f,
                 new String[]{"கண்ணோட்டம்", "பயன்பாடு", "நிகழ்வுகள்", "வேகம்"}, 14f));
     }
+
+    @Test public void selectsNavigationRailAtExpandedBreakpoints() {
+        assertFalse(UiComponents.useNavigationRail(360));
+        assertFalse(UiComponents.useNavigationRail(599));
+        assertTrue(UiComponents.useNavigationRail(600));
+        assertTrue(UiComponents.useNavigationRail(840));
+    }
 }

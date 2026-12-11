@@ -167,6 +167,11 @@ public final class MainActivityInstrumentationTest {
                     var hub = MainActivity.class.getDeclaredMethod("showAllToolsHub");
                     hub.setAccessible(true);
                     hub.invoke(activity);
+
+                    var light = com.guard5g.ui.ThemePalette.resolve(activity, GuardPrefs.THEME_LIGHT, false);
+                    var dark = com.guard5g.ui.ThemePalette.resolve(activity, GuardPrefs.THEME_DARK, false);
+                    assertTrue(com.guard5g.ui.ThemePalette.hasReadableContrast(light.onPrimaryContainer, light.primaryContainer));
+                    assertTrue(com.guard5g.ui.ThemePalette.hasReadableContrast(dark.onPrimaryContainer, dark.primaryContainer));
                 } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
             });
         }
