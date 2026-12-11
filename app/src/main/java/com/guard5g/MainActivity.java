@@ -379,6 +379,8 @@ public final class MainActivity extends Activity {
         toolsHeading.setAccessibilityHeading(true);
         gap(page, 10);
         buildTools();
+        gap(page, 8);
+        button(page, "All tools & advanced", false, this::showAllToolsHub);
 
         if (showToday) {
             gap(page, 12);
@@ -1787,6 +1789,67 @@ public final class MainActivity extends Activity {
                         this::networkMode,
                         this::showConnectionToolsMenu
                 });
+    }
+
+    private void showAllToolsHub() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout body = column();
+        body.setPadding(dp(18), dp(10), dp(18), dp(10));
+        scroll.addView(body);
+
+        AlertDialog[] holder = {null};
+        java.util.function.Consumer<Runnable> runAndClose = action -> {
+            if (holder[0] != null && holder[0].isShowing()) holder[0].dismiss();
+            action.run();
+        };
+
+        label(body, "Everyday tools", 16, accent, true).setAccessibilityHeading(true);
+        gap(body, 4);
+        LinearLayout everyCard = column();
+        everyCard.setBackground(background(surface));
+        everyCard.setPadding(dp(12), dp(6), dp(12), dp(6));
+        settingsRow(everyCard, "Speed test", "On-demand LibreSpeed HTTPS test", () -> runAndClose.accept(this::showSpeedTest));
+        divider(everyCard);
+        settingsRow(everyCard, getString(R.string.polish_041), "Passive + active HTTPS 204 check", () -> runAndClose.accept(this::showConnectionCheck));
+        divider(everyCard);
+        settingsRow(everyCard, "Application data usage", "Mobile, Wi-Fi & per-app budgets", () -> runAndClose.accept(() -> navigate(() -> { tab = 1; activitySection = 1; allActivity = false; })));
+        divider(everyCard);
+        settingsRow(everyCard, "Mobile plan assistant", "Daily/cycle allowance & validity tracker", () -> runAndClose.accept(() -> NetworkDialogs.showMobilePlanDialog(this, currentPalette, this::render)));
+        divider(everyCard);
+        settingsRow(everyCard, getString(R.string.polish_043), "Estimate streaming GB/hour", () -> runAndClose.accept(this::showDataCalculator));
+        divider(everyCard);
+        settingsRow(everyCard, "Streaming guide", "Resolution bitrate reference", () -> runAndClose.accept(this::showStreamingGuide));
+        divider(everyCard);
+        settingsRow(everyCard, getString(R.string.cat_help_explanations), "Why features exist, glossary & fixes", () -> runAndClose.accept(() -> navigate(() -> { tab = 2; settingsCategory = CATEGORY_NAMES[7]; })));
+        body.addView(everyCard);
+
+        gap(body, 14);
+        label(body, "Advanced tools", 16, accent, true).setAccessibilityHeading(true);
+        gap(body, 4);
+        LinearLayout advCard = column();
+        advCard.setBackground(background(surface));
+        advCard.setPadding(dp(12), dp(6), dp(12), dp(6));
+        settingsRow(advCard, "Connection intelligence", "Active transport, validation, captive portal & DNS", () -> runAndClose.accept(() -> NetworkDialogs.showConnectionInfo(this, currentPalette)));
+        divider(advCard);
+        settingsRow(advCard, getString(R.string.polish_039), "Foreground RSRP/RSRQ/SINR trend", () -> runAndClose.accept(this::showLiveSignal));
+        divider(advCard);
+        settingsRow(advCard, "Historical signal & stability", "RSRP/RSRQ/SINR history, coverage & comparisons", () -> runAndClose.accept(() -> navigate(() -> { tab = 1; activitySection = 0; allActivity = false; })));
+        divider(advCard);
+        settingsRow(advCard, getString(R.string.polish_038), "Device interface DL/UL sparklines", () -> runAndClose.accept(this::showLiveTraffic));
+        divider(advCard);
+        settingsRow(advCard, "Safe 5G Only & *#*#4636#*#* guide", "Manual OEM guide with restore warnings", () -> runAndClose.accept(this::networkMode));
+        divider(advCard);
+        settingsRow(advCard, getString(R.string.polish_040), "Observed vs gaps & battery help", () -> runAndClose.accept(this::showDiagnostics));
+        divider(advCard);
+        settingsRow(advCard, "Data exports & backups", "CSV exports, full & Settings-only backup", () -> runAndClose.accept(() -> navigate(() -> { tab = 2; settingsCategory = CATEGORY_NAMES[6]; })));
+        body.addView(advCard);
+
+        holder[0] = UiComponents.dialogBuilder(this)
+                .setTitle("All tools")
+                .setView(scroll)
+                .setPositiveButton(getString(R.string.polish_053), null)
+                .create();
+        holder[0].show();
     }
 
     private void showConnectionToolsMenu() {

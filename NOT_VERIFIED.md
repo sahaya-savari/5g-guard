@@ -13,8 +13,8 @@ This document tracks what has **not** been verified on real hardware yet and wha
 - **Website validation (`tools/verify_website.py`):** Passed (`8` routes x `10` widths = `80` responsive checks, nested 404 `<base>` verified, keyboard skip-link focus verified, `0` console JS errors).
 - **Local environment limitation:** Only the `android-37.0\google_apis_playstore\x86_64` emulator system image is installed locally; an `API 31` (`Android 12`) emulator image is not installed locally, so `minSdk 31` runtime testing relies on physical devices or CI/manual installation.
 - **Signed release candidate (`v1.0.1`, `versionCode 14`):**
-  - `dist/5g-guard.apk`: `3,087,010` bytes (`3.09 MB`), SHA-256 `1b91617ef76b21b90064eb2ca8a255d980e52485aafc074f4ff4bf493a49d3ae`
-  - `dist/5g-guard.aab`: `1,219,730` bytes (`1.22 MB`), SHA-256 `7a73059c341e15ebdd85eff3ee3d3672b5290f258788d3bd594b930d5bf899f7`
+  - `dist/5g-guard.apk`: `3,099,010` bytes (`3.10 MB`), SHA-256 `7f9fc764322ee27d5d3727d2351b0102a2b003d0237425220c152c6557a58e9f`
+  - `dist/5g-guard.aab`: `1,224,127` bytes (`1.22 MB`), SHA-256 `c7df99b8171ccfa49b68ff6a1923eec48b422a4c7daed048ca629ec8d0574455`
   - Signing cert: `CN=5G Guard Release` (`02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae`), verified via `apksigner verify` and `jarsigner -verify`, not yet tested on physical hardware (see [PHYSICAL_DEVICE_CHECKLIST.md](docs/release/PHYSICAL_DEVICE_CHECKLIST.md)).
 
 ---

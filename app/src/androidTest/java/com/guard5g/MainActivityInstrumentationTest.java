@@ -163,6 +163,10 @@ public final class MainActivityInstrumentationTest {
                     section.setInt(activity, 0);
                     render.invoke(activity);
                     assertEquals(1, tab.getInt(activity));
+
+                    var hub = MainActivity.class.getDeclaredMethod("showAllToolsHub");
+                    hub.setAccessible(true);
+                    hub.invoke(activity);
                 } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
             });
         }
