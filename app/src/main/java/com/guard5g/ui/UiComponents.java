@@ -118,7 +118,9 @@ public final class UiComponents {
         if (view instanceof TextView text) {
             boolean title = "alertTitle".equals(resourceName(text));
             text.setTypeface(typeface(text instanceof Button || title, title));
-            text.setTextColor(text instanceof Button ? palette.accent : palette.ink);
+            if (!"preserve_text_color".equals(text.getTag())) {
+                text.setTextColor(text instanceof Button ? palette.accent : palette.ink);
+            }
             if (text.getId() == android.R.id.text1 || text instanceof android.widget.CheckedTextView) {
                 text.setSingleLine(false);
                 text.setMaxLines(Integer.MAX_VALUE);

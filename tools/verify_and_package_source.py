@@ -41,6 +41,7 @@ ALLOWED_PREFIXES = (
 
 ALLOWED_DOCS = {
     "docs/NATIVE_ANDROID.md",
+    "docs/verification/FINAL_A_TO_Z_ACCEPTANCE_REPORT.md",
 }
 
 REQUIRED_ENTRIES = {

@@ -2682,14 +2682,13 @@ public final class MainActivity extends Activity {
                     label(searchHost, getString(R.string.settings_search_empty), 14, muted, false);
                     return;
                 }
-                LinearLayout resCard = card();
+                LinearLayout resCard = cardInto(searchHost);
                 for (int ri = 0; ri < results.size(); ri++) {
                     if (ri > 0) divider(resCard);
                     var item = results.get(ri);
                     String title = item.titleRes() != 0 ? getString(item.titleRes()) : item.titleEn();
                     settingsRow(resCard, title, item.subtitleEn(), () -> executeHelpAction(item.action()));
                 }
-                searchHost.addView(resCard);
             };
             renderSearchResults.run();
             searchBox.addTextChangedListener(new android.text.TextWatcher() {
@@ -3678,13 +3677,14 @@ public final class MainActivity extends Activity {
         }
     }
     private LinearLayout column() { return UiComponents.column(this); }
-    private LinearLayout card() {
+    private LinearLayout card() { return cardInto(page); }
+    private LinearLayout cardInto(LinearLayout parent) {
         LinearLayout card = column();
         GradientDrawable bg = background(surface);
         bg.setStroke(dp(1), hairline);
         card.setBackground(bg);
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        page.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        parent.addView(card, new LinearLayout.LayoutParams(-1, -2));
         return card;
     }
 

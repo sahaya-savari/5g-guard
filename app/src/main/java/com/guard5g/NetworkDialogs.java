@@ -99,6 +99,7 @@ final class NetworkDialogs {
             b.setMinimumHeight(Math.round(48 * d));
             b.setTextSize(13);
             b.setStateListAnimator(null);
+            b.setTag("preserve_text_color");
             mBtns[i] = b;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
             if (i < 2) lp.setMarginEnd(Math.round(6 * d));

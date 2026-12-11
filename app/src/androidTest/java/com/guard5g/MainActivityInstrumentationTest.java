@@ -176,4 +176,28 @@ public final class MainActivityInstrumentationTest {
             });
         }
     }
+
+    @Test
+    public void settingsSearchRendersResultsWithoutDuplicateParentCrash() {
+        Context context = ApplicationProvider.getApplicationContext();
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                try {
+                    var tab = MainActivity.class.getDeclaredField("tab"); tab.setAccessible(true);
+                    var cat = MainActivity.class.getDeclaredField("settingsCategory"); cat.setAccessible(true);
+                    var query = MainActivity.class.getDeclaredField("settingsSearchQuery"); query.setAccessible(true);
+                    var render = MainActivity.class.getDeclaredMethod("render"); render.setAccessible(true);
+                    tab.setInt(activity, 2);
+                    cat.set(activity, "");
+                    query.set(activity, "backup");
+                    render.invoke(activity);
+                    query.set(activity, "zzzz_unmatched");
+                    render.invoke(activity);
+                    query.set(activity, "");
+                    render.invoke(activity);
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+            });
+        }
+    }
 }
