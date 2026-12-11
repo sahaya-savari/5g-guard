@@ -23,7 +23,7 @@ Local release candidate prepared on branch `maintenance/v2.0.2` (not yet publish
 - Extracted `com.guard5g.backup.BackupController` and `com.guard5g.update.UpdateController` from `MainActivity` to reduce activity size (`MainActivity` reduced by `+15/-344` lines across maintenance refactoring).
 - Replaced hardcoded widget `android:label` in `AndroidManifest.xml` with `@string/app_name` and completed `en`, `ta`, and `hi` localization across widget, Quick Settings tile, and notification strings.
 - Updated bundled `assets/privacy.txt` and `assets/terms.txt` header versions to `(v1.0.1)`.
-- Added `docs/release/FDROID_READINESS.md` and `docs/release/V2_0_2_PHYSICAL_DEVICE_CHECKLIST.md`.
+- Added `docs/release/FDROID_READINESS.md` and `docs/release/PHYSICAL_DEVICE_CHECKLIST.md`.
 
 ### Tests
 
