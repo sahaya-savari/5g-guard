@@ -1,6 +1,13 @@
 stages:
   - verify
 
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "maintenance/v2.0.2"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+
 variables:
   ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
 
@@ -9,6 +16,7 @@ verify:
   image: eclipse-temurin:17-jdk
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "maintenance/v2.0.2"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_TAG =~ /^v/'
   before_script:
