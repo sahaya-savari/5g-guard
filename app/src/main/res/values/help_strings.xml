@@ -1,7 +1,7 @@
 <resources>
     <string name="cat_help_explanations">Help and explanations</string>
     <string name="cat_help_summary">Why each feature exists, glossary &amp; fixes</string>
-    <string name="settings_search_hint">Search settings, Tamil/Hindi terms, or help…</string>
+    <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_empty">No matching settings or help topics found.</string>
     <string name="help_search_hint">Filter help topics (e.g. backup, 5G, battery)…</string>
     <string name="help_tab_why">Why features exist</string>

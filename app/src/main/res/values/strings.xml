@@ -96,4 +96,34 @@
     <string name="action_change_server">Change server</string>
     <string name="selector_tap_to_switch">%1$s (tap to switch)</string>
     <string name="action_resume_monitoring">Resume monitoring</string>
+
+    <string name="home_monitoring_off">Monitoring is off</string>
+    <string name="home_monitoring_paused">Alerts paused (%1$s)</string>
+    <string name="home_monitoring_active_sim">Monitoring · Data SIM: %1$s</string>
+    <string name="home_monitoring_active">Monitoring active</string>
+    <string name="home_internet_via_checked">Internet via %1$s · Checked by Android</string>
+    <string name="home_internet_via_unchecked">Internet via %1$s · Not yet checked</string>
+    <string name="home_internet_none">No active internet connection</string>
+    <string name="home_signal_summary">Signal: %1$s (%2$s)</string>
+    <string name="home_signal_unavailable">Signal: Unavailable</string>
+    <string name="home_earlier_gaps">Earlier monitoring gaps (%1$d)</string>
+    <string name="action_review">Review</string>
+    <string name="action_clear_search">Clear search</string>
+    <string name="activity_title">Activity</string>
+    <string name="activity_overview_heading">Connection summary</string>
+    <string name="activity_sim_all">SIM filter: All SIMs</string>
+    <string name="activity_sim_named">SIM filter: %1$s</string>
+    <string name="activity_selector_label">%1$s ▾</string>
+    <string name="usage_title">Mobile &amp; Wi-Fi usage</string>
+    <string name="usage_top_apps">Top apps</string>
+    <string name="usage_enable_access">Enable Usage Access</string>
+    <string name="plan_title">Mobile plan assistant</string>
+    <string name="plan_select_prompt">Select a plan type above to configure your allowance.</string>
+    <string name="plan_advanced_toggle">Advanced plan options</string>
+    <string name="speed_checking_response">Checking response time…</string>
+    <string name="speed_run_btn">Run speed test</string>
+    <string name="speed_change_server">Change / custom server</string>
+    <string name="all_tools_everyday">Everyday tools</string>
+    <string name="all_tools_advanced">Advanced tools</string>
+    <string name="help_open_tool">Open tool</string>
 </resources>

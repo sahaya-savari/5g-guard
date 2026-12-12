@@ -97,4 +97,34 @@
     <string name="action_change_server">சேவையகத்தை மாற்று</string>
     <string name="selector_tap_to_switch">%1$s (மாற்ற தட்டவும்)</string>
     <string name="action_resume_monitoring">கண்காணிப்பை மீண்டும் தொடங்கு</string>
+
+    <string name="home_monitoring_off">கண்காணிப்பு நிறுத்தப்பட்டுள்ளது</string>
+    <string name="home_monitoring_paused">எச்சரிக்கைகள் நிறுத்தப்பட்டன (%1$s)</string>
+    <string name="home_monitoring_active_sim">கண்காணிப்பு · தரவு சிம்: %1$s</string>
+    <string name="home_monitoring_active">கண்காணிப்பு இயங்குகிறது</string>
+    <string name="home_internet_via_checked">%1$s வழியாக இணையம் · Android சரிபார்த்தது</string>
+    <string name="home_internet_via_unchecked">%1$s வழியாக இணையம் · இன்னும் சரிபார்க்கப்படவில்லை</string>
+    <string name="home_internet_none">செயலில் இணைய இணைப்பு இல்லை</string>
+    <string name="home_signal_summary">சிக்னல்: %1$s (%2$s)</string>
+    <string name="home_signal_unavailable">சிக்னல்: கிடைக்கவில்லை</string>
+    <string name="home_earlier_gaps">முந்தைய கண்காணிப்பு இடைவெளிகள் (%1$d)</string>
+    <string name="action_review">பார்வையிடு</string>
+    <string name="action_clear_search">தேடலை அழி</string>
+    <string name="activity_title">செயல்பாடு</string>
+    <string name="activity_overview_heading">இணைப்பு சுருக்கம்</string>
+    <string name="activity_sim_all">சிம் வடிகட்டி: அனைத்து சிம்கள்</string>
+    <string name="activity_sim_named">சிம் வடிகட்டி: %1$s</string>
+    <string name="activity_selector_label">%1$s ▾</string>
+    <string name="usage_title">மொபைல் &amp; Wi-Fi பயன்பாடு</string>
+    <string name="usage_top_apps">முதன்மை செயலிகள்</string>
+    <string name="usage_enable_access">பயன்பாட்டு அணுகலை இயக்கு</string>
+    <string name="plan_title">மொபைல் திட்ட உதவியாளர்</string>
+    <string name="plan_select_prompt">உங்கள் வரம்பை அமைக்க மேலே உள்ள திட்ட வகையைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="plan_advanced_toggle">மேம்பட்ட திட்ட விருப்பங்கள்</string>
+    <string name="speed_checking_response">பதில் நேரத்தைச் சோதிக்கிறது…</string>
+    <string name="speed_run_btn">வேக சோதனை நடத்து</string>
+    <string name="speed_change_server">சேவையகத்தை மாற்று</string>
+    <string name="all_tools_everyday">தினசரி கருவிகள்</string>
+    <string name="all_tools_advanced">மேம்பட்ட கருவிகள்</string>
+    <string name="help_open_tool">கருவியைத் திற</string>
 </resources>

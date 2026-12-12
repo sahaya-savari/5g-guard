@@ -1,7 +1,7 @@
 <resources>
     <string name="cat_help_explanations">உதவி மற்றும் விளக்கங்கள்</string>
     <string name="cat_help_summary">ஒவ்வொரு அம்சத்தின் நோக்கம், சொற்களஞ்சியம் &amp; தீர்வுகள்</string>
-    <string name="settings_search_hint">அமைப்புகள், தமிழ்/ஆங்கில சொற்கள் அல்லது உதவியைத் தேடு…</string>
+    <string name="settings_search_hint">அமைப்புகளைத் தேடு</string>
     <string name="settings_search_empty">பொருந்தும் அமைப்புகள் அல்லது உதவித் தலைப்புகள் இல்லை.</string>
     <string name="help_search_hint">உதவித் தலைப்புகளை வடிகட்டு (எ.கா. backup, 5G, battery)…</string>
     <string name="help_tab_why">அம்சங்கள் ஏன் உள்ளன</string>

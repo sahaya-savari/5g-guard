@@ -391,23 +391,64 @@ final class NetworkDialogs {
         typeBtn.setTextColor(palette.ink);
         typeBtn.setBackground(UiComponents.surface(activity, palette.paper));
         typeBtn.setStateListAnimator(null);
+        form.addView(typeBtn);
+        int padTop = Math.round(8 * d);
+        TextView noneHint = UiComponents.text(activity, activity.getString(R.string.plan_select_prompt), 13, palette.muted, false);
+        noneHint.setPadding(0, padTop, 0, 0);
+        form.addView(noneHint);
+
+        LinearLayout dailyBox = UiComponents.column(activity);
+        EditText dailyIn = labeledInput(activity, palette, dailyBox, "Daily allowance (decimal MB, 0 = none)", "0", InputType.TYPE_CLASS_NUMBER, current.dailyAllowanceMb() > 0 ? String.valueOf(current.dailyAllowanceMb()) : "", padTop);
+        form.addView(dailyBox);
+
+        LinearLayout cycleBox = UiComponents.column(activity);
+        EditText cycleIn = labeledInput(activity, palette, cycleBox, "Cycle / monthly allowance (decimal MB, 0 = none)", "0", InputType.TYPE_CLASS_NUMBER, current.cycleAllowanceMb() > 0 ? String.valueOf(current.cycleAllowanceMb()) : "", padTop);
+        EditText resetDayIn = labeledInput(activity, palette, cycleBox, "Billing reset day of month (1-31)", "1", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.resetDay()), padTop);
+        form.addView(cycleBox);
+
+        LinearLayout commonBox = UiComponents.column(activity);
+        EditText validityIn = labeledInput(activity, palette, commonBox, "Validity period (days, 1-366)", "28", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.validityDays()), padTop);
+        EditText warnIn = labeledInput(activity, palette, commonBox, "Notify when % of limit is used (10-99)", "80", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.warnPercent()), padTop);
+        form.addView(commonBox);
+
+        LinearLayout advBox = UiComponents.column(activity);
+        advBox.setVisibility(View.GONE);
+        EditText nameIn = labeledInput(activity, palette, advBox, "Plan name (optional)", "e.g. Unlimited 5G 2GB/day", InputType.TYPE_CLASS_TEXT, current.planName(), padTop);
+        EditText notesIn = labeledInput(activity, palette, advBox, "Plan note (optional)", "e.g. Unlimited 5G note", InputType.TYPE_CLASS_TEXT, current.notes(), padTop);
+        Button advToggle = new Button(activity);
+        advToggle.setAllCaps(false);
+        advToggle.setText(R.string.plan_advanced_toggle);
+        advToggle.setMinimumHeight(Math.round(48 * d));
+        advToggle.setTextColor(palette.accent);
+        advToggle.setBackground(UiComponents.surface(activity, palette.paper));
+        advToggle.setStateListAnimator(null);
+        LinearLayout.LayoutParams advLp = new LinearLayout.LayoutParams(-1, -2);
+        advLp.topMargin = padTop;
+        advToggle.setOnClickListener(v -> advBox.setVisibility(advBox.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        form.addView(advToggle, advLp);
+        form.addView(advBox);
+
+        Runnable syncPlanFields = () -> {
+            MobilePlanStore.PlanType t = types[chosenIdx[0]];
+            boolean isNone = t == MobilePlanStore.PlanType.NONE;
+            boolean showDaily = t == MobilePlanStore.PlanType.FIXED_DAILY || t == MobilePlanStore.PlanType.UNLIMITED_5G_DAILY;
+            boolean showCycle = t == MobilePlanStore.PlanType.FIXED_MONTHLY || t == MobilePlanStore.PlanType.CUSTOM_CYCLE;
+            noneHint.setVisibility(isNone ? View.VISIBLE : View.GONE);
+            dailyBox.setVisibility(showDaily ? View.VISIBLE : View.GONE);
+            cycleBox.setVisibility(showCycle ? View.VISIBLE : View.GONE);
+            commonBox.setVisibility(isNone ? View.GONE : View.VISIBLE);
+            advToggle.setVisibility(isNone ? View.GONE : View.VISIBLE);
+            if (isNone) advBox.setVisibility(View.GONE);
+        };
+        syncPlanFields.run();
         typeBtn.setOnClickListener(v -> UiComponents.dialogBuilder(activity, palette)
                 .setTitle("Select plan type")
                 .setSingleChoiceItems(typeLabels, chosenIdx[0], (dlg, w) -> {
                     chosenIdx[0] = w;
                     typeBtn.setText(activity.getString(R.string.plan_type_label, typeLabels[w]));
+                    syncPlanFields.run();
                     dlg.dismiss();
                 }).show());
-        form.addView(typeBtn);
-
-        int padTop = Math.round(8 * d);
-        EditText nameIn = labeledInput(activity, palette, form, "Plan name (optional)", "e.g. Unlimited 5G 2GB/day", InputType.TYPE_CLASS_TEXT, current.planName(), padTop);
-        EditText dailyIn = labeledInput(activity, palette, form, "Daily allowance (decimal MB, 0 = none)", "0", InputType.TYPE_CLASS_NUMBER, current.dailyAllowanceMb() > 0 ? String.valueOf(current.dailyAllowanceMb()) : "", padTop);
-        EditText cycleIn = labeledInput(activity, palette, form, "Cycle / monthly allowance (decimal MB, 0 = none)", "0", InputType.TYPE_CLASS_NUMBER, current.cycleAllowanceMb() > 0 ? String.valueOf(current.cycleAllowanceMb()) : "", padTop);
-        EditText validityIn = labeledInput(activity, palette, form, "Validity period (days, 1-366)", "28", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.validityDays()), padTop);
-        EditText resetDayIn = labeledInput(activity, palette, form, "Billing reset day of month (1-31)", "1", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.resetDay()), padTop);
-        EditText warnIn = labeledInput(activity, palette, form, "Warning threshold (% of allowance, 10-99)", "80", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.warnPercent()), padTop);
-        EditText notesIn = labeledInput(activity, palette, form, "Plan note (optional)", "e.g. Unlimited 5G note", InputType.TYPE_CLASS_TEXT, current.notes(), padTop);
 
         TextView disclaimer = UiComponents.text(activity,
                 "All plan calculations compare local Android device usage against your entered allowance. Does not read carrier billing or SMS.",

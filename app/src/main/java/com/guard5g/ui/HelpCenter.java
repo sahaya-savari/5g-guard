@@ -107,7 +107,8 @@ public final class HelpCenter {
 
                 if (topic.action() != HelpTopicRegistry.Action.NONE) {
                     Button jump = new Button(context);
-                    jump.setText(topic.actionLabelEn());
+                    jump.setText(R.string.help_open_tool);
+                    jump.setContentDescription(topic.actionLabelEn());
                     jump.setAllCaps(false);
                     jump.setMinimumHeight(minTouch);
                     jump.setTextColor(palette.onAccent);

@@ -1,7 +1,7 @@
 <resources>
     <string name="cat_help_explanations">सहायता और विवरण</string>
     <string name="cat_help_summary">हर सुविधा क्यों है, शब्दावली और समाधान</string>
-    <string name="settings_search_hint">सेटिंग्स, हिंदी/अंग्रेजी शब्द या सहायता खोजें…</string>
+    <string name="settings_search_hint">सेटिंग्स खोजें</string>
     <string name="settings_search_empty">कोई मिलती-जुलती सेटिंग या सहायता विषय नहीं मिला।</string>
     <string name="help_search_hint">सहायता विषय फ़िल्टर करें (जैसे backup, 5G, battery)…</string>
     <string name="help_tab_why">सुविधाएं क्यों हैं</string>
