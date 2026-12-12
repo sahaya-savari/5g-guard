@@ -1,8 +1,17 @@
 <resources>
-    <style name="GuardTheme" parent="android:style/Theme.DeviceDefault.NoActionBar">
+    <style name="GuardTheme" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/launcher_mono</item>
         <item name="android:windowSplashScreenBackground">@color/guard_background</item>
-        <item name="android:colorAccent">@color/guard_accent</item>
+        <item name="colorPrimary">@color/guard_accent</item>
+        <item name="colorOnPrimary">@color/guard_on_accent</item>
+        <item name="colorPrimaryContainer">#4B281F</item>
+        <item name="colorOnPrimaryContainer">#FFDAD2</item>
+        <item name="colorSurface">@color/guard_surface</item>
+        <item name="colorSurfaceContainer">#282B26</item>
+        <item name="colorOnSurface">@color/guard_ink</item>
+        <item name="colorOnSurfaceVariant">@color/guard_muted</item>
+        <item name="colorOutline">@color/guard_hairline</item>
+        <item name="android:colorBackground">@color/guard_background</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowLightStatusBar">false</item>

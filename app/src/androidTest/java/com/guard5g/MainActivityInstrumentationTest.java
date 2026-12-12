@@ -47,7 +47,7 @@ public final class MainActivityInstrumentationTest {
     public void dialogCreatedBeforeShowKeepsValidationListenerAndUsesReadableWeights() {
         Context context = ApplicationProvider.getApplicationContext();
         GuardPrefs.markOnboardingDone(GuardService.settings(context));
-        final android.app.AlertDialog[] created = {null};
+        final androidx.appcompat.app.AlertDialog[] created = {null};
         boolean[] shown = {false};
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {

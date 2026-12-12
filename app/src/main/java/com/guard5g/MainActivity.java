@@ -35,6 +35,15 @@ import com.guard5g.update.UpdateController;
 import com.guard5g.usage.AppUsageRepository;
 import com.guard5g.util.Formatters;
 import android.app.*;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.color.DynamicColors;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.navigation.NavigationBarView;
+import com.google.android.material.navigationrail.NavigationRailView;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -51,7 +60,7 @@ import java.util.Date;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends AppCompatActivity {
     static final String ACTION_RECOVERY_GUIDE = "com.guard5g.action.RECOVERY_GUIDE";
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExecutorService diagnostics = Executors.newSingleThreadExecutor();
@@ -151,6 +160,9 @@ public final class MainActivity extends Activity {
     private final Runnable updates = () -> { if (tab == 0 && connectionName != null) updateHome(); };
 
     @Override public void onCreate(Bundle state) {
+        if (GuardService.settings(this).getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false)) {
+            DynamicColors.applyToActivityIfAvailable(this);
+        }
         super.onCreate(state);
         if (state != null) {
             tab = state.getInt("tab");
@@ -301,13 +313,36 @@ public final class MainActivity extends Activity {
         else if (tab == 1) activity();
         else settings();
 
-        LinearLayout nav = new LinearLayout(this);
-        nav.setOrientation(useRail ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        nav.setBackgroundColor(palette.surfaceContainer);
+        String[] names = {getString(R.string.nav_home), getString(R.string.nav_activity), getString(R.string.nav_settings)};
+        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_activity, R.drawable.ic_nav_settings};
+        NavigationBarView navBar = useRail ? new NavigationRailView(this) : new BottomNavigationView(this);
+        navBar.setBackgroundColor(palette.surfaceContainer);
+        navBar.setElevation(0f);
+        navBar.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
+        navBar.setItemActiveIndicatorEnabled(true);
+        navBar.setItemActiveIndicatorColor(android.content.res.ColorStateList.valueOf(palette.primaryContainer));
+        int[][] navStates = {{android.R.attr.state_checked}, {}};
+        android.content.res.ColorStateList navIconColors = new android.content.res.ColorStateList(
+                navStates, new int[]{palette.onPrimaryContainer, muted});
+        android.content.res.ColorStateList navTextColors = new android.content.res.ColorStateList(
+                navStates, new int[]{ink, muted});
+        navBar.setItemIconTintList(navIconColors);
+        navBar.setItemTextColor(navTextColors);
+        android.view.Menu menu = navBar.getMenu();
+        for (int index = 0; index < names.length; index++) {
+            android.view.MenuItem mi = menu.add(0, index + 1, index, names[index]);
+            mi.setIcon(icons[index]);
+        }
+        navBar.setSelectedItemId(tab + 1);
+        navBar.setOnItemSelectedListener(item -> {
+            int destination = item.getItemId() - 1;
+            if (destination >= 0 && destination < 3 && tab != destination) {
+                navigate(() -> tab = destination);
+            }
+            return true;
+        });
         if (useRail) {
-            nav.setPadding(dp(8), dp(20), dp(8), dp(16));
-            nav.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            shell.addView(nav, new LinearLayout.LayoutParams(dp(84), -1));
+            shell.addView(navBar, new LinearLayout.LayoutParams(dp(84), -1));
             View railDiv = new View(this);
             railDiv.setBackgroundColor(hairline);
             shell.addView(railDiv, new LinearLayout.LayoutParams(Math.max(1, dp(1)), -1));
@@ -315,45 +350,7 @@ public final class MainActivity extends Activity {
         } else {
             shell.addView(mainHost, new LinearLayout.LayoutParams(-1, 0, 1));
             divider(shell);
-            nav.setPadding(dp(8), dp(8), dp(8), dp(10));
-            shell.addView(nav, new LinearLayout.LayoutParams(-1, -2));
-        }
-        String[] names = {getString(R.string.nav_home), getString(R.string.nav_activity), getString(R.string.nav_settings)};
-        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_activity, R.drawable.ic_nav_settings};
-        for (int index = 0; index < names.length; index++) {
-            int destination = index;
-            boolean active = index == tab;
-            Button item = new Button(this);
-            item.setText(names[index]);
-            item.setAllCaps(false);
-            item.setTextSize(12);
-            item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(6), dp(8), dp(6), dp(8));
-            item.setMinimumWidth(0);
-            item.setMinWidth(0);
-            item.setMinHeight(getResources().getDimensionPixelSize(R.dimen.minimum_touch_target));
-            item.setTextColor(active ? palette.onPrimaryContainer : muted);
-            item.setTypeface(UiComponents.typeface(active, false));
-            item.setSelected(active);
-            item.setContentDescription(active ? getString(R.string.a11y_selected, names[index]) : names[index]);
-            var icon = getDrawable(icons[index]).mutate();
-            icon.setTint(active ? palette.onPrimaryContainer : muted);
-            item.setCompoundDrawablesRelativeWithIntrinsicBounds(null, icon, null, null);
-            item.setCompoundDrawablePadding(dp(4));
-            android.graphics.drawable.Drawable bg = active
-                    ? UiComponents.pillIndicatorDrawable(this, palette)
-                    : null;
-            item.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(hairline), bg, null));
-            item.setStateListAnimator(null);
-            item.setOnClickListener(ignored -> {
-                if (tab != destination) navigate(() -> tab = destination);
-            });
-            LinearLayout.LayoutParams navLp = useRail
-                    ? new LinearLayout.LayoutParams(-1, -2)
-                    : new LinearLayout.LayoutParams(0, -2, 1);
-            if (useRail && index > 0) navLp.topMargin = dp(8);
-            nav.addView(item, navLp);
+            shell.addView(navBar, new LinearLayout.LayoutParams(-1, -2));
         }
     }
 
@@ -3645,14 +3642,13 @@ public final class MainActivity extends Activity {
             label(textCol, subtitle, 13, muted, false);
         }
         row.addView(textCol, new LinearLayout.LayoutParams(0, -2, 1));
-        Switch control = new Switch(this);
+        MaterialSwitch control = new MaterialSwitch(this);
         control.setChecked(GuardService.settings(this).getBoolean(key, initial));
         control.setContentDescription(title);
         control.setMinHeight(dp(48));
         int[][] states = {{android.R.attr.state_checked}, {}};
-        control.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{accent, muted}));
-        control.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{
-                Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent)), hairline}));
+        control.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{onAccent, muted}));
+        control.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{accent, hairline}));
         control.setOnCheckedChangeListener((view, checked) -> {
             GuardService.settings(this).edit().putBoolean(key, checked).apply();
             if (GuardService.running) send(GuardService.REFRESH, 0);
@@ -3714,12 +3710,17 @@ public final class MainActivity extends Activity {
     private LinearLayout column() { return UiComponents.column(this); }
     private LinearLayout card() { return cardInto(page); }
     private LinearLayout cardInto(LinearLayout parent) {
+        MaterialCardView cardView = new MaterialCardView(this);
+        cardView.setCardBackgroundColor(surface);
+        cardView.setRadius(getResources().getDimension(R.dimen.card_radius));
+        cardView.setStrokeColor(hairline);
+        cardView.setStrokeWidth(dp(1));
+        cardView.setCardElevation(0f);
+        cardView.setUseCompatPadding(false);
         LinearLayout card = column();
-        GradientDrawable bg = background(surface);
-        bg.setStroke(dp(1), hairline);
-        card.setBackground(bg);
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        parent.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        cardView.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        parent.addView(cardView, new LinearLayout.LayoutParams(-1, -2));
         return card;
     }
 
@@ -3738,19 +3739,24 @@ public final class MainActivity extends Activity {
         return UiComponents.surface(this, color);
     }
     private Button action(String text, boolean primary, Runnable callback) {
-        Button view = new Button(this);
+        MaterialButton view = new MaterialButton(this, null,
+                primary ? com.google.android.material.R.attr.materialButtonStyle
+                        : com.google.android.material.R.attr.materialButtonOutlinedStyle);
         view.setText(text);
         view.setAllCaps(false);
         view.setTextSize(16);
         view.setTypeface(UiComponents.typeface(true, false));
         view.setMinHeight(dp(52));
         view.setPadding(dp(16), dp(12), dp(16), dp(12));
+        view.setCornerRadius(Math.round(getResources().getDimension(R.dimen.control_radius)));
         view.setTextColor(primary ? onAccent : ink);
-        GradientDrawable shape = background(primary ? accent : surface);
-        shape.setCornerRadius(getResources().getDimension(R.dimen.control_radius));
-        if (!primary) shape.setStroke(dp(1), hairline);
-        view.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(hairline), shape, null));
+        view.setBackgroundTintList(android.content.res.ColorStateList.valueOf(primary ? accent : surface));
+        if (!primary) {
+            view.setStrokeColor(android.content.res.ColorStateList.valueOf(hairline));
+            view.setStrokeWidth(dp(1));
+        }
+        view.setRippleColor(android.content.res.ColorStateList.valueOf(hairline));
+        view.setElevation(0f);
         view.setStateListAnimator(null);
         view.setOnClickListener(ignored -> callback.run());
         return view;

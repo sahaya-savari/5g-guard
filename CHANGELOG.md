@@ -19,6 +19,7 @@ Local release candidate prepared on branch `maintenance/v2.0.2` (not yet publish
 - Updated `app/build.gradle` to `versionName '1.0.1'` and `versionCode 14`, upgraded SQLite `History.DATABASE_VERSION` to `10`, and migrated `BackupManager` to schema `3` with full v1/v2 backward compatibility.
 - Updated `assets/privacy.txt`, `assets/terms.txt`, `README.md`, website pages, and `release-metadata.json` (`releaseStatus: "preparing"`) with honest local-candidate status.
 - Simplified Home (`Today's connection` & `Data usage` prioritized above collapsible `Show network details`, compact dismissible recommendation banner, non-redundant `Resume monitoring`), shortened Onboarding to 3 concise bullets, added persistent visible labels + inline validation in `Mobile plan assistant`, replaced beginner `UID` / `HTTPS` jargon on Home/Usage with plain-language descriptions, added adaptive dropdown selectors at `fontScale >= 1.35f`, clarified observed vs projected forecast labels, and expanded Tamil/Hindi string coverage (`232` keys).
+- Upgraded UI to official **Material Components for Android** (`com.google.android.material:material:1.12.0`, `Theme.Material3.DayNight.NoActionBar`, `AppCompatActivity`, `DynamicColors`, `BottomNavigationView`, `NavigationRailView`, `MaterialCardView`, `MaterialButton`, `MaterialSwitch`, `MaterialAlertDialogBuilder`, and `TextInputLayout`/`TextInputEditText`).
 
 ### Fixed
 

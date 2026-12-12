@@ -1,6 +1,8 @@
 package com.guard5g;
 
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.TrafficStats;
@@ -457,14 +459,21 @@ final class NetworkDialogs {
 
     private static EditText labeledInput(MainActivity activity, ThemePalette palette, LinearLayout form,
                                          String label, String hint, int inputType, String value, int padTop) {
-        TextView title = UiComponents.text(activity, label, 13, palette.ink, true);
-        title.setPadding(0, padTop, 0, 0);
-        form.addView(title);
-        EditText et = new EditText(activity);
+        TextInputLayout til = new TextInputLayout(activity, null,
+                com.google.android.material.R.attr.textInputOutlinedStyle);
+        til.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
+        til.setHint(label);
+        til.setPlaceholderText(hint);
+        til.setBoxStrokeColor(palette.accent);
+        til.setHintTextColor(android.content.res.ColorStateList.valueOf(palette.muted));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = padTop;
+        TextInputEditText et = new TextInputEditText(til.getContext());
         et.setInputType(inputType);
-        et.setHint(hint);
+        et.setTextColor(palette.ink);
         if (value != null && !value.isEmpty()) et.setText(value);
-        form.addView(et);
+        til.addView(et, new LinearLayout.LayoutParams(-1, -2));
+        form.addView(til, lp);
         return et;
     }
 

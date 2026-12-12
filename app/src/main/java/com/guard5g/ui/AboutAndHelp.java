@@ -2,7 +2,7 @@ package com.guard5g.ui;
 
 import com.guard5g.R;
 
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.content.Context;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;

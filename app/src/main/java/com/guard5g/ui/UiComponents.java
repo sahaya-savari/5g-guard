@@ -1,6 +1,7 @@
 package com.guard5g.ui;
 
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.fonts.Font;
@@ -65,7 +66,7 @@ public final class UiComponents {
                 prefs.getBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false)));
     }
 
-    private static final class GuardDialogBuilder extends AlertDialog.Builder {
+    private static final class GuardDialogBuilder extends MaterialAlertDialogBuilder {
         private final ThemePalette palette;
         GuardDialogBuilder(Context context, ThemePalette palette) {
             super(context, palette.dark ? R.style.GuardDialogDark : R.style.GuardDialogLight);
@@ -92,26 +93,41 @@ public final class UiComponents {
 
     public static AlertDialog applyDialogTheme(AlertDialog dialog, ThemePalette palette) {
         if (dialog == null) return null;
+        applyDialogWindow(dialog, palette);
+        for (int id : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
+            styleDialogButton(dialog.getButton(id), palette);
+        }
+        return dialog;
+    }
+
+    public static android.app.AlertDialog applyDialogTheme(android.app.AlertDialog dialog, ThemePalette palette) {
+        if (dialog == null) return null;
+        applyDialogWindow(dialog, palette);
+        for (int id : new int[]{android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE, android.app.AlertDialog.BUTTON_NEUTRAL}) {
+            styleDialogButton(dialog.getButton(id), palette);
+        }
+        return dialog;
+    }
+
+    private static void applyDialogWindow(android.app.Dialog dialog, ThemePalette palette) {
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(surface(dialog.getContext(), palette.surface));
             dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             styleDialogTree(dialog.getWindow().getDecorView(), palette);
-        }
-        int[] btnIds = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL};
-        for (int id : btnIds) {
-            Button btn = dialog.getButton(id);
-            if (btn != null) {
-                btn.setTextColor(palette.accent);
-                btn.setTypeface(typeface(true, false));
-                btn.setAllCaps(false);
-            }
         }
         TextView msg = dialog.findViewById(android.R.id.message);
         if (msg != null) {
             msg.setTextColor(palette.muted);
             msg.setTypeface(typeface(false, false));
         }
-        return dialog;
+    }
+
+    private static void styleDialogButton(Button btn, ThemePalette palette) {
+        if (btn != null) {
+            btn.setTextColor(palette.accent);
+            btn.setTypeface(typeface(true, false));
+            btn.setAllCaps(false);
+        }
     }
 
     private static void styleDialogTree(View view, ThemePalette palette) {

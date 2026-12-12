@@ -2,7 +2,7 @@ package com.guard5g.ui;
 
 import com.guard5g.R;
 
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
