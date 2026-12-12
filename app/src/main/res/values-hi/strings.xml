@@ -60,4 +60,41 @@
     <string name="guide_no_saved_note">अभी कोई सहेजा गया नोट नहीं</string>
     <string name="guide_copy_code">कोड कॉपी करें</string>
     <string name="guide_open_dialer">डायलर खोलें</string>
+
+    <string name="tile_monitoring">निगरानी चालू</string>
+    <string name="tile_off">बंद</string>
+    <string name="widget_paused_status">अलर्ट रुके हुए</string>
+    <string name="widget_stale_status">स्थिति पुरानी है</string>
+    <string name="notif_fallback_title">Android लगातार 4G स्विच दिखा रहा है</string>
+    <string name="notif_fallback_text">मैनुअल Retry 5G गाइड चुनें या 4G पर रहें।</string>
+    <string name="notif_action_retry_5g">Retry 5G</string>
+    <string name="notif_action_stay_4g">4G पर रहें</string>
+    <string name="notif_roaming_active">%1$s पर रोमिंग सक्रिय</string>
+    <string name="notif_outage_offline">इंटरनेट कनेक्शन नहीं है</string>
+    <string name="notif_outage_restored">इंटरनेट कनेक्शन बहाल हुआ</string>
+    <string name="notif_weekly_prefix">साप्ताहिक 5G सारांश: %1$s</string>
+    <string name="notif_app_budget_daily">%1$s दैनिक मोबाइल बजट: %2$d%%</string>
+    <string name="notif_app_budget_monthly">%1$s मासिक मोबाइल बजट: %2$d%%</string>
+    <string name="notif_daily_budget">दैनिक मोबाइल बजट: %1$d%% पूरा हुआ</string>
+    <string name="notif_monthly_budget">मासिक मोबाइल बजट: %1$d%% पूरा हुआ</string>
+    <string name="notif_test_alert">5G Guard परीक्षण सूचना</string>
+    <string name="notif_starting">निगरानी शुरू हो रही है</string>
+
+    <string name="home_monitor_intro">जब आपका फ़ोन लगातार 5G से 4G पर स्विच हो तो सूचना प्राप्त करें।</string>
+    <string name="all_tools_btn">सभी टूल और उन्नत विकल्प</string>
+    <string name="open_activity_btn">गतिविधि खोलें</string>
+    <string name="home_budget_title">डेटा उपयोग, प्लान और बजट</string>
+    <string name="home_budget_cta">उपयोग, प्लान और अनुमान देखें</string>
+    <string name="home_caption_active">वर्तमान कनेक्शन</string>
+    <string name="home_caption_idle">कनेक्शन मॉनिटर</string>
+    <string name="tool_speed_title">स्पीड टेस्ट</string>
+    <string name="tool_speed_desc">डाउनलोड और अपलोड स्पीड मापें</string>
+    <string name="tool_5g_title">5G सेटिंग्स</string>
+    <string name="tool_5g_desc">मैनुअल नेटवर्क मोड और रीस्टोर गाइड</string>
+    <string name="tool_usage_desc">ऐप-वार मोबाइल और Wi-Fi उपयोग</string>
+    <string name="tool_check_desc">इंटरनेट जांच और डेटा कैलकुलेटर</string>
+    <string name="action_dismiss">बंद करें</string>
+    <string name="action_change_server">सर्वर बदलें</string>
+    <string name="selector_tap_to_switch">%1$s (बदलने के लिए टैप करें)</string>
+    <string name="action_resume_monitoring">निगरानी फिर शुरू करें</string>
 </resources>

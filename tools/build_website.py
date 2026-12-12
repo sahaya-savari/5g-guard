@@ -94,6 +94,9 @@ def validate():
     if not meta_file.is_file():
         raise ValueError("Missing mandatory release-metadata.json")
     meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    status = meta.get("releaseStatus", "published")
+    if status not in ("preparing", "published"):
+        raise ValueError(f"release-metadata.json invalid releaseStatus: {status!r}")
     required_str = (
         "productName", "packageId", "versionName", "tag", "releaseDate", "minAndroid",
         "license", "maintainer", "sourceCommit", "githubRepo", "gitlabRepo", "websiteUrl",
@@ -103,33 +106,54 @@ def validate():
     for field in required_str:
         if not isinstance(meta.get(field), str) or not meta[field].strip():
             raise ValueError(f"release-metadata.json invalid or missing string field: {field}")
-    for int_field in ("versionCode", "targetSdk", "apkSizeBytes", "aabSizeBytes"):
+    for int_field in ("versionCode", "targetSdk"):
         if not isinstance(meta.get(int_field), int) or meta[int_field] <= 0:
             raise ValueError(f"release-metadata.json invalid integer field: {int_field}")
+    for size_field in ("apkSizeBytes", "aabSizeBytes"):
+        if not isinstance(meta.get(size_field), int) or (status == "published" and meta[size_field] <= 0) or meta[size_field] < 0:
+            raise ValueError(f"release-metadata.json invalid size field: {size_field}")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", meta["releaseDate"]):
         raise ValueError("release-metadata.json releaseDate must be YYYY-MM-DD")
     for url_field in ("websiteUrl", "releaseUrl", "apkUrl", "aabUrl", "checksumsUrl"):
         if not meta[url_field].startswith("https://"):
             raise ValueError(f"release-metadata.json {url_field} must use https://")
     for hex_field in ("apkSha256", "aabSha256", "certSha256"):
-        if not re.fullmatch(r"[0-9a-f]{64}", meta[hex_field]):
-            raise ValueError(f"release-metadata.json {hex_field} must be 64-char lowercase hex")
+        val = meta[hex_field]
+        if hex_field == "certSha256" or status == "published":
+            if not re.fullmatch(r"[0-9a-f]{64}", val):
+                raise ValueError(f"release-metadata.json {hex_field} must be 64-char lowercase hex")
+        elif val != "pending" and not re.fullmatch(r"[0-9a-f]{64}", val):
+            raise ValueError(f"release-metadata.json {hex_field} must be 'pending' or 64-char lowercase hex")
     if meta["tag"] != f"v{meta['versionName']}":
         raise ValueError("release-metadata.json tag must match v<versionName>")
 
     dl_text = (SOURCE / "download/index.html").read_text(encoding="utf-8")
     home_text = (SOURCE / "index.html").read_text(encoding="utf-8")
     readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
-    for key in ("versionName", "apkUrl", "apkSha256", "aabSha256", "certSha256", "apkSizeDisplay", "aabSizeDisplay"):
-        val = str(meta[key])
-        if val not in dl_text:
-            raise ValueError(f"download/index.html missing release-metadata {key}: {val}")
-    for key in ("versionName", "apkUrl", "apkSha256", "aabSha256", "certSha256"):
-        val = str(meta[key])
-        if val not in readme_text:
-            raise ValueError(f"README.md missing release-metadata {key}: {val}")
-    if str(meta["apkUrl"]) not in home_text or str(meta["versionName"]) not in home_text:
-        raise ValueError("index.html missing current release-metadata version/apkUrl")
+    if status == "published":
+        for key in ("versionName", "apkUrl", "apkSha256", "aabSha256", "certSha256", "apkSizeDisplay", "aabSizeDisplay"):
+            val = str(meta[key])
+            if val not in dl_text:
+                raise ValueError(f"download/index.html missing release-metadata {key}: {val}")
+        for key in ("versionName", "apkUrl", "apkSha256", "aabSha256", "certSha256"):
+            val = str(meta[key])
+            if val not in readme_text:
+                raise ValueError(f"README.md missing release-metadata {key}: {val}")
+        if str(meta["apkUrl"]) not in home_text or str(meta["versionName"]) not in home_text:
+            raise ValueError("index.html missing current release-metadata version/apkUrl")
+    else:
+        for key in ("versionName", "certSha256"):
+            val = str(meta[key])
+            if val not in dl_text:
+                raise ValueError(f"download/index.html missing preparing-state metadata {key}: {val}")
+            if val not in readme_text:
+                raise ValueError(f"README.md missing preparing-state metadata {key}: {val}")
+        if str(meta["versionName"]) not in home_text:
+            raise ValueError("index.html missing current versionName")
+        for site_file in (ROOT / "README.md", *(SOURCE / p for p in PAGES), SOURCE / "404.html"):
+            txt = site_file.read_text(encoding="utf-8")
+            if "v2.0.1" in txt or "/releases/download/" in txt:
+                raise ValueError(f"Stale release link or unpublished download URL while releaseStatus='preparing' in {site_file.relative_to(ROOT)}")
 
     not_found = (SOURCE / "404.html").read_text(encoding="utf-8")
     if f'<base href="{BASE}">' not in not_found:

@@ -83,7 +83,8 @@ public final class StabilityAnalytics {
         long current5g = 0L;
         long prevEnd = Long.MIN_VALUE;
         for (ActivityData.Interval span : intervals) {
-            long start = Math.max(span.start(), from + span.clockOffset());
+            long timelineStart = prevEnd == Long.MIN_VALUE ? span.start() : Math.max(span.start(), prevEnd);
+            long start = Math.max(timelineStart, from + span.clockOffset());
             long end = Math.min(span.end(), until + span.clockOffset());
             if (end <= start) continue;
             if ("5G".equals(span.connection())) {

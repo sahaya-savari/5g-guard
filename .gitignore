@@ -25,3 +25,12 @@ __pycache__/
 .idea/
 .vscode/
 *.swp
+
+verification/
+docs/verification/
+NOT_VERIFIED.md
+PROJECT_INDEX.md
+docs/architecture/
+docs/design/
+docs/release/
+docs/security/

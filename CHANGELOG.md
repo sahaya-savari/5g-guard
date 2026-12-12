@@ -2,6 +2,53 @@
 
 All notable changes to **5G Guard** are documented here.
 
+## [1.0.1] - Unreleased Clean-Reset Release Candidate (`versionCode 14`)
+
+Local release candidate prepared on branch `maintenance/v2.0.2` (not yet published). Prior GitHub Releases (`v1.0.0`, `v2.0.1`) and historical tags (`v1.0.0`, `v2.0.0`, `v2.0.1`) were deleted at maintainer request for a clean reset starting at `v1.0.1` (`versionCode 14`, preserving compatible upgrades over prior internal/emulator builds). Initial physical acceptance completed on OnePlus CPH2569 (`8086855c...`); final candidate (`114aae25...`) awaits physical re-verification after independent-review UI/UX corrections.
+
+### Added
+
+- **Dedicated Offline Help Center & Searchable Settings:** Added 9th Settings category **Help and explanations** (`HelpCenter`, `HelpTopicRegistry`, `SettingsSearchRegistry`) with localized **Why features exist**, **Glossary**, and **Troubleshoot** sections, inline "Why?" explanations, and live cross-language Settings search in English, Tamil (`ta`), and Hindi (`hi`).
+- **Network Intelligence & Structured Diagnostics:** Added `com.guard5g.net.NetworkIntelligence` and structured `ConnectionCheck.DiagnosticResult` (`NO_ACTIVE_NETWORK`, `UNVALIDATED`, `CAPTIVE_PORTAL`, `DNS_FAILED`, `HTTP_FAILED`, `TIMEOUT`, `ROUTE_CHANGED`) separating active transport, validation, captive portal, IPv4/IPv6, DNS, and Private DNS from cellular radio status.
+- **Technology-Aware Signal Quality & Bounded History:** Added `SignalQualityEvaluator` (technology-aware `Strong`/`Good`/`Fair`/`Weak`/`Stale`/`Unavailable` assessment detecting power-vs-interference divergence), `SignalAnalytics`, SQLite v10 `signal_samples` table separating `NR-SS`, `NR-CSI`, and `LTE` measurements, gap-split `Charts.signalLineChart`, and Signal CSV export.
+- **Mobile Plan Assistant, Forecasts & Insights:** Added `MobilePlanStore`, `DataForecastEngine`, `Charts.forecastChart`, and optional `UsageInsightsEngine` for local allowance/validity tracking, fallback ratio estimates, and trend projections without carrier account or SMS access.
+- **Period Comparison, Reliability, Speed Notes & Selective Backup:** Added `PeriodComparisonAnalytics`, `MonitoringReliability`, `AdaptiveRecommendations`, speed-test transport filters/comparisons/notes, `Before -> Transition -> After` incident evidence, Backup schema **v3** (supporting `signal_samples`, Speed notes, and Settings-only export), backup reminders, Home dashboard customization, and offline release notes.
+
+### Changed & Improved
+
+- Updated `app/build.gradle` to `versionName '1.0.1'` and `versionCode 14`, upgraded SQLite `History.DATABASE_VERSION` to `10`, and migrated `BackupManager` to schema `3` with full v1/v2 backward compatibility.
+- Updated `assets/privacy.txt`, `assets/terms.txt`, `README.md`, website pages, and `release-metadata.json` (`releaseStatus: "preparing"`) with honest local-candidate status.
+- Simplified Home (`Today's connection` & `Data usage` prioritized above collapsible `Show network details`, compact dismissible recommendation banner, non-redundant `Resume monitoring`), shortened Onboarding to 3 concise bullets, added persistent visible labels + inline validation in `Mobile plan assistant`, replaced beginner `UID` / `HTTPS` jargon on Home/Usage with plain-language descriptions, added adaptive dropdown selectors at `fontScale >= 1.35f`, clarified observed vs projected forecast labels, and expanded Tamil/Hindi string coverage (`232` keys).
+- Upgraded UI to official **Material Components for Android** (`com.google.android.material:material:1.12.0`, `Theme.Material3.DayNight.NoActionBar`, `AppCompatActivity`, `DynamicColors`, `BottomNavigationView`, `NavigationRailView`, `MaterialCardView`, `MaterialButton`, `MaterialSwitch`, `MaterialAlertDialogBuilder`, and `TextInputLayout`/`TextInputEditText`).
+
+### Fixed
+
+- `MainActivity.settings()` (`DEF-PHYS-01`): fixed duplicate-parent `IllegalStateException` crash when typing in Settings Search (`cardInto(searchHost)`), with instrumentation regression test coverage.
+- `NetworkDialogs.showLiveSignal()` + `UiComponents.styleDialogTree()` (`DEF-PHYS-02`): preserved `onAccent` text color on selected `RSRP`/`RSRQ`/`SINR` buttons so active labels remain legible in Dark and Light themes.
+- `LibreSpeedHttpEngine` & speed-test error dialog: set `Connection: close` and `Accept-Encoding: identity`, mapped `EOFException` to a clear server-disconnect message, and added a `Change server` action alongside `Retry`.
+
+- `AppBudgetStore.inspectUidIdentity` / `matchesCurrentUidIdentity`: tightened UID identity verification so `null` `PackageManager`, uninstalled packages, or UID reassignment no longer silently match existing per-app budgets (`MainActivity` also checks UID identity before displaying `Budget active`).
+- `LibreSpeedHttpEngine`: added an overall deadline watchdog using a `ScheduledExecutorService` to disconnect active HTTP connections even during blocking uploads, guarded `measureUpload()` against early loop exits before `out.flush()` / HTTP validation, and normalized timeout/cancel/route `IOException` messages.
+- `BackupManager.executeRestore()`: guarded upfront against an active `isRestoreInProgress()` journal so an unresolved interrupted restore cannot have its persisted recovery snapshot overwritten.
+- `ActivityData.csv()`: hardened CSV formula-injection neutralization when leading ASCII whitespace precedes `=`, `+`, `-`, or `@`.
+- `StabilityAnalytics.compute()`: clipped overlapping `5G` intervals against `prevEnd` so `longest5g` cannot over-count overlapping records.
+- `History.summary()`: filtered `observation_gaps` using bounded `WHERE end > ? AND start < ?` ranges across clock-offset adjustments.
+- `GuardService.onStartCommand()`: ensured immediate foreground promotion followed by `stopForeground(STOP_FOREGROUND_REMOVE)` when invoked via cached widget `PendingIntent.getForegroundService` while `!running`, preventing `ForegroundServiceDidNotStartInTimeException` on Android 12+.
+- `UpdateApkProvider` & `AppUpdates`: computed the FileProvider authority dynamically (`<packageName>.update`) instead of assuming `com.guard5g.update`.
+
+### Changed & Improved
+
+- Set `versionName '1.0.1'` and `versionCode 1` in `app/build.gradle` for the clean reset.
+- Extracted `com.guard5g.backup.BackupController` and `com.guard5g.update.UpdateController` from `MainActivity` to reduce activity size (`MainActivity` reduced by `+15/-344` lines across maintenance refactoring).
+- Replaced hardcoded widget `android:label` in `AndroidManifest.xml` with `@string/app_name` and completed `en`, `ta`, and `hi` localization across widget, Quick Settings tile, and notification strings.
+- Updated bundled `assets/privacy.txt` and `assets/terms.txt` header versions to `(v1.0.1)`.
+- Added `docs/release/FDROID_READINESS.md` and `docs/release/PHYSICAL_DEVICE_CHECKLIST.md`.
+
+### Tests
+
+- Added `MaintenanceRegressionTest` and `SpeedTestIntegrationTest` (including loopback `ServerSocket` tests), bringing the unit and integration suite to `71/71` passing across `27` classes (`0` lint errors/warnings).
+- Verified `MainActivityInstrumentationTest` (`5/5` passing) on `Medium_Phone_API_37.0` emulator.
+
 ## [2.0.1] - 2026-12-10
 
 - **Security & Export Hygiene**: Replaced source-review packaging with a strict allowlist and automated secret-scanning gate (`tools/verify_and_package_source.py`) excluding `keystore.properties`, private keystores, and sensitive files.

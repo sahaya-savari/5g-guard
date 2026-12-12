@@ -1,6 +1,6 @@
 package com.guard5g.ui;
 
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.content.Context;
 import android.text.InputType;
 import android.widget.EditText;
@@ -27,6 +27,18 @@ public final class DialogHelper {
                 .setMessage(R.string.perm_guide_body)
                 .setPositiveButton(R.string.action_done, null)
                 .show();
+    }
+
+    public static void showWhyThisDialog(Context context, int titleRes, int bodyRes,
+                                         String actionLabel, Runnable action) {
+        var builder = UiComponents.dialogBuilder(context)
+                .setTitle(titleRes)
+                .setMessage(bodyRes)
+                .setNegativeButton(R.string.action_done, null);
+        if (actionLabel != null && action != null) {
+            builder.setPositiveButton(actionLabel, (d, w) -> action.run());
+        }
+        builder.show();
     }
 
     public static void showStreamingGuide(Context context, Runnable openCalculator) {

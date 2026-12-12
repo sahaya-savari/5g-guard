@@ -1,0 +1,99 @@
+<resources>
+    <string name="cat_help_explanations">Help and explanations</string>
+    <string name="cat_help_summary">Why each feature exists, glossary &amp; fixes</string>
+    <string name="settings_search_hint">Search settings, Tamil/Hindi terms, or help…</string>
+    <string name="settings_search_empty">No matching settings or help topics found.</string>
+    <string name="help_search_hint">Filter help topics (e.g. backup, 5G, battery)…</string>
+    <string name="help_tab_why">Why features exist</string>
+    <string name="help_tab_glossary">Glossary</string>
+    <string name="help_tab_troubleshoot">Troubleshoot</string>
+    <string name="help_why_btn">Why?</string>
+
+    <string name="help_why_monitoring_title">5G / 4G Monitoring &amp; Phone Permission</string>
+    <string name="help_why_monitoring_sum">Alerts you on sustained fallbacks and records local radio stability</string>
+    <string name="help_why_monitoring_body">What it does: Watches Android-reported 5G/4G state while running and alerts you on sustained switches.\n\nWhy it exists: Many phones silently drop from 5G to 4G indoors or on congested towers while unlimited-5G quotas behave differently.\n\nHow to use: Tap Start monitoring on Home. Configure delays under Alert timing.\n\nPermissions: Requires Phone state (READ_PHONE_STATE) only to inspect reported radio and call state, plus optional Notifications.\n\nLimitations: Android restricts network-mode locks to carrier/system apps; 5G Guard observes and alerts, it never forces 5G.\n\nIf it fails: Check Monitoring health on Home or disable OEM battery restrictions.</string>
+
+    <string name="help_why_backup_title">Local Backup, Settings-Only Export &amp; Restore</string>
+    <string name="help_why_backup_sum">Why Backup exists when 5G Guard has no cloud account</string>
+    <string name="help_why_backup_body">What it does: Exports preferences, budgets, mobile plan setup, history, and speed tests into a private local file.\n\nWhy it exists: Because 5G Guard has zero accounts, zero servers, and disabled Android cloud auto-backup (allowBackup=false), all data lives strictly on your phone. Without a local backup, switching phones, resetting Android, or uninstalling erases your history.\n\nHow to use: Settings -> History, backup and privacy -> Back up local data (full or Settings-only).\n\nPermissions: None beyond Android file picker access for the file you choose.\n\nLimitations: Backups stay on your storage; reminders never upload data.\n\nIf it fails: Ensure the backup file is under 8 MB or use Settings-only export.</string>
+
+    <string name="help_why_usage_title">Usage Access, App Usage &amp; Data Budgets</string>
+    <string name="help_why_usage_sum">Optional per-app mobile/Wi-Fi tracking and reminder thresholds</string>
+    <string name="help_why_usage_body" formatted="false">What it does: Summarizes mobile and Wi-Fi bytes per app UID and sends optional 80% / 100% local reminders.\n\nWhy it exists: Helps identify background apps consuming daily cellular allowance without routing traffic through a VPN.\n\nHow to use: Grant optional Usage Access under Activity -> Usage or Data settings.\n\nPermissions: Special Usage Access (PACKAGE_USAGE_STATS).\n\nLimitations: Android counts device bytes by UID (shared UIDs cannot be split) and may differ slightly from carrier billing. Budgets warn only and never block apps.\n\nIf it fails: Re-enable Usage Access in Android Settings or open Android data limit for hard system caps.</string>
+
+    <string name="help_why_plan_title">Mobile Plan Assistant &amp; Data Forecasting</string>
+    <string name="help_why_plan_sum">Track plan allowance, fallback estimates, and cycle projections</string>
+    <string name="help_why_plan_body">What it does: Lets you enter your daily/cycle allowance and estimates cycle end usage from local history.\n\nWhy it exists: Gives unlimited-5G and capped-plan users one clear place to see validity days, fallback traffic estimates, and suggested daily pace.\n\nHow to use: Settings -> Data and budgets -> Mobile plan assistant.\n\nPermissions: Uses optional Usage Access for local totals; zero SMS or carrier account access.\n\nLimitations: Estimates only based on Android device totals; never substitutes for carrier billing.\n\nIf it fails: Record at least 2 days of usage for cycle forecasting.</string>
+
+    <string name="help_why_alerts_title">Alert Profiles, Quiet Hours, Snooze &amp; Call Pause</string>
+    <string name="help_why_alerts_sum">Prevent notification spam during short dips, calls, or sleep</string>
+    <string name="help_why_alerts_body">What it does: Delays alerts across brief dips, pauses during voice calls or quiet hours, and lets you snooze or mark intentional 4G.\n\nWhy it exists: Momentary indoor 4G dips happen normally; smart delays highlight sustained changes instead of noisy notifications.\n\nHow to use: Choose Sensitive, Balanced, Minimal, or Custom under Alert profiles.\n\nPermissions: Notifications (optional) and Phone state for call pause.\n\nLimitations: Android notification channels override in-app sound and DND choices.\n\nIf it fails: Open Notification channels in Settings to confirm fallback alerts are enabled.</string>
+
+    <string name="help_why_signal_title">Network Intelligence, Signal Quality &amp; History</string>
+    <string name="help_why_signal_sum">Separates reported cellular radio from active internet transport &amp; records trends</string>
+    <string name="help_why_signal_body">What it does: Shows active internet transport (Wi-Fi/Cellular/VPN), Android validation, live RSRP/RSRQ/SINR, and optional bounded signal history.\n\nWhy it exists: Reporting 5G does not mean data uses 5G if Wi-Fi or an unvalidated network is active, and 5G NSA often exposes LTE anchor metrics.\n\nHow to use: Tap Show network details on Home, Live Signal, or Signal history in Activity.\n\nPermissions: Phone state and Connectivity inspection (zero location permission).\n\nLimitations: Signal callbacks vary by modem/OEM; unavailable metrics stay marked Unavailable.\n\nIf it fails: Wake the connection briefly or toggle Signal history recording in Settings.</string>
+
+    <string name="help_why_speed_title">Speed Test, Connection Check &amp; Calculator</string>
+    <string name="help_why_speed_sum">User-initiated LibreSpeed tests, passive/active diagnostics &amp; streaming estimator</string>
+    <string name="help_why_speed_body">What it does: Runs manual HTTPS 204 latency checks, LibreSpeed throughput tests (Data Saver 20 MB / Balanced 100 MB / Full 300 MB), and streaming math offline.\n\nWhy it exists: Lets you confirm actual reachability vs passive traffic counters without surprise background data burn.\n\nHow to use: Launch from Quick tools or Activity -> Speed. Pick a LibreSpeed server or enter your own HTTPS URL.\n\nPermissions: Internet (on-demand only).\n\nLimitations: HTTPS 204 checks are not ICMP ping; small payloads can underestimate peak 5G speeds and consume extra protocol overhead.\n\nIf it fails: Check active VPN/captive portal status or switch test server.</string>
+
+    <string name="help_why_mode_title">Safe 5G Only &amp; *#*#4636#*#* Network-Mode Guide</string>
+    <string name="help_why_mode_sum">Manual OEM guide with VoLTE/VoNR call safety warnings &amp; restore notes</string>
+    <string name="help_why_mode_body">What it does: Walks you safely through Android network menus and lets you note your original mode before experimenting.\n\nWhy it exists: Standard apps cannot switch radio modes programmatically; restrictive NR Only modes can block voice calls and SMS if VoNR is unsupported.\n\nHow to use: Quick tools -> 5G settings, record your original mode first, and follow restore steps if calls fail.\n\nPermissions: None.\n\nLimitations: Some OEMs or carriers block the hidden *#*#4636#*#* Testing menu.\n\nIf it fails: Restore 5G/4G/3G/2G Auto in Android SIM &amp; Mobile Network settings.</string>
+
+    <string name="help_why_widgets_title">Widgets, Quick Settings Tile, Privacy &amp; Updates</string>
+    <string name="help_why_widgets_sum">Home screen control, offline diagnostics, retention, themes, Tamil/Hindi &amp; manual updater</string>
+    <string name="help_why_widgets_body" formatted="false">What it does: Provides home-screen widgets, a Quick Settings status tile, CSV exports, configurable retention, privacy-safe diagnostics, Light/Dark/Dynamic themes, Tamil/Hindi locales, and manual signed APK update checks.\n\nWhy it exists: Everyday monitoring should take one tap without sacrificing openness, TalkBack accessibility, or local-only privacy.\n\nHow to use: Pin widget from Settings -> Monitoring, edit Android Quick Settings tiles, or check About for updates/licenses.\n\nLimitations: Manual update checks contact GitHub Releases only when tapped; 200% font scaling wraps layouts vertically for readability.</string>
+
+    <string name="glossary_radio_title">5G, 5G SA, 5G NSA, LTE &amp; NR</string>
+    <string name="glossary_radio_body">- 5G / NR (New Radio): Fifth-generation cellular radio reported by Android.\n- 5G SA (Standalone): Uses both a 5G radio and a 5G core network.\n- 5G NSA (Non-Standalone): Uses a 4G LTE anchor for control alongside 5G data.\n- LTE / 4G: Fourth-generation cellular network often used for VoLTE calls and fallback coverage.</string>
+
+    <string name="glossary_signal_title">RSRP, RSRQ, SINR, RSSI &amp; Quality</string>
+    <string name="glossary_signal_body">- RSRP (dBm): Reference signal received power (closer to -70 dBm is stronger than -115 dBm).\n- RSRQ (dB): Reference signal received quality combining signal and interference.\n- SINR / RSSNR (dB): Signal-to-interference-plus-noise ratio (higher dB means cleaner channel).\n- RSSI: Total received wideband signal strength (including noise).\n- Strength vs Quality: High power can still suffer interference; quality guides estimate comfort, not guaranteed speed.</string>
+
+    <string name="glossary_rates_title">Mbps, MB/s, Decimal MB/GB vs MiB/GiB, Latency &amp; Jitter</string>
+    <string name="glossary_rates_body">- Mbps vs MB/s: 8 megabits per second = 1 megabyte per second.\n- MB / GB (decimal, 1,000^n) vs MiB / GiB (binary, 1,024^n): 5G Guard formats usage consistently with decimal MB/GB.\n- Throughput: Measured transfer speed over HTTP during an active speed test.\n- Latency (ms): Request round-trip delay; lower feels snappier.\n- Jitter (ms): Variation between latency samples; requires at least 2 samples.</string>
+
+    <string name="glossary_network_title">Transport, Validation, Captive Portal, DNS, UID &amp; Coverage</string>
+    <string name="glossary_network_body">- Validated network: Android confirmed active internet reachability.\n- Captive portal: Wi-Fi or network requiring browser login before internet works.\n- Metered connection: Connection where Android avoids large background transfers (cellular or hotspot).\n- DNS / Private DNS / IPv4 / IPv6: Domain name lookup and IP address families reported by LinkProperties.\n- VPN / Roaming: Encrypted tunnel transport or out-of-home carrier network.\n- Coverage &amp; Gaps: Percentage of selected window observed vs unmonitored gaps.\n- UID &amp; Usage Access: Android Linux user ID per app (shared UIDs group multiple packages) queried via Usage Access; totals may differ slightly from carrier billing.</string>
+
+    <string name="ts_stopped_title">Monitoring stopped after reboot, update, or screen off</string>
+    <string name="ts_stopped_body">Android stops foreground services when a phone reboots or updates an app, and OEM battery managers can pause background tasks. Tap Resume in Monitoring health, and review Battery settings (set to Unrestricted / Don\'t optimize if your OEM kills background monitoring).</string>
+
+    <string name="ts_perms_title">Missing permissions or silent notifications</string>
+    <string name="ts_perms_body">5G Guard needs Phone state only while monitoring radio transitions, Notifications for alerts (and Android 12+ channel importance enabled for 4G fallback alerts), and Usage Access only for per-app usage totals. Review all three under Monitoring health or Permission explanations.</string>
+
+    <string name="ts_signal_title">Unavailable, stale signal, missing SIM, or Usage expectations</string>
+    <string name="ts_signal_body">While idle, on Wi-Fi, or on unsupported modems, Android may stop emitting NR/LTE signal callbacks (values read Unavailable or Stale rather than 0). Dual-SIM devices only sample the active data SIM; carrier billing portals count operator-side packets and may differ slightly from Android device UID stats.</string>
+
+    <string name="ts_tools_title">Speed test, backup file, updater, or *#*#4636#*#* errors</string>
+    <string name="ts_tools_body">- Speed test failed: Verify non-captive internet and valid HTTPS LibreSpeed URL.\n- Backup rejected: Ensure unmodified .json/.txt backup under 8 MB; unresolved interrupted restores auto-recover on launch.\n- Update failed: Check internet access and confirm matching signature.\n- *#*#4636#*#* blocked: Some OEMs/carriers disable dialer Testing codes; use Android SIM &amp; Mobile Network settings instead.</string>
+
+    <string name="signal_strong">Strong</string>
+    <string name="signal_good">Good</string>
+    <string name="signal_fair">Fair</string>
+    <string name="signal_weak">Weak</string>
+    <string name="signal_stale">Stale</string>
+    <string name="signal_unavailable">Unavailable</string>
+
+    <string name="empty_observations_title">No observations recorded yet</string>
+    <string name="empty_observations_body">Start monitoring on Home to record Android-reported 5G/4G durations, signal stability, and coverage.</string>
+    <string name="empty_signal_title">No signal history samples yet</string>
+    <string name="empty_signal_body">Enable Signal history in Monitoring settings and start monitoring on mobile data to plot RSRP, RSRQ, and SINR trends.</string>
+    <string name="empty_incidents_title">No incidents in this view</string>
+    <string name="empty_incidents_body">Zero incidents can mean stable 5G coverage, no sustained fallback yet, or unobserved time. Check Monitoring coverage above.</string>
+    <string name="empty_speed_title">No speed tests saved yet</string>
+    <string name="empty_speed_body">Speed tests only run when you start them manually. Try Data saver mode (up to 20 MB) on Wi-Fi or mobile data.</string>
+    <string name="empty_plan_title">No mobile plan configured</string>
+    <string name="empty_plan_body">Optionally configure your daily/cycle allowance and validity dates to compare local Android totals and fallback estimates.</string>
+    <string name="live_signal_stopped">Start monitoring on Home to inspect real cellular signal callbacks.</string>
+    <string name="live_signal_idle_note">No background polling runs when this dialog is closed.</string>
+    <string name="live_signal_fg_note">%1$s Foreground-only callback view.</string>
+    <string name="live_traffic_units_mbps">Units: Mbps (tap for MB/s)</string>
+    <string name="live_traffic_units_mbs">Units: MB/s (tap for Mbps)</string>
+    <string name="live_traffic_reset">%1$s\nCounters unavailable or reset during sleep/network change.</string>
+    <string name="live_traffic_summary">Active transport: %1$s\nCurrent: %2$s\nPeak: %3$s\nSession avg (%4$d s): %5$s</string>
+    <string name="plan_type_label">Plan type: %1$s</string>
+    <string name="help_topic_state">%1$s %2$s</string>
+    <string name="signal_tap_sample">%1$s - %2$s: %3$d%4$s</string>
+</resources>

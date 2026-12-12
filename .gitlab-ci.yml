@@ -1,6 +1,13 @@
 stages:
   - verify
 
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "maintenance/v2.0.2"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+
 variables:
   ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
 
@@ -9,6 +16,7 @@ verify:
   image: eclipse-temurin:17-jdk
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "maintenance/v2.0.2"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_TAG =~ /^v/'
   before_script:
@@ -18,8 +26,8 @@ verify:
     - unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
     - mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
     - rm -f /tmp/cmdline-tools.zip
-    - set +o pipefail; yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null; set -o pipefail
-    - "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" >/dev/null
+    - '(yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null'
+    - '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" >/dev/null'
     - chmod +x gradlew
   script:
     - ./gradlew test lintDebug assembleDebug --no-daemon --console=plain

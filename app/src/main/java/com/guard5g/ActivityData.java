@@ -80,7 +80,11 @@ public final class ActivityData {
         var row = new java.util.StringJoiner(",");
         for (String cell : cells) {
             String value = cell == null ? "" : cell;
-            if (!value.isEmpty() && "=+-@\t\r\n".indexOf(value.charAt(0)) >= 0) value = "'" + value;
+            String trimmed = value.trim();
+            if (!value.isEmpty() && ("=+-@\t\r\n".indexOf(value.charAt(0)) >= 0
+                    || (!trimmed.isEmpty() && "=+-@".indexOf(trimmed.charAt(0)) >= 0))) {
+                value = "'" + value;
+            }
             row.add("\"" + value.replace("\"", "\"\"") + "\"");
         }
         return row + "\r\n";

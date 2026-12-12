@@ -2,12 +2,17 @@ package com.guard5g.ui;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
+import com.guard5g.ActivityData;
+import com.guard5g.analytics.SignalAnalytics;
 import com.guard5g.util.Formatters;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** Lightweight, theme-aware, accessible native Canvas visualizations. */
 public final class Charts {
@@ -200,5 +205,239 @@ public final class Charts {
         String state = pct >= 100.0 ? "Exceeded" : pct >= 80.0 ? "Warning" : "Normal";
         return Formatters.formatDecimalBytes(usedBytes) + " / " + Formatters.formatDecimalBytes(limitMb * 1_000_000L)
                 + " (" + Math.round(pct) + "% - " + state + ")";
+    }
+
+    public static View signalLineChart(Context context,
+                                       List<List<SignalAnalytics.Sample>> segments,
+                                       SignalAnalytics.Metric metric,
+                                       long from, long until,
+                                       int lineColor, int gridColor, int textColor,
+                                       String accessibilitySummary, int heightPx,
+                                       Consumer<SignalAnalytics.Sample> onSelect) {
+        View view = new View(context) {
+            private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final List<SignalAnalytics.Sample> flatPoints = new java.util.ArrayList<>();
+            private final List<Float> flatX = new java.util.ArrayList<>();
+
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                flatPoints.clear();
+                flatX.clear();
+                float w = getWidth();
+                float h = getHeight();
+                float d = getResources().getDisplayMetrics().density;
+                float padLeft = 40f * d;
+                float padRight = 10f * d;
+                float padTop = 14f * d;
+                float padBottom = 14f * d;
+                float plotW = Math.max(1f, w - padLeft - padRight);
+                float plotH = Math.max(1f, h - padTop - padBottom);
+
+                gridPaint.setColor(gridColor);
+                gridPaint.setStrokeWidth(Math.max(1f, d));
+                canvas.drawLine(padLeft, padTop, w - padRight, padTop, gridPaint);
+                canvas.drawLine(padLeft, padTop + plotH, w - padRight, padTop + plotH, gridPaint);
+
+                int minVal = Integer.MAX_VALUE;
+                int maxVal = Integer.MIN_VALUE;
+                for (var seg : segments) {
+                    for (var s : seg) {
+                        Integer v = s.metricValue(metric);
+                        if (v != null) {
+                            minVal = Math.min(minVal, v);
+                            maxVal = Math.max(maxVal, v);
+                        }
+                    }
+                }
+                if (minVal == Integer.MAX_VALUE) return;
+                if (minVal == maxVal) {
+                    minVal -= 2;
+                    maxVal += 2;
+                }
+                labelPaint.setColor(textColor);
+                labelPaint.setTextSize(10f * getResources().getDisplayMetrics().scaledDensity);
+                labelPaint.setTextAlign(Paint.Align.RIGHT);
+                canvas.drawText(String.valueOf(maxVal), padLeft - 4f * d, padTop + 8f * d, labelPaint);
+                canvas.drawText(String.valueOf(minVal), padLeft - 4f * d, padTop + plotH, labelPaint);
+
+                linePaint.setStyle(Paint.Style.STROKE);
+                linePaint.setStrokeWidth(2.4f * d);
+                linePaint.setStrokeCap(Paint.Cap.ROUND);
+                linePaint.setColor(lineColor);
+                dotPaint.setStyle(Paint.Style.FILL);
+                dotPaint.setColor(lineColor);
+
+                long span = Math.max(1L, until - from);
+                float spanVal = Math.max(1f, (float) (maxVal - minVal));
+                for (var seg : segments) {
+                    float prevX = Float.NaN, prevY = Float.NaN;
+                    for (var s : seg) {
+                        Integer v = s.metricValue(metric);
+                        if (v == null) continue;
+                        float ratioX = Math.max(0f, Math.min(1f, (s.time() - from) / (float) span));
+                        float x = padLeft + ratioX * plotW;
+                        float y = padTop + plotH * (1f - (v - minVal) / spanVal);
+                        if (!Float.isNaN(prevX)) {
+                            canvas.drawLine(prevX, prevY, x, y, linePaint);
+                        }
+                        canvas.drawCircle(x, y, 3.2f * d, dotPaint);
+                        flatPoints.add(s);
+                        flatX.add(x);
+                        prevX = x;
+                        prevY = y;
+                    }
+                }
+            }
+
+            @Override public boolean onTouchEvent(MotionEvent event) {
+                if (onSelect != null && !flatPoints.isEmpty() && event.getAction() == MotionEvent.ACTION_UP) {
+                    float tapX = event.getX();
+                    int bestIdx = 0;
+                    float bestDist = Float.MAX_VALUE;
+                    for (int i = 0; i < flatX.size(); i++) {
+                        float dist = Math.abs(flatX.get(i) - tapX);
+                        if (dist < bestDist) {
+                            bestDist = dist;
+                            bestIdx = i;
+                        }
+                    }
+                    performClick();
+                    onSelect.accept(flatPoints.get(bestIdx));
+                    return true;
+                }
+                return event.getAction() == MotionEvent.ACTION_DOWN || super.onTouchEvent(event);
+            }
+
+            @Override public boolean performClick() {
+                return super.performClick();
+            }
+        };
+        view.setLayoutParams(new LinearLayout.LayoutParams(-1, heightPx));
+        view.setContentDescription(accessibilitySummary);
+        view.setClickable(onSelect != null);
+        return view;
+    }
+
+    public static View forecastChart(Context context,
+                                     List<Long> cumulativeRecordedBytes,
+                                     long estimatedCycleTotalBytes,
+                                     long limitBytes,
+                                     int totalCycleDays,
+                                     int solidColor,
+                                     int forecastColor,
+                                     int limitColor,
+                                     int gridColor,
+                                     String accessibilitySummary,
+                                     int heightPx) {
+        View view = new View(context) {
+            private final float d = getResources().getDisplayMetrics().density;
+            private final Paint solidPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint dashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint limitPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final DashPathEffect limitEffect = new DashPathEffect(new float[]{8f * d, 5f * d}, 0);
+            private final DashPathEffect dashEffect = new DashPathEffect(new float[]{6f * d, 4f * d}, 0);
+
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float w = getWidth();
+                float h = getHeight();
+                float pad = 8f * d;
+                float plotW = Math.max(1f, w - 2f * pad);
+                float plotH = Math.max(1f, h - 2f * pad);
+
+                gridPaint.setColor(gridColor);
+                gridPaint.setStrokeWidth(Math.max(1f, d));
+                canvas.drawLine(pad, pad + plotH, pad + plotW, pad + plotH, gridPaint);
+
+                long maxVal = Math.max(1L, Math.max(estimatedCycleTotalBytes, limitBytes));
+                if (cumulativeRecordedBytes != null) {
+                    for (Long v : cumulativeRecordedBytes) if (v != null) maxVal = Math.max(maxVal, v);
+                }
+                int days = Math.max(2, totalCycleDays);
+
+                if (limitBytes > 0) {
+                    limitPaint.setStyle(Paint.Style.STROKE);
+                    limitPaint.setStrokeWidth(1.5f * d);
+                    limitPaint.setColor(limitColor);
+                    limitPaint.setPathEffect(limitEffect);
+                    float ly = pad + plotH * (1f - (float) ((double) limitBytes / maxVal));
+                    canvas.drawLine(pad, ly, pad + plotW, ly, limitPaint);
+                }
+
+                if (cumulativeRecordedBytes == null || cumulativeRecordedBytes.isEmpty()) return;
+                solidPaint.setStyle(Paint.Style.STROKE);
+                solidPaint.setStrokeWidth(2.6f * d);
+                solidPaint.setStrokeCap(Paint.Cap.ROUND);
+                solidPaint.setColor(solidColor);
+
+                float lastX = pad;
+                float lastY = pad + plotH;
+                int n = cumulativeRecordedBytes.size();
+                for (int i = 0; i < n; i++) {
+                    long val = cumulativeRecordedBytes.get(i) == null ? 0L : Math.max(0L, cumulativeRecordedBytes.get(i));
+                    float x = pad + plotW * (float) i / Math.max(1, days - 1);
+                    float y = pad + plotH * (1f - (float) ((double) val / maxVal));
+                    if (i > 0) canvas.drawLine(lastX, lastY, x, y, solidPaint);
+                    lastX = x;
+                    lastY = y;
+                }
+
+                if (estimatedCycleTotalBytes > 0 && n < days) {
+                    dashPaint.setStyle(Paint.Style.STROKE);
+                    dashPaint.setStrokeWidth(2.4f * d);
+                    dashPaint.setColor(forecastColor);
+                    dashPaint.setPathEffect(dashEffect);
+                    float endX = pad + plotW;
+                    float endY = pad + plotH * (1f - (float) ((double) estimatedCycleTotalBytes / maxVal));
+                    canvas.drawLine(lastX, lastY, endX, endY, dashPaint);
+                }
+            }
+        };
+        view.setLayoutParams(new LinearLayout.LayoutParams(-1, heightPx));
+        view.setContentDescription(accessibilitySummary);
+        return view;
+    }
+
+    public static View timelineStrip(Context context,
+                                     List<ActivityData.Interval> intervals,
+                                     long from, long until,
+                                     boolean dark, int gapColor,
+                                     String accessibilitySummary, int heightPx) {
+        View view = new View(context) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final RectF rect = new RectF();
+
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float w = getWidth();
+                float h = getHeight();
+                paint.setColor(gapColor);
+                rect.set(0, 0, w, h);
+                canvas.drawRoundRect(rect, h / 3f, h / 3f, paint);
+
+                long window = Math.max(1L, until - from);
+                if (intervals == null) return;
+                for (var iv : intervals) {
+                    long start = Math.max(from, iv.start() - iv.clockOffset());
+                    long end = Math.min(until, iv.end() - iv.clockOffset());
+                    if (end <= start) continue;
+                    int idx = ActivityData.CONNECTIONS.indexOf(iv.connection());
+                    if (idx < 0) idx = 5;
+                    paint.setColor(semanticColor(idx, dark));
+                    float left = (float) ((start - from) * (double) w / window);
+                    float right = (float) ((end - from) * (double) w / window);
+                    if (right - left < 2f) right = left + 2f;
+                    rect.set(left, 0, Math.min(w, right), h);
+                    canvas.drawRect(rect, paint);
+                }
+            }
+        };
+        view.setLayoutParams(new LinearLayout.LayoutParams(-1, heightPx));
+        view.setContentDescription(accessibilitySummary);
+        return view;
     }
 }

@@ -2,6 +2,7 @@ package com.guard5g.backup;
 
 import com.guard5g.ActivityData;
 import com.guard5g.History;
+import com.guard5g.analytics.SignalAnalytics;
 import com.guard5g.budget.AppBudgetStore;
 import com.guard5g.preferences.GuardPrefs;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +19,7 @@ import java.util.Set;
  * and pre-commit full validation.
  */
 public final class BackupManager {
-    public static final int CURRENT_SCHEMA = 2;
+    public static final int CURRENT_SCHEMA = 3;
     public static final int MAX_BACKUP_BYTES = 8 * 1024 * 1024;
     private static final String HEADER = "5GGUARD-BACKUP-V1";
 
@@ -34,6 +35,13 @@ public final class BackupManager {
             GuardPrefs.KEY_DYNAMIC_COLOR,
             GuardPrefs.KEY_REDUCED_MOTION,
             GuardPrefs.KEY_WEEKLY_SUMMARY,
+            GuardPrefs.KEY_SIGNAL_HISTORY_ENABLED,
+            GuardPrefs.KEY_USAGE_INSIGHTS,
+            GuardPrefs.KEY_HOME_COMPACT,
+            GuardPrefs.KEY_HOME_SHOW_TODAY,
+            GuardPrefs.KEY_HOME_SHOW_BUDGET,
+            GuardPrefs.KEY_HOME_SHOW_INCIDENTS,
+            "showAdaptiveTips",
             "budgetDaily"
     );
 
@@ -45,19 +53,29 @@ public final class BackupManager {
             GuardPrefs.KEY_QUIET_END,
             GuardPrefs.KEY_THEME_MODE,
             GuardPrefs.KEY_RETENTION_DAYS,
-            GuardPrefs.KEY_RESET_DAY
+            GuardPrefs.KEY_RESET_DAY,
+            GuardPrefs.KEY_BACKUP_REMINDER_DAYS,
+            GuardPrefs.KEY_PLAN_VALIDITY_DAYS,
+            GuardPrefs.KEY_PLAN_RESET_HOUR,
+            GuardPrefs.KEY_PLAN_WARN_PERCENT,
+            GuardPrefs.KEY_PLAN_SUBSCRIPTION_ID
     );
 
     private static final Set<String> LONG_PREFS = Set.of(
             GuardPrefs.KEY_BUDGET_DAILY_MB,
             GuardPrefs.KEY_BUDGET_MONTHLY_MB,
+            GuardPrefs.KEY_PLAN_START_EPOCH_DAY,
+            GuardPrefs.KEY_LAST_BACKUP_AT,
             "budgetMb"
     );
 
     private static final Set<String> STRING_PREFS = Set.of(
             GuardPrefs.KEY_ALERT_PROFILE,
             GuardPrefs.KEY_SPEED_TEST_SERVER_URL,
-            GuardPrefs.KEY_SPEED_TEST_SERVER_NAME
+            GuardPrefs.KEY_SPEED_TEST_SERVER_NAME,
+            GuardPrefs.KEY_PLAN_TYPE,
+            GuardPrefs.KEY_PLAN_NAME,
+            GuardPrefs.KEY_PLAN_NOTES
     );
 
     public record BackupData(
@@ -71,7 +89,8 @@ public final class BackupManager {
             List<ActivityData.Gap> gaps,
             List<History.SpeedTestEntry> speedTests,
             List<History.SimInfo> simLabels,
-            History.ClockState clockState
+            History.ClockState clockState,
+            List<SignalAnalytics.Sample> signalSamples
     ) {
         public BackupData(
                 int schemaVersion,
@@ -84,7 +103,24 @@ public final class BackupManager {
                 List<ActivityData.Gap> gaps
         ) {
             this(schemaVersion, appVersion, exportedAtWall, preferences, appBudgetsRaw,
-                    events, observations, gaps, List.of(), List.of(), null);
+                    events, observations, gaps, List.of(), List.of(), null, List.of());
+        }
+
+        public BackupData(
+                int schemaVersion,
+                String appVersion,
+                long exportedAtWall,
+                Map<String, String> preferences,
+                String appBudgetsRaw,
+                List<History.Entry> events,
+                List<ActivityData.Interval> observations,
+                List<ActivityData.Gap> gaps,
+                List<History.SpeedTestEntry> speedTests,
+                List<History.SimInfo> simLabels,
+                History.ClockState clockState
+        ) {
+            this(schemaVersion, appVersion, exportedAtWall, preferences, appBudgetsRaw,
+                    events, observations, gaps, speedTests, simLabels, clockState, List.of());
         }
     }
 
@@ -97,8 +133,17 @@ public final class BackupManager {
             int observationCount,
             int gapCount,
             int speedTestCount,
-            int simLabelCount
-    ) { }
+            int simLabelCount,
+            int signalSampleCount,
+            boolean settingsOnly
+    ) {
+        public Preview(int schemaVersion, String appVersion, long exportedAtWall, int preferenceCount,
+                       int eventCount, int observationCount, int gapCount, int speedTestCount, int simLabelCount) {
+            this(schemaVersion, appVersion, exportedAtWall, preferenceCount, eventCount, observationCount,
+                    gapCount, speedTestCount, simLabelCount, 0,
+                    eventCount == 0 && observationCount == 0 && gapCount == 0 && speedTestCount == 0);
+        }
+    }
 
     public record ValidatedRestore(
             Map<String, Object> typedPreferences,
@@ -162,7 +207,8 @@ public final class BackupManager {
                         .append(st.latencyMs()).append('|')
                         .append(st.jitterMs()).append('|')
                         .append(st.bytesTransferred()).append('|')
-                        .append(st.durationMs()).append('\n');
+                        .append(st.durationMs()).append('|')
+                        .append(b64(st.notes())).append('\n');
             }
         }
         if (data.simLabels() != null) {
@@ -170,6 +216,19 @@ public final class BackupManager {
                 sb.append("M|").append(sim.subscriptionId()).append('|')
                         .append(b64(sim.label())).append('|')
                         .append(sim.updatedAt()).append('\n');
+            }
+        }
+        if (data.signalSamples() != null) {
+            for (SignalAnalytics.Sample s : data.signalSamples()) {
+                sb.append("S|").append(s.time()).append('|')
+                        .append(b64(s.tech())).append('|')
+                        .append(b64(s.source())).append('|')
+                        .append(s.rsrp()).append('|')
+                        .append(s.rsrq()).append('|')
+                        .append(s.sinr()).append('|')
+                        .append(s.level()).append('|')
+                        .append(s.clockOffset()).append('|')
+                        .append(s.subscriptionId() == null ? "" : s.subscriptionId()).append('\n');
             }
         }
         if (data.clockState() != null) {
@@ -209,6 +268,7 @@ public final class BackupManager {
         List<ActivityData.Gap> gaps = new ArrayList<>();
         List<History.SpeedTestEntry> speedTests = new ArrayList<>();
         List<History.SimInfo> simLabels = new ArrayList<>();
+        List<SignalAnalytics.Sample> signalSamples = new ArrayList<>();
         History.ClockState clockState = null;
 
         for (int i = 1; i < lines.length; i++) {
@@ -269,10 +329,11 @@ public final class BackupManager {
                     if (time < 0 || dl < 0 || ul < 0 || lat < 0 || bytes < 0 || dur < 0) {
                         throw new IllegalArgumentException("Invalid speed-test measurement values.");
                     }
+                    String notes = p.length >= 15 ? unb64Nullable(p[14]) : null;
                     speedTests.add(new History.SpeedTestEntry(
                             0L, time, unb64(p[2]), unb64(p[3]), unb64(p[4]),
                             unb64(p[5]), unb64Nullable(p[6]), unb64(p[7]),
-                            dl, ul, lat, jit, bytes, dur));
+                            dl, ul, lat, jit, bytes, dur, notes));
                 }
                 case "M" -> {
                     if (p.length < 4) throw new IllegalArgumentException("Malformed SIM label record.");
@@ -284,6 +345,21 @@ public final class BackupManager {
                     }
                     simLabels.add(new History.SimInfo(subId, lbl, upd));
                 }
+                case "S" -> {
+                    if (p.length < 9) throw new IllegalArgumentException("Malformed signal sample record.");
+                    long time = Long.parseLong(p[1]);
+                    String tech = unb64(p[2]);
+                    String src = unb64(p[3]);
+                    if (time < 0 || tech.isEmpty() || src.isEmpty()) {
+                        throw new IllegalArgumentException("Invalid signal sample record.");
+                    }
+                    Integer sub = p.length >= 10 && !p[9].isEmpty() ? Integer.parseInt(p[9]) : null;
+                    signalSamples.add(new SignalAnalytics.Sample(
+                            time, tech, src,
+                            Integer.parseInt(p[4]), Integer.parseInt(p[5]),
+                            Integer.parseInt(p[6]), Integer.parseInt(p[7]),
+                            Long.parseLong(p[8]), sub));
+                }
                 case "C" -> {
                     if (p.length < 3) throw new IllegalArgumentException("Malformed clock-state record.");
                     clockState = new History.ClockState(Long.parseLong(p[1]), parseStrictBoolean(p[2]));
@@ -292,7 +368,7 @@ public final class BackupManager {
             }
         }
         return new BackupData(schema, appVersion, exportedAt, prefs, appBudgets,
-                events, observations, gaps, speedTests, simLabels, clockState);
+                events, observations, gaps, speedTests, simLabels, clockState, signalSamples);
     }
 
     /** Validates every preference and app budget BEFORE modifying any live database or prefs. */
@@ -370,7 +446,8 @@ public final class BackupManager {
                 }
             }
             default -> {
-                if (val < 0) throw new IllegalArgumentException("Negative value for " + key);
+                if (key.equals(GuardPrefs.KEY_PLAN_SUBSCRIPTION_ID)) return;
+        if (val < 0) throw new IllegalArgumentException("Negative value for " + key);
             }
         }
     }
@@ -404,6 +481,10 @@ public final class BackupManager {
      * rollback and cleanup step on failure.
      */
     public static RestoreOutcome executeRestore(BackupData data, boolean replace, RestoreStorage storage) {
+        if (storage.isRestoreInProgress()) {
+            return new RestoreOutcome(false,
+                    "Previous interrupted restore awaits recovery; restart or recover before restoring again");
+        }
         ValidatedRestore validated;
         try {
             validated = validateForRestore(data);
@@ -491,12 +572,26 @@ public final class BackupManager {
         }
     }
 
+    public static BackupData exportSettingsOnly(BackupData full) {
+        return new BackupData(CURRENT_SCHEMA, full.appVersion(), full.exportedAtWall(),
+                full.preferences(), full.appBudgetsRaw(),
+                List.of(), List.of(), List.of(), List.of(), List.of(), null, List.of());
+    }
+
+    public static boolean isSettingsOnly(BackupData data) {
+        if (data == null) return false;
+        int sig = data.signalSamples() == null ? 0 : data.signalSamples().size();
+        int st = data.speedTests() == null ? 0 : data.speedTests().size();
+        return data.events().isEmpty() && data.observations().isEmpty() && data.gaps().isEmpty() && sig == 0 && st == 0;
+    }
+
     public static Preview preview(BackupData data) {
         int stCount = data.speedTests() == null ? 0 : data.speedTests().size();
         int simCount = data.simLabels() == null ? 0 : data.simLabels().size();
+        int sigCount = data.signalSamples() == null ? 0 : data.signalSamples().size();
         return new Preview(data.schemaVersion(), data.appVersion(), data.exportedAtWall(),
                 data.preferences().size(), data.events().size(), data.observations().size(),
-                data.gaps().size(), stCount, simCount);
+                data.gaps().size(), stCount, simCount, sigCount, isSettingsOnly(data));
     }
 
     private static String b64(String value) {

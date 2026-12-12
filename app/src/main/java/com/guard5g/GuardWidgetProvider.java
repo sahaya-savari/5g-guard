@@ -7,6 +7,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.widget.RemoteViews;
+import com.guard5g.analytics.SignalQualityEvaluator;
+import com.guard5g.preferences.GuardPrefs;
 
 public final class GuardWidgetProvider extends AppWidgetProvider {
 
@@ -38,25 +40,33 @@ public final class GuardWidgetProvider extends AppWidgetProvider {
         String freshness = snap.updatedElapsed > 0
                 ? NetworkSnapshot.formatElapsedFreshness(snap.updatedElapsed, nowElapsed)
                 : NetworkSnapshot.formatFreshness(snap.updatedWall, now);
+        var prefs = GuardPrefs.get(context);
+        int todayKey = java.time.LocalDate.now().getDayOfMonth() + java.time.LocalDate.now().getMonthValue() * 100;
+        int fallbacksToday = prefs.getInt("widgetTodayKey", -1) == todayKey ? prefs.getInt("widgetTodayFallbacks", 0) : 0;
+        var sigAssess = SignalQualityEvaluator.evaluate(snap, nowElapsed, 120_000L);
+        String sigPart = sigAssess.quality() != SignalQualityEvaluator.Quality.UNAVAILABLE
+                && sigAssess.quality() != SignalQualityEvaluator.Quality.STALE
+                ? " - " + localizedQuality(context, sigAssess.quality()) : "";
+        String fbPart = fallbacksToday > 0 ? " - " + fallbacksToday + "d" : "";
         if (!running) {
-            headline = "Monitoring stopped";
-            detail = "Tap Start to watch 5G/4G switches";
-            actionLabel = "Start";
+            headline = context.getString(R.string.widget_default_status);
+            detail = context.getString(R.string.widget_default_detail);
+            actionLabel = context.getString(R.string.widget_default_action);
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.START);
         } else if (paused) {
-            headline = "Alerts paused";
-            detail = snap.carrier + " · " + freshness;
-            actionLabel = "Resume";
+            headline = context.getString(R.string.widget_paused_status);
+            detail = snap.carrier + sigPart + " - " + freshness;
+            actionLabel = context.getString(R.string.notif_action_resume);
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.RESUME);
         } else if (stale) {
-            headline = "Status stale";
-            detail = snap.carrier + " · " + freshness;
-            actionLabel = "Pause 1 h";
+            headline = context.getString(R.string.widget_stale_status);
+            detail = snap.carrier + " - " + freshness;
+            actionLabel = context.getString(R.string.notif_action_pause_1h);
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.PAUSE);
         } else {
             headline = snap.radioDetail;
-            detail = snap.carrier + " · " + freshness;
-            actionLabel = "Pause 1 h";
+            detail = snap.carrier + sigPart + fbPart + " - " + freshness;
+            actionLabel = context.getString(R.string.notif_action_pause_1h);
             actionIntent = new Intent(context, GuardService.class).setAction(GuardService.PAUSE);
         }
 
@@ -74,5 +84,16 @@ public final class GuardWidgetProvider extends AppWidgetProvider {
             views.setOnClickPendingIntent(R.id.widget_action, quickAction);
             manager.updateAppWidget(id, views);
         }
+    }
+
+    static String localizedQuality(Context context, SignalQualityEvaluator.Quality q) {
+        return context.getString(switch (q) {
+            case STRONG -> R.string.signal_strong;
+            case GOOD -> R.string.signal_good;
+            case FAIR -> R.string.signal_fair;
+            case WEAK -> R.string.signal_weak;
+            case STALE -> R.string.signal_stale;
+            case UNAVAILABLE -> R.string.signal_unavailable;
+        });
     }
 }

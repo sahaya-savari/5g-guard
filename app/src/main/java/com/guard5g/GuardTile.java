@@ -22,7 +22,7 @@ public final class GuardTile extends TileService {
         Tile tile = getQsTile();
         if (tile == null) return;
         tile.setState(GuardService.running ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
-        tile.setSubtitle(GuardService.running ? "Monitoring" : "Off");
+        tile.setSubtitle(getString(GuardService.running ? R.string.tile_monitoring : R.string.tile_off));
         tile.updateTile();
     }
 

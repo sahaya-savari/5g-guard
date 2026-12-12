@@ -1,13 +1,13 @@
-5G Guard Privacy Policy (v2.0.0)
+5G Guard Privacy Policy (v1.0.1)
 
 1. Local-First Commitments
 5G Guard has no advertisements, no mandatory accounts, no subscriptions, and no analytics or tracking SDKs.
 
 2. Information Stored Locally on Your Device
-- Android-reported 5G/4G connection observations, monitoring gaps, incident timelines, and per-SIM radio labels.
-- Alert profiles, quiet hours, overall and per-app data budgets, theme preferences, and optional user-entered network-mode notes.
-- User-initiated speed-test results (when you run a speed test).
-- Retention is configurable (7, 30, 90 days, or Unlimited; default 30 days). You can export CSVs, create or restore local backups, or delete stored history at any time.
+- Android-reported 5G/4G connection observations, monitoring gaps, incident timelines, per-SIM radio labels, and optional bounded signal history samples (RSRP/RSRQ/SINR/level when enabled).
+- Alert profiles, quiet hours, overall/per-app data budgets, optional local mobile plan allowance configuration, Home layout settings, and optional user-entered network-mode or speed-test notes.
+- User-initiated speed-test results (when you run a speed test) and offline Help/Glossary search history only in memory.
+- Cloud auto-backup is disabled (allowBackup=false); local backups stay solely in files you export or restore (full or Settings-only). Retention is configurable (7, 30, 90 days, or Unlimited; default 30 days). You can export CSVs or delete stored history at any time.
 
 3. Android Permissions & APIs
 - Phone State (READ_PHONE_STATE): Used only while monitoring is active to read Android-reported cellular network type, active data SIM, and supported call suppression.

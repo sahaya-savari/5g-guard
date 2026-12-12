@@ -8,6 +8,7 @@ import android.content.Context;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import com.guard5g.backup.BackupController;
 import com.guard5g.backup.BackupManager;
 import com.guard5g.preferences.GuardPrefs;
 import java.util.List;
@@ -46,7 +47,7 @@ public final class MainActivityInstrumentationTest {
     public void dialogCreatedBeforeShowKeepsValidationListenerAndUsesReadableWeights() {
         Context context = ApplicationProvider.getApplicationContext();
         GuardPrefs.markOnboardingDone(GuardService.settings(context));
-        final android.app.AlertDialog[] created = {null};
+        final androidx.appcompat.app.AlertDialog[] created = {null};
         boolean[] shown = {false};
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
@@ -111,22 +112,91 @@ public final class MainActivityInstrumentationTest {
         prefs.edit().putInt(GuardPrefs.KEY_DROP_SECONDS, 15).commit();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
+                BackupManager.RestoreStorage storage = BackupController.createRestoreStorage(activity, "1.0.1 (1)");
+                var snap = storage.captureLiveSnapshot();
+                assertTrue(storage.persistRecoverySnapshot(snap));
+                assertTrue(storage.setRestoreInProgress(true));
+                prefs.edit().putInt(GuardPrefs.KEY_DROP_SECONDS, 99).commit();
+                var recovered = History.get(activity).runExclusive(() -> BackupManager.recoverInterruptedRestore(storage));
+                assertTrue(recovered.success());
+                org.junit.Assert.assertFalse(storage.isRestoreInProgress());
+                org.junit.Assert.assertNull(storage.loadRecoverySnapshot());
+                assertEquals(15, prefs.getInt(GuardPrefs.KEY_DROP_SECONDS, -1));
+            });
+        }
+    }
+
+    @Test
+    public void localizedWidgetTileAndProviderUriWorkAcrossLocales() {
+        Context context = ApplicationProvider.getApplicationContext();
+        assertEquals("content://" + context.getPackageName() + ".update/" + AppUpdates.ASSET,
+                UpdateApkProvider.apkUri(context).toString());
+        for (String tag : new String[]{"en", "ta", "hi"}) {
+            var cfg = new android.content.res.Configuration(context.getResources().getConfiguration());
+            cfg.setLocale(java.util.Locale.forLanguageTag(tag));
+            Context localized = context.createConfigurationContext(cfg);
+            assertTrue(localized.getString(R.string.tile_monitoring).length() > 0);
+            assertTrue(localized.getString(R.string.widget_paused_status).length() > 0);
+            assertTrue(localized.getString(R.string.notif_fallback_title).length() > 0);
+            assertTrue(localized.getString(R.string.cat_help_explanations).length() > 0);
+            assertTrue(localized.getString(R.string.help_why_monitoring_title).length() > 0);
+        }
+    }
+
+    @Test
+    public void helpCenterAndActivityOverviewRenderWithoutCrash() {
+        Context context = ApplicationProvider.getApplicationContext();
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
                 try {
-                    var m = MainActivity.class.getDeclaredMethod("createRestoreStorage");
-                    m.setAccessible(true);
-                    BackupManager.RestoreStorage storage = (BackupManager.RestoreStorage) m.invoke(activity);
-                    var snap = storage.captureLiveSnapshot();
-                    assertTrue(storage.persistRecoverySnapshot(snap));
-                    assertTrue(storage.setRestoreInProgress(true));
-                    prefs.edit().putInt(GuardPrefs.KEY_DROP_SECONDS, 99).commit();
-                    var recovered = History.get(activity).runExclusive(() -> BackupManager.recoverInterruptedRestore(storage));
-                    assertTrue(recovered.success());
-                    org.junit.Assert.assertFalse(storage.isRestoreInProgress());
-                    org.junit.Assert.assertNull(storage.loadRecoverySnapshot());
-                    assertEquals(15, prefs.getInt(GuardPrefs.KEY_DROP_SECONDS, -1));
-                } catch (ReflectiveOperationException error) {
-                    throw new AssertionError(error);
-                }
+                    var tab = MainActivity.class.getDeclaredField("tab"); tab.setAccessible(true);
+                    var cat = MainActivity.class.getDeclaredField("settingsCategory"); cat.setAccessible(true);
+                    var render = MainActivity.class.getDeclaredMethod("render"); render.setAccessible(true);
+                    tab.setInt(activity, 2);
+                    cat.set(activity, "Help and explanations");
+                    render.invoke(activity);
+                    assertEquals(2, tab.getInt(activity));
+
+                    tab.setInt(activity, 1);
+                    var section = MainActivity.class.getDeclaredField("activitySection"); section.setAccessible(true);
+                    section.setInt(activity, 0);
+                    render.invoke(activity);
+                    assertEquals(1, tab.getInt(activity));
+
+                    var hub = MainActivity.class.getDeclaredMethod("showAllToolsHub");
+                    hub.setAccessible(true);
+                    hub.invoke(activity);
+
+                    var light = com.guard5g.ui.ThemePalette.resolve(activity, GuardPrefs.THEME_LIGHT, false);
+                    var dark = com.guard5g.ui.ThemePalette.resolve(activity, GuardPrefs.THEME_DARK, false);
+                    assertTrue(com.guard5g.ui.ThemePalette.hasReadableContrast(light.onPrimaryContainer, light.primaryContainer));
+                    assertTrue(com.guard5g.ui.ThemePalette.hasReadableContrast(dark.onPrimaryContainer, dark.primaryContainer));
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+            });
+        }
+    }
+
+    @Test
+    public void settingsSearchRendersResultsWithoutDuplicateParentCrash() {
+        Context context = ApplicationProvider.getApplicationContext();
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                try {
+                    var tab = MainActivity.class.getDeclaredField("tab"); tab.setAccessible(true);
+                    var cat = MainActivity.class.getDeclaredField("settingsCategory"); cat.setAccessible(true);
+                    var query = MainActivity.class.getDeclaredField("settingsSearchQuery"); query.setAccessible(true);
+                    var render = MainActivity.class.getDeclaredMethod("render"); render.setAccessible(true);
+                    tab.setInt(activity, 2);
+                    cat.set(activity, "");
+                    query.set(activity, "backup");
+                    render.invoke(activity);
+                    query.set(activity, "zzzz_unmatched");
+                    render.invoke(activity);
+                    query.set(activity, "");
+                    render.invoke(activity);
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
             });
         }
     }

@@ -11,19 +11,28 @@ import java.io.File;
 import java.io.FileNotFoundException;
 
 public final class UpdateApkProvider extends ContentProvider {
-    static final String MIME = "application/vnd.android.package-archive";
+    public static final String MIME = "application/vnd.android.package-archive";
     static final Uri APK_URI = Uri.parse("content://com.guard5g.update/" + AppUpdates.ASSET);
 
+    public static Uri apkUri(android.content.Context context) {
+        if (context == null) return APK_URI;
+        return Uri.parse("content://" + context.getPackageName() + ".update/" + AppUpdates.ASSET);
+    }
+
+    private boolean isAuthorizedUri(Uri uri) {
+        return uri != null && (apkUri(getContext()).equals(uri) || APK_URI.equals(uri));
+    }
+
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri uri) { return APK_URI.equals(uri) ? MIME : null; }
+    @Override public String getType(Uri uri) { return isAuthorizedUri(uri) ? MIME : null; }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        if (!APK_URI.equals(uri) || !"r".equals(mode)) throw new FileNotFoundException();
+        if (!isAuthorizedUri(uri) || !"r".equals(mode)) throw new FileNotFoundException();
         return ParcelFileDescriptor.open(AppUpdates.staged(getContext()), ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
     @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
-        if (!APK_URI.equals(uri)) return null;
+        if (!isAuthorizedUri(uri)) return null;
         File file = AppUpdates.staged(getContext());
         String[] columns = projection == null ? new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE} : projection;
         MatrixCursor cursor = new MatrixCursor(columns, 1);

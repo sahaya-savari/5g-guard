@@ -59,4 +59,41 @@
     <string name="guide_no_saved_note">No saved note yet</string>
     <string name="guide_copy_code">Copy code</string>
     <string name="guide_open_dialer">Open dialer</string>
+
+    <string name="tile_monitoring">Monitoring</string>
+    <string name="tile_off">Off</string>
+    <string name="widget_paused_status">Alerts paused</string>
+    <string name="widget_stale_status">Status stale</string>
+    <string name="notif_fallback_title">Android reports a sustained 4G fallback</string>
+    <string name="notif_fallback_text">Choose a manual Retry 5G guide or stay on 4G.</string>
+    <string name="notif_action_retry_5g">Retry 5G</string>
+    <string name="notif_action_stay_4g">Stay on 4G</string>
+    <string name="notif_roaming_active">Roaming active on %1$s</string>
+    <string name="notif_outage_offline">No internet connection</string>
+    <string name="notif_outage_restored">Internet connection restored</string>
+    <string name="notif_weekly_prefix">Weekly 5G summary: %1$s</string>
+    <string name="notif_app_budget_daily">%1$s daily mobile budget: %2$d%% reached</string>
+    <string name="notif_app_budget_monthly">%1$s monthly mobile budget: %2$d%% reached</string>
+    <string name="notif_daily_budget">Daily mobile budget: %1$d%% reached</string>
+    <string name="notif_monthly_budget">Monthly mobile budget: %1$d%% reached</string>
+    <string name="notif_test_alert">5G Guard test notification</string>
+    <string name="notif_starting">Starting monitoring</string>
+
+    <string name="home_monitor_intro">Get a notification when your phone switches from 5G to 4G for a sustained period.</string>
+    <string name="all_tools_btn">All tools &amp; advanced</string>
+    <string name="open_activity_btn">Open Activity</string>
+    <string name="home_budget_title">Data usage, plan &amp; budgets</string>
+    <string name="home_budget_cta">View usage, plan &amp; forecast</string>
+    <string name="home_caption_active">CURRENT CONNECTION</string>
+    <string name="home_caption_idle">CONNECTION MONITOR</string>
+    <string name="tool_speed_title">Speed test</string>
+    <string name="tool_speed_desc">Measure download &amp; upload speed</string>
+    <string name="tool_5g_title">5G settings</string>
+    <string name="tool_5g_desc">Manual network mode &amp; restore guide</string>
+    <string name="tool_usage_desc">Per-app mobile &amp; Wi-Fi usage</string>
+    <string name="tool_check_desc">Test internet reachability &amp; data calculator</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_change_server">Change server</string>
+    <string name="selector_tap_to_switch">%1$s (tap to switch)</string>
+    <string name="action_resume_monitoring">Resume monitoring</string>
 </resources>

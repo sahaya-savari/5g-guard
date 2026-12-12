@@ -52,6 +52,24 @@ public final class GuardPrefs {
     public static final String KEY_SPEED_TEST_SERVER_URL = "speedTestServerUrl";
     public static final String KEY_SPEED_TEST_SERVER_NAME = "speedTestServerName";
 
+    public static final String KEY_SIGNAL_HISTORY_ENABLED = "signalHistoryEnabled";
+    public static final String KEY_USAGE_INSIGHTS = "usageInsightsEnabled";
+    public static final String KEY_HOME_COMPACT = "homeCompact";
+    public static final String KEY_HOME_SHOW_TODAY = "homeShowToday";
+    public static final String KEY_HOME_SHOW_BUDGET = "homeShowBudget";
+    public static final String KEY_HOME_SHOW_INCIDENTS = "homeShowIncidents";
+    public static final String KEY_BACKUP_REMINDER_DAYS = "backupReminderDays";
+    public static final String KEY_LAST_BACKUP_AT = "lastBackupAt";
+
+    public static final String KEY_PLAN_TYPE = "planType";
+    public static final String KEY_PLAN_NAME = "planName";
+    public static final String KEY_PLAN_VALIDITY_DAYS = "planValidityDays";
+    public static final String KEY_PLAN_START_EPOCH_DAY = "planStartEpochDay";
+    public static final String KEY_PLAN_RESET_HOUR = "planResetHour";
+    public static final String KEY_PLAN_WARN_PERCENT = "planWarnPercent";
+    public static final String KEY_PLAN_SUBSCRIPTION_ID = "planSubId";
+    public static final String KEY_PLAN_NOTES = "planNotes";
+
     private GuardPrefs() { }
 
     public static SharedPreferences get(Context context) {

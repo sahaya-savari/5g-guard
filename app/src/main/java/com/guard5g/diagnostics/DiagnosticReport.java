@@ -18,8 +18,23 @@ public final class DiagnosticReport {
             String activeTransport,
             String alertProfile,
             int retentionDays,
-            int dbSchemaVersion
-    ) { }
+            int dbSchemaVersion,
+            boolean signalHistoryEnabled,
+            boolean mobilePlanConfigured,
+            boolean signalMeasurementsAvailable
+    ) {
+        public Input(
+                String appVersion, int androidSdk, String androidRelease, String deviceModel,
+                boolean includeDeviceModel, boolean phonePermission, boolean notificationsEnabled,
+                boolean dropChannelEnabled, boolean usageAccessEnabled, MonitoringHealth.Report health,
+                String activeTransport, String alertProfile, int retentionDays, int dbSchemaVersion
+        ) {
+            this(appVersion, androidSdk, androidRelease, deviceModel, includeDeviceModel,
+                    phonePermission, notificationsEnabled, dropChannelEnabled, usageAccessEnabled,
+                    health, activeTransport, alertProfile, retentionDays, dbSchemaVersion,
+                    true, false, false);
+        }
+    }
 
     private DiagnosticReport() { }
 
@@ -38,6 +53,9 @@ public final class DiagnosticReport {
         sb.append("Active transport: ").append(input.activeTransport()).append('\n');
         sb.append("Alert profile: ").append(input.alertProfile()).append('\n');
         sb.append("History retention: ").append(input.retentionDays() <= 0 ? "Unlimited" : input.retentionDays() + " days").append('\n');
+        sb.append("Signal history recording: ").append(input.signalHistoryEnabled() ? "On" : "Off").append('\n');
+        sb.append("Radio metrics observed now: ").append(input.signalMeasurementsAvailable() ? "Available" : "Unavailable").append('\n');
+        sb.append("Mobile plan assistant: ").append(input.mobilePlanConfigured() ? "Configured" : "Not configured").append('\n');
         sb.append("Database schema: v").append(input.dbSchemaVersion()).append('\n');
         sb.append("Excluded: phone number, IMSI, IMEI, location, IP address, tokens, app list, personal history.");
         return sb.toString();

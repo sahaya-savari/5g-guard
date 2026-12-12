@@ -9,9 +9,9 @@
 [![Latest Release](https://img.shields.io/github/v/release/sahaya-savari/5g-guard?label=release)](https://github.com/sahaya-savari/5g-guard/releases/latest)
 [![Android CI](https://github.com/sahaya-savari/5g-guard/actions/workflows/android.yml/badge.svg)](https://github.com/sahaya-savari/5g-guard/actions/workflows/android.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Minimum Android](https://img.shields.io/badge/Android-12%2B%20(API%2031)-3ddc84.svg)](https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.1)
+[![Minimum Android](https://img.shields.io/badge/Android-12%2B%20(API%2031)-3ddc84.svg)](https://github.com/sahaya-savari/5g-guard/releases)
 
-[Website](https://sahaya-savari.github.io/5g-guard/) · [Download v2.0.1](https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.1) · [GitHub](https://github.com/sahaya-savari/5g-guard) · [GitLab Mirror](https://gitlab.com/sahaya-savari/5g-guard)
+[Website](https://sahaya-savari.github.io/5g-guard/) · [Releases (v1.0.1 preparing)](https://github.com/sahaya-savari/5g-guard/releases) · [GitHub](https://github.com/sahaya-savari/5g-guard) · [GitLab Mirror](https://gitlab.com/sahaya-savari/5g-guard)
 
 </div>
 
@@ -27,13 +27,13 @@
 
 ## Download
 
-Current published stable release: **[5G Guard v2.0.1 (`versionCode 12`)](https://github.com/sahaya-savari/5g-guard/releases/tag/v2.0.1)** (published 10 December 2026).
+Target next release: **5G Guard v1.0.1 (`versionCode 14`)** (release candidate in local & emulator verification; prior GitHub releases and tags were removed at maintainer request for a clean reset starting at `1.0.1`). Signed binary publication is held until physical-device verification completes.
 
-| Artifact | Purpose | Link | SHA-256 |
+| Artifact | Purpose | Link | Verification |
 | --- | --- | --- | --- |
-| **Signed APK (`5g-guard.apk`)** | Direct installation and in-place updates on Android 12+ (`2,881,670` bytes) | [Download APK](https://github.com/sahaya-savari/5g-guard/releases/download/v2.0.1/5g-guard.apk) | `ee571384fdcc9fb8886d83fdb560f22a1a93bb38b4d92f9347336de9455cc59a` |
-| **Signed AAB (`5g-guard.aab`)** | Store distribution bundle format (`1,136,762` bytes) | [Download AAB](https://github.com/sahaya-savari/5g-guard/releases/download/v2.0.1/5g-guard.aab) | `702a077371f7c8edfcd579c95802427bef7cdd0ad78da734446f48fffbcc7534` |
-| **Checksums (`SHA256SUMS.txt`)** | Verify artifact integrity before installing | [View Checksums](https://github.com/sahaya-savari/5g-guard/releases/download/v2.0.1/SHA256SUMS.txt) | Signing cert (`CN=5G Guard Release`): `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae` |
+| **Signed APK (`5g-guard.apk`)** | Direct installation and compatible upgrades on Android 12+ | [GitHub Releases](https://github.com/sahaya-savari/5g-guard/releases) | Published with `SHA256SUMS.txt` on `v1.0.1` release |
+| **Signed AAB (`5g-guard.aab`)** | Store distribution bundle format | [GitHub Releases](https://github.com/sahaya-savari/5g-guard/releases) | Published with `SHA256SUMS.txt` on `v1.0.1` release |
+| **Signing Certificate** | Expected release signer (`CN=5G Guard Release`) | [Website Download Guide](https://sahaya-savari.github.io/5g-guard/download/) | `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae` |
 
 - **Official Website & Install Guide:** [sahaya-savari.github.io/5g-guard/download/](https://sahaya-savari.github.io/5g-guard/download/)
 - **GitLab Source Mirror:** [gitlab.com/sahaya-savari/5g-guard](https://gitlab.com/sahaya-savari/5g-guard)
@@ -50,28 +50,28 @@ On direct APK builds, **Settings > About and updates > Check for updates** check
 | :---: | :---: | :---: |
 | <img src="website/assets/screenshots/incident-history.webp" width="220" alt="5G Guard dark theme Incident history timeline showing fallback and recovery events"> | <img src="website/assets/screenshots/speed-test.webp" width="220" alt="5G Guard Speed test screen showing payload modes and local speed history"> | <img src="website/assets/screenshots/settings-dark.webp" width="220" alt="5G Guard Settings screen organized by alerts, monitoring, data, appearance, backup, and about"> |
 
-*Note: Showcase screenshots were captured on the `v2.0.0` (`versionCode 11`) UI/UX verification build (there are no UI changes in `v2.0.1`). Production captures on a OnePlus CPH2569 have sensitive identifiers removed; Home and Incident screens marked as Controlled QA Fixtures use synthetic `com.guard5g.qa` data to demonstrate populated states.*
+*Note: Showcase screenshots were captured on the prior UI/UX verification build (matching the current Material layout, prior to incremental Help Center, Signal History, and Plan panels). Production captures on a OnePlus CPH2569 have sensitive identifiers removed; Home and Incident screens marked as Controlled QA Fixtures use synthetic `com.guard5g.qa` data to demonstrate populated states.*
 
 ## Features
 
-- **Network monitoring:** Foreground monitoring of Android-reported `5G SA`, `5G NSA`, `LTE`, and offline transitions with centralized 12-state monitoring health diagnostics, expanded `Network details`, and foreground `RSRP`/`RSRQ`/`SINR` signal and live byte-counter dialogs.
+- **Network monitoring & intelligence:** Foreground monitoring of Android-reported `5G SA`, `5G NSA`, `LTE`, and offline transitions with centralized 12-state monitoring health diagnostics, `NetworkIntelligence` passive transport/validation/captive-portal/DNS inspection, expanded `Network details`, and technology-aware `Strong`/`Good`/`Fair`/`Weak` signal quality assessments.
+- **Signal history & analytics:** Optional bounded SQLite `signal_samples` recording separating `NR-SS`, `NR-CSI`, and `LTE` measurements across `RSRP`, `RSRQ`, and `SINR`, gap-split trend charts, connection transition strip, period-over-period comparisons, fallback/coverage heatmap modes, longest stable 5G session, per-SIM breakdowns, and adaptive explainable suggestions.
 - **Alerts and profiles:** **Sensitive**, **Balanced**, **Minimal**, and **Custom** alert profiles, configurable fallback/recovery delays, quiet hours, snooze, call-state suppression, and opt-in `30 s` outage, roaming, and weekly summary alerts. Notification actions include **Stay on 4G** and **Retry 5G** (manual recovery guide).
-- **Stability analytics:** Observed 5G share, connection distribution charts, fallback frequency/duration, longest stable 5G session, per-SIM observed radio breakdowns, monitoring coverage and gap reasons, and fallback heatmaps.
-- **Incident history:** Expandable grouped fallback and recovery timelines with date and SIM filtering plus RFC 4180 CSV export.
-- **Data usage:** Optional Android Usage Access for combined, mobile, and Wi-Fi usage rankings, search, sorting, foreground/background breakdowns (where supported), custom date ranges, and CSV export.
+- **Incident history:** Expandable grouped fallback and recovery timelines (`Before -> Transition -> After` signal & validation context, lifecycle badge) with date, SIM, and keyword filtering plus RFC 4180 CSV export.
+- **Data usage, plans & forecasting:** Optional Android Usage Access for combined, mobile, and Wi-Fi usage rankings, search, sorting, foreground/background breakdowns (where supported), custom date ranges, local `MobilePlanStore` daily/cycle allowance & validity tracker, statistical `DataForecastEngine` cycle projections, optional `UsageInsightsEngine` notes, and CSV export.
 - **Budgets:** Daily and billing-cycle mobile data budgets plus per-app mobile data budgets with 80% warning and 100% exceeded reminders.
-- **Network tools:** One-tap **Connection check**, **Network mode** shortcut with an honest manual **Safe 5G Only** instructional guide, **Streaming guide**, **Data calculator**, and **Monitoring diagnostics**.
-- **Speed tests:** On-demand LibreSpeed-compatible HTTPS speed testing with **Data saver** (20 MB), **Balanced** (100 MB), and **Full test** (300 MB) payload caps, optional official LibreSpeed directory discovery or custom HTTPS server URL, and local test history.
-- **Backup and restore:** Versioned schema v2 backup format (`5GGUARD-BACKUP-V1` Base64-escaped records, 8 MiB limit) supporting Merge or Replace restore with pre-commit validation, best-effort file-backed rollback recovery, configurable retention (`7`, `30`, `90` days, or `Unlimited`), and privacy-safe diagnostic report previews.
-- **Widgets and Quick Settings:** Pin-ready home-screen widget and Quick Settings tile for glanceable status and toggling monitoring.
+- **Network tools & Offline Help Center:** Structured one-tap **Connection check**, **Network mode** shortcut with an honest manual **Safe 5G Only** instructional guide, **Streaming guide**, **Data calculator**, **Monitoring diagnostics**, live **Settings search**, and a dedicated **Help and explanations** hub ("Why features exist", "Glossary", and "Troubleshoot") in English, Tamil, and Hindi.
+- **Speed tests:** On-demand LibreSpeed-compatible HTTPS testing with **Data saver** (20 MB), **Balanced** (100 MB), and **Full test** (300 MB) payload caps, transport filtering (`All`/`Mobile`/`Wi-Fi`), side-by-side comparison, user notes, and local test history.
+- **Backup and restore:** Versioned schema v3 backup format (`5GGUARD-BACKUP-V1` Base64-escaped records, full or Settings-only export, backup reminders, last-exported tracking, 8 MiB limit) supporting Merge or Replace restore with pre-commit validation, durable private recovery snapshots, selective clear (all vs signal samples only), configurable retention (`7`, `30`, `90` days, or `Unlimited`), and privacy-safe diagnostic report previews.
+- **Widgets and Quick Settings:** Pin-ready home-screen widget (with signal quality & today's fallback count) and Quick Settings tile for glanceable status and toggling monitoring.
 - **Privacy:** Zero ads, zero tracking SDKs, zero mandatory accounts, no VPN service, no root access, and no continuous location tracking.
-- **Themes and languages:** Light, Dark, and System themes with optional Android 12+ Dynamic Color, 200% font-scale responsiveness, landscape support, and English, Tamil (`ta`), and Hindi (`hi`) localization (core UI and safety warnings translated; some technical/diagnostic labels remain English).
+- **Themes and languages:** Light, Dark, and System themes with optional Android 12+ Dynamic Color, customizable Home dashboard cards, 200% font-scale responsiveness, landscape support, and complete English, Tamil (`ta`), and Hindi (`hi`) UI and Help localization.
 
 ## Technical Architecture
 
 - **Native Android Java 17:** Built without external UI or telemetry bloat (`minSdk 31`, `compileSdk 37`, `targetSdk 37`).
-- **Foreground monitoring service:** `GuardService` runs with `FOREGROUND_SERVICE_SPECIAL_USE`, listening to Android telephony (`TelephonyCallback`) and connectivity (`ConnectivityManager.NetworkCallback`) events while enforcing `Policy` state transitions.
-- **Local storage:** SQLite (`History.java`, schema v9) stores observations, grouped incidents, monitoring gaps, SIM labels, and speed-test history with automatic corruption recovery and `BackupManager` restore locking.
+- **Foreground monitoring service:** `GuardService` runs with `FOREGROUND_SERVICE_SPECIAL_USE`, listening to Android telephony (`TelephonyCallback`) and connectivity (`ConnectivityManager.NetworkCallback`) events while enforcing `Policy` state transitions and bounded signal sampling.
+- **Local storage:** SQLite (`History.java`, schema v10) stores observations, grouped incidents with signal/validation context, monitoring gaps, SIM labels, signal history samples, and speed-test history/notes with automatic corruption recovery and `BackupManager` restore locking.
 - **Usage & budgets:** `AppUsageRepository` queries Android's `NetworkStatsManager` per transport and UID, paired with `AppBudgetStore` for overflow-safe budget thresholds.
 - **User-initiated HTTPS tools:** Connection checks (`connectivitycheck.gstatic.com`), GitHub release checks (`AppUpdates`), and LibreSpeed HTTPS tests (`LibreSpeedHttpEngine`) execute only when explicitly triggered by the user.
 
@@ -135,7 +135,7 @@ See [docs/NATIVE_ANDROID.md](docs/NATIVE_ANDROID.md) for SDK environment variabl
 | [`docs/`](docs/) | Architecture, security audits, release checklists, and verification evidence |
 | [`tools/`](tools/) | Website validator, asset generator, and source-export security gate |
 | [`assets/`](assets/) | Source icon artwork and brand assets |
-| [`release-metadata.json`](release-metadata.json) | Single source of truth for published `v2.0.1` release metadata and checksums |
+| [`release-metadata.json`](release-metadata.json) | Single source of truth for `v1.0.1` release candidate / publication metadata and checksums |
 
 ### Contributing, Security & License
 
