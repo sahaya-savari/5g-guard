@@ -302,7 +302,8 @@ def main():
                 finally:
                     cdp.close()
             try:
-                proc.wait(timeout=15)
+                # A memory-constrained Windows host can take tens of seconds to flush Chrome.
+                proc.wait(timeout=90)
             except subprocess.TimeoutExpired:
                 proc.terminate()
                 proc.wait(timeout=10)
