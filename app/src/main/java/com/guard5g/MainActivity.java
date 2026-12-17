@@ -398,6 +398,7 @@ public final class MainActivity extends AppCompatActivity {
         });
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        boolean replacingEditor = getCurrentFocus() instanceof EditText;
         setContentView(root);
         WindowInsetsController controller = getWindow().getInsetsController();
         if (controller != null) {
@@ -422,6 +423,12 @@ public final class MainActivity extends AppCompatActivity {
         ScrollView scroll = new ScrollView(this);
         currentScroll = scroll;
         scroll.setFillViewport(true);
+        // Give the input method a non-editor target when replacing a search form.
+        // Otherwise Tab may reopen the keyboard for a detached editor.
+        if (replacingEditor) {
+            scroll.setFocusableInTouchMode(true);
+            scroll.requestFocus();
+        }
         mainHost.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         page = column();
         if (!reducedMotion) {
