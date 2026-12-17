@@ -222,7 +222,7 @@ public final class MainActivityInstrumentationTest {
         return label;
     }
 
-    private static void clickLabel(MainActivity activity, int id) {
+    static void clickLabel(MainActivity activity, int id) {
         android.view.View view = requireLabel(activity, id);
         while (!view.isClickable() && view.getParent() instanceof android.view.View parent) view = parent;
         assertTrue(view.performClick());
@@ -493,6 +493,17 @@ public final class MainActivityInstrumentationTest {
                             a.onBackPressed();
                             requireLabel(a, R.string.settings_search_hint);
                         }
+                        clickLabel(a, R.string.polish_022);
+                        requireLabel(a, R.string.ux_notes_title);
+                        requireLabel(a, R.string.ux_update_check);
+                        clickLabel(a, R.string.ux_about_app);
+                        requireLabel(a, R.string.ux_privacy_doc);
+                        requireLabel(a, R.string.ux_terms_doc);
+                        requireLabel(a, R.string.ux_notices);
+                        a.onBackPressed();
+                        requireLabel(a, R.string.ux_about_app);
+                        a.onBackPressed();
+                        requireLabel(a, R.string.settings_search_hint);
                         clickLabel(a, R.string.nav_home);
                         requireLabel(a, R.string.ux_tools);
                     });

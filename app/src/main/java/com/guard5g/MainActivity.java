@@ -649,7 +649,7 @@ public final class MainActivity extends AppCompatActivity {
         gap(networkDetailsPanel, 4);
         detailsFreshness = label(networkDetailsPanel, "", 13, muted, false);
         gap(networkDetailsPanel, 8);
-        button(networkDetailsPanel, "Connection details & transport", false,
+        button(networkDetailsPanel, getString(R.string.ux_flow_connection), false,
                 () -> NetworkDialogs.showConnectionInfo(this, currentPalette));
         gap(networkDetailsPanel, 8);
         LinearLayout liveRow = equalHeightRow();
@@ -917,13 +917,13 @@ public final class MainActivity extends AppCompatActivity {
             networkDetailsPanel.setVisibility(networkDetailsExpanded ? View.VISIBLE : View.GONE);
             if (networkDetailsExpanded) {
                 var sigQuality = SignalQualityEvaluator.evaluate(snap, nowElapsed, 120_000L);
-                String qualTag = SignalQualityEvaluator.shortLabel(sigQuality.quality())
+                String qualTag = GuardWidgetProvider.localizedQuality(this, sigQuality.quality())
                         + " (" + NetworkSnapshot.sourceLabel(snap.signalSource, snap.radioDetail) + ")";
-                setTextIfChanged(detailsCarrier, "Carrier & data SIM: " + (running ? snap.carrier : "Unavailable (monitoring off)"));
-                setTextIfChanged(detailsRadio, "Radio detail: " + snap.radioDetail);
-                setTextIfChanged(detailsSignal, "Signal: " + (running ? qualTag + " - " + NetworkSnapshot.formatSignal(snap.rsrpDbm, snap.rsrqDb, snap.sinrDb) : "Unavailable"));
-                setTextIfChanged(detailsRoaming, "Roaming: " + (running ? (snap.roaming ? "Roaming" : "Home network") : "Unavailable"));
-                setTextIfChanged(detailsFreshness, "Callback freshness: " + (running ? NetworkSnapshot.formatDetailedFreshness(snap, nowElapsed) : "Not monitoring"));
+                setTextIfChanged(detailsCarrier, getString(R.string.ux_net_carrier) + " · " + (running ? snap.carrier : getString(R.string.ux_diag_off)));
+                setTextIfChanged(detailsRadio, getString(R.string.ux_net_radio) + " · " + (running ? snap.radioDetail : getString(R.string.ux_unknown)));
+                setTextIfChanged(detailsSignal, getString(R.string.ux_net_signal) + " · " + (running ? qualTag + " - " + NetworkSnapshot.formatSignal(snap.rsrpDbm, snap.rsrqDb, snap.sinrDb) : getString(R.string.ux_unknown)));
+                setTextIfChanged(detailsRoaming, getString(R.string.ux_net_roam) + " · " + (running ? (getString(snap.roaming ? R.string.ux_net_yes : R.string.ux_net_home)) : getString(R.string.ux_unknown)));
+                setTextIfChanged(detailsFreshness, getString(R.string.ux_net_fresh) + " · " + (running ? NetworkSnapshot.formatDetailedFreshness(snap, nowElapsed) : getString(R.string.ux_diag_off)));
             }
         }
     }
@@ -999,12 +999,10 @@ public final class MainActivity extends AppCompatActivity {
 
     private void showConnectionCheck() {
         UiComponents.dialogBuilder(this).setTitle(getString(R.string.polish_042))
-                .setMessage("Endpoint: " + ConnectionCheck.ENDPOINT
-                        + "\nMethod: up to 3 HTTPS HEAD requests\nBody budget: 0 bytes. Connection and header traffic still use data."
-                        + "\nTime budget: 15 seconds. The endpoint can see your IP address.")
+                .setMessage(getString(R.string.ux_flow_check_info, ConnectionCheck.ENDPOINT))
                 .setNegativeButton(getString(R.string.polish_054), null)
-                .setNeutralButton("Speed test", (dialog, which) -> showSpeedTest())
-                .setPositiveButton("Run check", (dialog, which) -> runConnectionCheck())
+                .setNeutralButton(R.string.tool_speed_title, (dialog, which) -> showSpeedTest())
+                .setPositiveButton(getString(R.string.ux_flow_run), (dialog, which) -> runConnectionCheck())
                 .show();
     }
 
@@ -1487,8 +1485,8 @@ public final class MainActivity extends AppCompatActivity {
     private void runConnectionCheck() {
         ConnectionCheck check = new ConnectionCheck();
         currentCheck = check;
-        AlertDialog progress = UiComponents.dialogBuilder(this).setTitle("Checking connection")
-                .setMessage("Sending test requests…").setNegativeButton(getString(R.string.polish_054), (dialog, which) -> {}).create();
+        AlertDialog progress = UiComponents.dialogBuilder(this).setTitle(getString(R.string.ux_flow_checking))
+                .setMessage(getString(R.string.ux_flow_sending)).setNegativeButton(getString(R.string.polish_054), (dialog, which) -> {}).create();
         progress.setOnDismissListener(dialog -> {
             check.cancel();
             if (currentCheck == check) currentCheck = null;
@@ -1497,7 +1495,7 @@ public final class MainActivity extends AppCompatActivity {
         Runnable timeout = () -> {
             if (!progress.isShowing()) return;
             progress.dismiss();
-            UiComponents.dialogBuilder(this).setTitle(getString(R.string.polish_041)).setMessage("The check timed out after 15 seconds.")
+            UiComponents.dialogBuilder(this).setTitle(getString(R.string.polish_041)).setMessage(getString(R.string.ux_flow_timeout))
                     .setPositiveButton(getString(R.string.polish_052), null).show();
         };
         Handler timer = new Handler(Looper.getMainLooper());
@@ -1515,11 +1513,11 @@ public final class MainActivity extends AppCompatActivity {
                 LinearLayout techBox = column();
                 techBox.setVisibility(View.GONE);
                 label(techBox, result.technicalDetails(), 13, muted, false);
-                Button techBtn = button(box, "Technical details", false, () -> {});
+                Button techBtn = button(box, getString(R.string.ux_app_tech), false, () -> {});
                 techBtn.setOnClickListener(v -> {
                     boolean show = techBox.getVisibility() != View.VISIBLE;
                     techBox.setVisibility(show ? View.VISIBLE : View.GONE);
-                    techBtn.setText(show ? "Hide technical details" : "Technical details");
+                    techBtn.setText(show ? getString(R.string.ux_flow_hide) : getString(R.string.ux_app_tech));
                 });
                 box.addView(techBox);
                 UiComponents.dialogBuilder(this).setTitle(getString(R.string.polish_041)).setView(box)
@@ -1537,10 +1535,10 @@ public final class MainActivity extends AppCompatActivity {
             bar.addView(textAction(R.string.ux_back, this::navigateBack));
             label(bar, getString(DETAIL_TITLES[detail]), 20, ink, true).setAccessibilityHeading(true);
         } else {
-        label(page, allActivity ? "All incidents & events" : getString(R.string.activity_title), 28, ink, true).setAccessibilityHeading(true);
+        label(page, allActivity ? getString(R.string.ux_flow_events) : getString(R.string.activity_title), 28, ink, true).setAccessibilityHeading(true);
         gap(page, 12);
         if (allActivity) {
-            button(page, "Back to Activity", false, () -> navigate(() -> allActivity = false));
+            button(page, getString(R.string.ux_flow_return_activity), false, () -> navigate(() -> allActivity = false));
             gap(page, 12);
             buildHistory();
             return;
@@ -1950,7 +1948,7 @@ public final class MainActivity extends AppCompatActivity {
                     restoreLoadedScroll();
                 });
             } catch (RuntimeException error) {
-                showLoadError(body, revision, "Speed-test history unavailable.");
+                showLoadError(body, revision, getString(R.string.ux_net_history_error));
             }
         });
     }
@@ -2638,7 +2636,7 @@ public final class MainActivity extends AppCompatActivity {
                     long measuredSum = 0L;
                     for (var app : filteredApps) measuredSum += app.totalFor(usageTransport);
                     if (!appQuery.isAvailableFor(usageTransport)) {
-                        label(body, "Usage statistics are unavailable for " + usageTransport.name().toLowerCase(java.util.Locale.ROOT) + " on this device or time range.", 14, muted, false);
+                        label(body, getString(R.string.ux_flow_missing), 14, muted, false);
                     } else if (filteredApps.isEmpty()) {
                         label(body, getString(R.string.ux_usage_none), 14, muted, false);
                     } else {
@@ -2706,55 +2704,34 @@ public final class MainActivity extends AppCompatActivity {
                     if (planConfig.type() == MobilePlanStore.PlanType.NONE) {
                         label(body, getString(R.string.empty_plan_title) + " - " + getString(R.string.empty_plan_body), 13, muted, false);
                     } else {
-                        String pLabel = (planConfig.planName().isBlank() ? getString(PLAN_TYPES[planConfig.type().ordinal()]) : planConfig.planName())
-                                + " - Renewal " + planProgress.renewalDate() + " (" + planProgress.remainingDays() + " d left)";
+                        String pLabel = getString(R.string.ux_flow_renew,
+                                planConfig.planName().isBlank() ? getString(PLAN_TYPES[planConfig.type().ordinal()]) : planConfig.planName(),
+                                planProgress.renewalDate(), planProgress.remainingDays());
                         label(body, pLabel, 14, ink, true);
                         if (PlanInput.daily(planConfig.type()) && planProgress.estimatedRemainingDailyBytes() != null) {
-                            label(body, "Est. daily remaining: " + bytes(planProgress.estimatedRemainingDailyBytes()), 13, muted, false);
+                            label(body, getString(R.string.ux_flow_left_day, bytes(planProgress.estimatedRemainingDailyBytes())), 13, muted, false);
                         }
                         if (PlanInput.cycle(planConfig.type()) && planProgress.estimatedRemainingCycleBytes() != null) {
-                            label(body, "Est. cycle remaining: " + bytes(planProgress.estimatedRemainingCycleBytes()), 13, muted, false);
+                            label(body, getString(R.string.ux_flow_left_cycle, bytes(planProgress.estimatedRemainingCycleBytes())), 13, muted, false);
                         }
                         if (planConfig.type() == MobilePlanStore.PlanType.UNLIMITED_5G_DAILY && planProgress.estimatedFallbackBytes() > 0L) {
-                            label(body, "Est. 4G fallback share today: " + bytes(planProgress.estimatedFallbackBytes()) + " (ratio estimate)", 12, muted, false);
+                            label(body, getString(R.string.ux_flow_share_today, bytes(planProgress.estimatedFallbackBytes())), 12, muted, false);
                         }
                     }
                     gap(body, 6);
                     button(body, getString(planConfig.type() == MobilePlanStore.PlanType.NONE ? R.string.plan_title : R.string.ux_plan_edit), false,
                             this::openPlan);
                     gap(body, 14);
-                    label(body, getString(R.string.ux_forecast), 20, ink, true);
-                    label(body, getString(R.string.ux_range, cycleStart, nextReset.minusDays(1)), 14, muted, false);
-                    if (!forecast.sufficientHistory()) {
-                        label(body, getString(R.string.ux_fc_missing), 14, muted, false);
-                    } else {
-                        String used = getString(R.string.ux_fc_used, bytes(forecast.usedBytes()));
-                        String projection = getString(R.string.ux_fc_end, bytes(forecast.estimatedCycleTotalBytes()));
-                        String basis = getString(R.string.ux_basis, forecast.validDaysUsed(),
-                                bytes(Math.round(forecast.dailyAverageBytes())), cycleDaysTotal - elapsedDays);
-                        label(body, used, 16, ink, true);
-                        label(body, projection, 16, ink, true);
-                        body.addView(Charts.forecastChart(this, cycle.cumulative(), forecast.estimatedCycleTotalBytes(),
-                                forecast.limitBytes(), cycleDaysTotal, chartColor(1), chartColor(0), accent, hairline,
-                                used + ". " + projection + ". " + basis, dp(136)));
-                        label(body, getString(R.string.ux_fc_scale, bytes(Math.max(1L, Math.max(forecast.limitBytes(),
-                                forecast.estimatedCycleTotalBytes()))), cycleDaysTotal), 13, muted, false);
-                        label(body, basis, 14, muted, false);
-                        if (forecast.limitBytes() > 0) {
-                            label(body, getString(R.string.ux_fc_limit, bytes(forecast.limitBytes()),
-                                    bytes(forecast.suggestedDailyBytes())), 14, muted, false);
-                            if (forecast.likelyToExceed()) label(body, getString(R.string.ux_fc_over), 16, accent, true);
-                        }
-                    }
+                    renderForecast(body, cycle, cycleStart, nextReset, elapsedDays);
                     for (var ins : insights) {
                         gap(body, 6);
                         label(body, ins.title() + ": " + ins.detail(), 13, muted, false);
                     }
-                    gap(body, 16); label(body, "Budgets - reminders only", 20, ink, true);
-                    budgetProgress(body, "Daily", daily.mobile(), savedBudgetMb(true));
-                    budgetProgress(body, "Monthly", monthly.mobile(), savedBudgetMb(false));
-                    button(body, "Edit overall budgets", false, this::budget);
-                    button(body, "Android data limit", false, () -> systemSettings(Settings.ACTION_DATA_USAGE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS));
+                    gap(body, 16); label(body, getString(R.string.ux_flow_reminders), 20, ink, true);
+                    budgetProgress(body, getString(R.string.ux_flow_daily), daily.mobile(), savedBudgetMb(true));
+                    budgetProgress(body, getString(R.string.ux_flow_monthly), monthly.mobile(), savedBudgetMb(false));
+                    button(body, getString(R.string.ux_flow_edit), false, this::budget);
+                    button(body, getString(R.string.ux_flow_system_limit), false, () -> systemSettings(Settings.ACTION_DATA_USAGE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS));
                     restoreLoadedScroll();
                 });
             } catch (RuntimeException error) { showLoadError(body, revision, "Usage is unavailable. Check Usage Access and try again."); }
@@ -2932,7 +2909,7 @@ public final class MainActivity extends AppCompatActivity {
         if (existing != null && existing.monthlyMb() > 0) monthlyInput.setText(String.format(java.util.Locale.US, "%d", existing.monthlyMb()));
         form.addView(monthlyInput);
         AlertDialog appDialog = UiComponents.showThemed(UiComponents.dialogBuilder(this, currentPalette)
-                .setTitle("Mobile budget for " + app.label())
+                .setTitle(getString(R.string.ux_flow_app_budget, app.label()))
                 .setView(formScroll)
                 .setPositiveButton(getString(R.string.polish_055), null)
                 .setNeutralButton(getString(R.string.polish_056), (d, w) -> {
@@ -2964,6 +2941,35 @@ public final class MainActivity extends AppCompatActivity {
         return prefs.getLong(daily ? "budgetDailyMb" : "budgetMonthlyMb", legacy);
     }
 
+    private void renderForecast(LinearLayout body, DataForecastEngine.Cycle cycle,
+                                java.time.LocalDate cycleStart, java.time.LocalDate nextReset, int elapsedDays) {
+        int cycleDaysTotal = (int) java.time.temporal.ChronoUnit.DAYS.between(cycleStart, nextReset);
+        var forecast = cycle.forecast();
+        label(body, getString(R.string.ux_forecast), 20, ink, true);
+        label(body, getString(R.string.ux_range, cycleStart, nextReset.minusDays(1)), 14, muted, false);
+        if (!forecast.sufficientHistory()) {
+            label(body, getString(R.string.ux_fc_missing), 14, muted, false);
+        } else {
+            String used = getString(R.string.ux_fc_used, Formatters.formatDecimalBytes(forecast.usedBytes()));
+            String projection = getString(R.string.ux_fc_end, Formatters.formatDecimalBytes(forecast.estimatedCycleTotalBytes()));
+            String basis = getString(R.string.ux_basis, forecast.validDaysUsed(),
+                    Formatters.formatDecimalBytes(Math.round(forecast.dailyAverageBytes())), cycleDaysTotal - elapsedDays);
+            label(body, used, 16, ink, true);
+            label(body, projection, 16, ink, true);
+            body.addView(Charts.forecastChart(this, cycle.cumulative(), forecast.estimatedCycleTotalBytes(),
+                    forecast.limitBytes(), cycleDaysTotal, chartColor(1), chartColor(0), accent, hairline,
+                    used + ". " + projection + ". " + basis, dp(136)));
+            label(body, getString(R.string.ux_fc_scale, Formatters.formatDecimalBytes(Math.max(1L, Math.max(forecast.limitBytes(),
+                    forecast.estimatedCycleTotalBytes()))), cycleDaysTotal), 13, muted, false);
+            label(body, basis, 14, muted, false);
+            if (forecast.limitBytes() > 0) {
+                label(body, getString(R.string.ux_fc_limit, Formatters.formatDecimalBytes(forecast.limitBytes()),
+                        Formatters.formatDecimalBytes(forecast.suggestedDailyBytes())), 14, muted, false);
+                if (forecast.likelyToExceed()) label(body, getString(R.string.ux_fc_over), 16, accent, true);
+            }
+        }
+    }
+
     private void budgetProgress(LinearLayout parent, String title, Long used, long limitMb) {
         gap(parent, 12);
         long usedVal = used == null ? -1L : used;
@@ -2985,7 +2991,7 @@ public final class MainActivity extends AppCompatActivity {
     private void addDurationChart(LinearLayout parent, java.util.Map<String, Long> durations) {
         long total = 0;
         for (long value : durations.values()) total += value;
-        if (total == 0) { label(parent, "Not enough observations to draw a chart.", 16, muted, false); return; }
+        if (total == 0) { label(parent, getString(R.string.ux_flow_empty_chart), 16, muted, false); return; }
         int index = 0;
 
         for (String name : ActivityData.CONNECTIONS) {
@@ -3014,7 +3020,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void addUsageChart(LinearLayout parent, java.util.List<Usage.DayReading> days) {
-        if (days.isEmpty()) { label(parent, "No historical usage bins are available.", 14, muted, false); return; }
+        if (days.isEmpty()) { label(parent, getString(R.string.ux_flow_empty_usage), 14, muted, false); return; }
         if (days.size() == 1) {
             var day = days.get(0);
             label(parent, getString(R.string.polish_031), 16, ink, true);
@@ -3113,14 +3119,14 @@ public final class MainActivity extends AppCompatActivity {
 
     private void showUsage(int resetDay) {
         if (!Usage.allowed(this)) {
-            UiComponents.dialogBuilder(this).setTitle("Usage access")
-                    .setMessage("Allow Usage Access to read Android’s mobile and Wi-Fi totals. The figures stay on this device. Return here to refresh.")
-                    .setPositiveButton("Open Usage Access", (d, w) -> systemSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            UiComponents.dialogBuilder(this).setTitle(getString(R.string.ux_flow_access))
+                    .setMessage(getString(R.string.ux_flow_access_body))
+                    .setPositiveButton(getString(R.string.ux_flow_access_action), (d, w) -> systemSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                     .setNegativeButton(getString(R.string.polish_054), null).show();
             return;
         }
         AlertDialog dialog = UiComponents.dialogBuilder(this).setTitle(resetDay == 0 ? getString(R.string.polish_004) : getString(R.string.polish_007))
-                .setMessage("Reading totals…").setPositiveButton(getString(R.string.polish_052), null).show();
+                .setMessage(getString(R.string.ux_flow_reading)).setPositiveButton(getString(R.string.polish_052), null).show();
         io.execute(() -> {
             var reading = Usage.read(this, resetDay, true);
             GuardService.settings(this).edit().putLong("lastUsageRefresh", System.currentTimeMillis()).apply();
@@ -3144,7 +3150,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private String bytes(Long value) {
-        if (value == null) return "Unavailable";
+        if (value == null) return getString(R.string.ux_unknown);
         return android.text.format.Formatter.formatFileSize(this, value);
     }
 
@@ -3240,7 +3246,7 @@ public final class MainActivity extends AppCompatActivity {
         if (manager != null && manager.isRequestPinAppWidgetSupported()) {
             manager.requestPinAppWidget(provider, null, null);
         } else {
-            UiComponents.dialogBuilder(this).setTitle("Add home-screen widget")
+            UiComponents.dialogBuilder(this).setTitle(getString(R.string.ux_flow_widget))
                     .setMessage("Long-press an empty space on your home screen, open Widgets, and add 5G Guard.")
                     .setPositiveButton(getString(R.string.polish_052), null).show();
         }
@@ -3724,7 +3730,7 @@ public final class MainActivity extends AppCompatActivity {
         int[] values = {5, 10, 15};
         int current = GuardService.settings(this).getInt("reminderMinutes", 5);
         int selected = current == 10 ? 1 : current == 15 ? 2 : 0;
-        UiComponents.dialogBuilder(this).setTitle("Fallback reminders")
+        UiComponents.dialogBuilder(this).setTitle(getString(R.string.ux_flow_limits))
                 .setMessage("Reminders repeat only while monitoring reports the same active 4G incident. Stay on 4G suppresses them until stable recovery or a data-SIM change.")
                 .setSingleChoiceItems(options, selected, (dialog, index) -> {
                     GuardService.settings(this).edit().putInt("reminderMinutes", values[index]).apply();
@@ -3738,10 +3744,10 @@ public final class MainActivity extends AppCompatActivity {
     private void alertTiming() {
         var prefs = GuardService.settings(this);
         UiComponents.dialogBuilder(this).setTitle(getString(R.string.polish_048))
-                .setMessage("Drop: " + prefs.getInt("dropSeconds", 5) + " seconds. Recovery: "
-                        + prefs.getInt("recoverySeconds", 10) + " seconds. The connection must stay stable for the full delay.")
-                .setPositiveButton("Drop delay", (d, w) -> pickDelay("dropSeconds", "Drop delay", 5))
-                .setNeutralButton("Recovery delay", (d, w) -> pickDelay("recoverySeconds", "Recovery delay", 10))
+                .setMessage(getString(R.string.ux_flow_timing, prefs.getInt("dropSeconds", 5),
+                        prefs.getInt("recoverySeconds", 10)))
+                .setPositiveButton(getString(R.string.ux_flow_drop), (d, w) -> pickDelay("dropSeconds", getString(R.string.ux_flow_drop), 5))
+                .setNeutralButton(getString(R.string.ux_flow_recover), (d, w) -> pickDelay("recoverySeconds", getString(R.string.ux_flow_recover), 10))
                 .setNegativeButton(getString(R.string.polish_052), null).show();
     }
 
@@ -3749,13 +3755,12 @@ public final class MainActivity extends AppCompatActivity {
         var prefs = GuardService.settings(this);
         int start = prefs.getInt("quietStart", 22 * 60);
         int end = prefs.getInt("quietEnd", 7 * 60);
-        String message = "From: " + formatTime(start) + "\nTo: " + formatTime(end)
-                + "\n\nEligible changes during this window are logged silently when Quiet hours is on.";
-        if (start == end) message += "\n\nFrom and To are equal, so the quiet window is disabled.";
+        String message = getString(R.string.ux_flow_quiet, formatTime(start), formatTime(end));
+        if (start == end) message += "\n\n" + getString(R.string.ux_flow_same);
         UiComponents.dialogBuilder(this).setTitle(getString(R.string.polish_049))
                 .setMessage(message)
-                .setPositiveButton("From time", (d, w) -> pickQuietTime("quietStart", start))
-                .setNeutralButton("To time", (d, w) -> pickQuietTime("quietEnd", end))
+                .setPositiveButton(getString(R.string.ux_flow_start_at), (d, w) -> pickQuietTime("quietStart", start))
+                .setNeutralButton(getString(R.string.ux_flow_end_at), (d, w) -> pickQuietTime("quietEnd", end))
                 .setNegativeButton(getString(R.string.polish_052), null).show();
     }
 
@@ -3786,7 +3791,8 @@ public final class MainActivity extends AppCompatActivity {
     private void pickDelay(String key, String title, int fallback) {
         var prefs = GuardService.settings(this);
         int[] seconds = {3, 5, 10, 15, 30};
-        String[] names = {"3 seconds", "5 seconds", "10 seconds", "15 seconds", "30 seconds"};
+        String[] names = new String[seconds.length];
+        for (int i = 0; i < seconds.length; i++) names[i] = getString(R.string.ux_flow_duration, seconds[i]);
         int current = prefs.getInt(key, fallback);
         int selected = 0;
         for (int i = 0; i < seconds.length; i++) if (seconds[i] == current) selected = i;
@@ -3801,9 +3807,9 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void previewExport() {
-        UiComponents.dialogBuilder(this).setTitle("Export activity")
-                .setMessage("CSV fields\n• Start time (UTC)\n• Event and event type\n• Reported old/new state and subscription (if known)\n• Event source and incident ID (if available)\n• End time and suppression reason (if recorded)\n\nExports up to 200 events from the past 30 days.")
-                .setPositiveButton("Choose file", (d, w) -> startActivityForResult(
+        UiComponents.dialogBuilder(this).setTitle(getString(R.string.ux_flow_export))
+                .setMessage(getString(R.string.ux_flow_export_body))
+                .setPositiveButton(getString(R.string.ux_flow_choose), (d, w) -> startActivityForResult(
                         new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                                 .setType("text/csv").putExtra(Intent.EXTRA_TITLE, "5g-guard-activity.csv"), EXPORT_HISTORY))
                 .setNegativeButton(getString(R.string.polish_054), null).show();
@@ -3990,7 +3996,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void openSource() {
-        UiComponents.dialogBuilder(this).setTitle("Open-source details")
+        UiComponents.dialogBuilder(this).setTitle(getString(R.string.ux_flow_oss))
                 .setMessage("5G Guard project code uses the MIT License. Repository access depends on the host and your account.")
                 .setPositiveButton("MIT license", (d, w) -> document("MIT License", "license.txt"))
                 .setNeutralButton("GitHub", (d, w) -> openLink("https://github.com/sahaya-savari/5g-guard"))
@@ -4006,10 +4012,10 @@ public final class MainActivity extends AppCompatActivity {
 
     private void showBackupExportOptions() {
         UiComponents.showThemed(UiComponents.dialogBuilder(this, currentPalette)
-                .setTitle("Back up local data")
-                .setMessage("Choose a full backup (preferences, plan setup, budgets, signal/activity history, and speed tests) or a lightweight Settings-only export.\n\nNo signing credentials, tokens, or hardware identifiers are included.")
-                .setPositiveButton("Full backup", (d, w) -> startBackupExport())
-                .setNeutralButton("Settings only", (d, w) -> startActivityForResult(
+                .setTitle(getString(R.string.ux_flow_backup))
+                .setMessage(getString(R.string.ux_flow_backup_body))
+                .setPositiveButton(getString(R.string.ux_flow_full), (d, w) -> startBackupExport())
+                .setNeutralButton(getString(R.string.ux_flow_only), (d, w) -> startActivityForResult(
                         new Intent(Intent.ACTION_CREATE_DOCUMENT)
                                 .addCategory(Intent.CATEGORY_OPENABLE)
                                 .setType("text/plain")
@@ -4063,23 +4069,19 @@ public final class MainActivity extends AppCompatActivity {
             var preview = BackupManager.preview(data);
             boolean settingsOnly = BackupManager.isSettingsOnly(data);
             runOnUiThread(() -> UiComponents.dialogBuilder(this)
-                    .setTitle(settingsOnly ? "Restore settings backup?" : "Restore backup?")
-                    .setMessage("Schema v" + preview.schemaVersion() + " from app " + preview.appVersion()
-                            + (settingsOnly ? " (Settings only)" : "") + "\n"
-                            + "Preferences: " + preview.preferenceCount() + "\n"
-                            + "Events: " + preview.eventCount() + "\n"
-                            + "Observations: " + preview.observationCount() + "\n"
-                            + "Gaps: " + preview.gapCount() + " | Signal samples: " + preview.signalSampleCount() + "\n"
-                            + "Speed tests: " + preview.speedTestCount() + " | SIM labels: " + preview.simLabelCount() + "\n\n"
-                            + "Merge keeps existing records and skips duplicates. Replace overwrites current history, budgets, and preferences.")
-                    .setPositiveButton("Merge", (d, w) -> io.execute(() -> applyBackup(data, false)))
-                    .setNeutralButton("Replace", (d, w) -> io.execute(() -> applyBackup(data, true)))
+                    .setTitle(settingsOnly ? getString(R.string.ux_flow_restore_settings) : getString(R.string.ux_flow_restore))
+                    .setMessage(getString(R.string.ux_flow_preview, preview.schemaVersion(), preview.appVersion(),
+                            preview.preferenceCount(), preview.eventCount(), preview.observationCount(), preview.gapCount(),
+                            preview.signalSampleCount(), preview.speedTestCount(), preview.simLabelCount())
+                            + "\n\n" + getString(R.string.ux_flow_restore_warning))
+                    .setPositiveButton(getString(R.string.ux_flow_merge), (d, w) -> io.execute(() -> applyBackup(data, false)))
+                    .setNeutralButton(getString(R.string.ux_flow_replace), (d, w) -> io.execute(() -> applyBackup(data, true)))
                     .setNegativeButton(getString(R.string.polish_054), null)
                     .show());
         } catch (Exception error) {
-            String msg = error.getMessage() == null ? "Invalid backup file." : error.getMessage();
+            String msg = error.getMessage() == null ? getString(R.string.ux_flow_invalid) : error.getMessage();
             runOnUiThread(() -> UiComponents.dialogBuilder(this)
-                    .setTitle("Could not read backup")
+                    .setTitle(getString(R.string.ux_flow_cant_read))
                     .setMessage(msg)
                     .setPositiveButton("OK", null)
                     .show());
@@ -4158,9 +4160,9 @@ public final class MainActivity extends AppCompatActivity {
         box.addView(modelBox);
 
         UiComponents.dialogBuilder(this)
-                .setTitle("Diagnostic report preview")
+                .setTitle(getString(R.string.ux_flow_diagnostic))
                 .setView(box)
-                .setPositiveButton("Share", (d, w) -> {
+                .setPositiveButton(getString(R.string.ux_flow_share), (d, w) -> {
                     Intent share = new Intent(Intent.ACTION_SEND)
                             .setType("text/plain")
                             .putExtra(Intent.EXTRA_SUBJECT, "5G Guard Diagnostic Report")
@@ -4311,7 +4313,7 @@ public final class MainActivity extends AppCompatActivity {
         group.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
     private void pauseOptions() {
-        String[] options = {"30 minutes", "1 hour", "4 hours", "I chose 4G · until I resume"};
+        String[] options = {getString(R.string.ux_flow_pause30), getString(R.string.ux_flow_pause1), getString(R.string.ux_flow_pause4), getString(R.string.ux_flow_pause_manual)};
         long[] minutes = {30, 60, 240};
         UiComponents.dialogBuilder(this).setTitle(getString(R.string.polish_047)).setItems(options, (dialog, index) ->
                 send(GuardService.PAUSE, index == 3 ? Long.MAX_VALUE : System.currentTimeMillis() + minutes[index] * 60000L))

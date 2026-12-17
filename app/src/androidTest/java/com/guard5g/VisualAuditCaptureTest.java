@@ -138,7 +138,16 @@ public final class VisualAuditCaptureTest {
         Thread.sleep(8000);
         capture("qa_dark_delay_selector", a -> call(a, "pickDelay", new Class<?>[]{String.class, String.class, int.class}, "dropSeconds", "Drop delay", 5));
         capture("qa_dark_quiet_time_picker", a -> call(a, "pickQuietTime", new Class<?>[]{String.class, int.class}, "quietStart", 1320));
-        capture("qa_dark_plan_form", a -> call(a, "openPlan"));
+        capture("qa_dark_plan_chooser", a -> call(a, "openPlan"));
+        int[] planTypes = {R.string.ux_plan_none, R.string.ux_plan_5g, R.string.ux_plan_day,
+                R.string.ux_plan_month, R.string.ux_plan_cycle, R.string.ux_plan_free};
+        for (var type : com.guard5g.budget.MobilePlanStore.PlanType.values()) {
+            capture("qa_dark_plan_editor_" + type.id, a -> {
+                MainActivityInstrumentationTest.clickLabel(a, R.string.ux_tools);
+                MainActivityInstrumentationTest.clickLabel(a, R.string.plan_title);
+                MainActivityInstrumentationTest.clickLabel(a, planTypes[type.ordinal()]);
+            });
+        }
         capture("qa_dark_tools", a -> call(a, "showAllToolsHub"));
         capture("qa_dark_privacy", a -> call(a, "document", new Class<?>[]{String.class, String.class}, "Privacy Policy", "privacy.txt"));
         capture("qa_dark_terms", a -> call(a, "document", new Class<?>[]{String.class, String.class}, "Terms and Conditions", "terms.txt"));
@@ -161,7 +170,11 @@ public final class VisualAuditCaptureTest {
             Thread.sleep(1000);
             for (int i = 0; i < 4; i++) {
                 int section = i;
-                capture("qa_200pct_activity_selected_" + i, a -> route(a, 1, section));
+                capture("qa_200pct_activity_selected_" + i, a -> {
+                    route(a, 1, section == 0 ? 1 : 0);
+                    int[] tabs = {R.string.polish_000, R.string.polish_001, R.string.polish_002, R.string.polish_003};
+                    MainActivityInstrumentationTest.clickLabel(a, tabs[section]);
+                });
             }
             capture("qa_200pct_budget", a -> call(a, "budget"));
             capture("qa_200pct_landscape_settings", a -> {
@@ -297,6 +310,35 @@ public final class VisualAuditCaptureTest {
         capture("qa_light_budget", a -> call(a, "budget"));
         capture("qa_light_live_signal", a -> call(a, "showLiveSignal"));
         prefs.edit().putInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_DARK).commit();
+    }
+
+    @Test public void forecastUsesTheSameWindowForCurveAndSummary() throws Exception {
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        var cycle = com.guard5g.analytics.DataForecastEngine.cycle(
+                java.util.Collections.nCopies(11, 750_000_000L), 9_000_000_000L, 20_000, 12, 31);
+        assertTrue(cycle.forecast().estimatedCycleTotalBytes() == 23_250_000_000L);
+        capture("qa_forecast_cycle", a -> {
+            android.widget.LinearLayout content;
+            try {
+                var page = MainActivity.class.getDeclaredField("page");
+                page.setAccessible(true);
+                content = (android.widget.LinearLayout) page.get(a);
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            }
+            content.removeAllViews();
+            var start = java.time.LocalDate.of(2026, 12, 1);
+            call(a, "renderForecast", new Class<?>[]{android.widget.LinearLayout.class,
+                    com.guard5g.analytics.DataForecastEngine.Cycle.class, java.time.LocalDate.class,
+                    java.time.LocalDate.class, int.class}, content, cycle, start, start.plusMonths(1), 12);
+            var chart = content.getChildAt(4);
+            String summary = chart.getContentDescription().toString();
+            assertTrue(summary.contains(com.guard5g.util.Formatters.formatDecimalBytes(9_000_000_000L)));
+            assertTrue(summary.contains(com.guard5g.util.Formatters.formatDecimalBytes(23_250_000_000L)));
+            assertTrue(summary.contains(com.guard5g.util.Formatters.formatDecimalBytes(750_000_000L)));
+            assertTrue(((TextView) content.getChildAt(3)).getText().toString().equals(
+                    a.getString(R.string.ux_fc_end, com.guard5g.util.Formatters.formatDecimalBytes(23_250_000_000L))));
+        });
     }
 
     @Test public void compareRecordedLoopbackValues() throws Exception {

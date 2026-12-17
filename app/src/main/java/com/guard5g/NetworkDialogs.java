@@ -40,27 +40,28 @@ final class NetworkDialogs {
         boolean running = GuardService.running;
         long nowElapsed = SystemClock.elapsedRealtime();
 
-        String body = "Active internet transport\n"
-                + "- Path: " + t.activeTransport() + "\n"
-                + "- Internet capability: " + (t.internetCapability() ? "Yes" : "No") + "\n"
-                + "- Validated by Android: " + (t.validated() ? "Yes" : "No")
-                + (t.captivePortal() ? " (Captive portal sign-in required)" : "") + "\n"
-                + "- Metered: " + (t.metered() ? "Yes" : "No (unmetered)") + "\n"
-                + "- VPN transport indicated: " + (t.vpnDetected() ? "Yes" : "No") + "\n"
-                + "- IPv4 / IPv6: " + (t.ipv4Available() ? "IPv4 yes" : "IPv4 no")
-                + " | " + (t.ipv6Available() ? "IPv6 yes" : "IPv6 no") + "\n"
-                + "- DNS / Private DNS: " + (t.dnsAvailable() ? "Configured" : "None reported")
+        String yes = context.getString(R.string.ux_net_yes);
+        String no = context.getString(R.string.ux_net_no);
+        String unknown = context.getString(R.string.ux_unknown);
+        String body = context.getString(R.string.ux_net_route) + " · "
+                + t.activeTransport().replace("Cellular", context.getString(R.string.ux_mobile))
+                + "\n" + context.getString(R.string.ux_net_cap) + " · " + (t.internetCapability() ? yes : no)
+                + "\n" + context.getString(R.string.ux_net_validated) + " · " + (t.validated() ? yes : no)
+                + (t.captivePortal() ? "\n" + context.getString(R.string.ux_net_portal) : "")
+                + "\n" + context.getString(R.string.ux_net_metered) + " · " + (t.metered() ? yes : no)
+                + "\nVPN · " + (t.vpnDetected() ? yes : no)
+                + "\nIPv4 · " + (t.ipv4Available() ? yes : no) + "    IPv6 · " + (t.ipv6Available() ? yes : no)
+                + "\n" + context.getString(R.string.ux_net_dns) + " · " + (t.dnsAvailable() ? yes : no)
                 + " (" + t.privateDnsStatus() + ")\n\n"
-                + "Cellular radio reported\n"
-                + "- Monitoring: " + (running ? "Active" : "Off") + "\n"
-                + "- Carrier & SIM: " + (running ? snap.carrier : "Unavailable (monitoring off)") + "\n"
-                + "- Radio state: " + snap.radioDetail + "\n"
-                + "- Roaming: " + (running ? (snap.roaming ? "Yes" : "Home network") : "Unavailable") + "\n"
-                + "- Callback freshness: " + (running ? NetworkSnapshot.formatDetailedFreshness(snap, nowElapsed) : "Not monitoring") + "\n\n"
-                + "Note: A phone may report 5G cellular coverage while active internet transfers travel over Wi-Fi or VPN.";
-
+                + context.getString(running ? R.string.ux_diag_on : R.string.ux_diag_off)
+                + "\n" + context.getString(R.string.ux_net_carrier) + " · " + (running ? snap.carrier : unknown)
+                + "\n" + context.getString(R.string.ux_net_radio) + " · " + (running ? snap.radioDetail : unknown)
+                + "\n" + context.getString(R.string.ux_net_roam) + " · " + (running ? (snap.roaming ? yes : no) : unknown)
+                + "\n" + context.getString(R.string.ux_net_fresh) + " · "
+                + (running ? NetworkSnapshot.formatDetailedFreshness(snap, nowElapsed) : unknown)
+                + "\n\n" + context.getString(R.string.ux_net_explain);
         UiComponents.dialogBuilder(context, palette)
-                .setTitle("Connection information")
+                .setTitle(R.string.ux_internet)
                 .setMessage(body)
                 .setPositiveButton(R.string.polish_052, null)
                 .show();
@@ -104,7 +105,7 @@ final class NetworkDialogs {
         }
         box.addView(metricRow);
 
-        TextView summaryView = UiComponents.text(activity, "Reading cellular signal...", 14, palette.ink, false);
+        TextView summaryView = UiComponents.text(activity, activity.getString(R.string.ux_net_reading), 14, palette.ink, false);
         summaryView.setPadding(0, Math.round(10 * d), 0, Math.round(8 * d));
         box.addView(summaryView);
 
@@ -118,15 +119,15 @@ final class NetworkDialogs {
         AlertDialog dialog = UiComponents.dialogBuilder(activity, palette)
                 .setTitle(activity.getString(R.string.polish_039))
                 .setView(scroll)
-                .setPositiveButton("Signal history", (dlg, w) -> {
+                .setPositiveButton(R.string.ux_signals, (dlg, w) -> {
                     stopLiveRef(handlerRef, updateRef);
                     openSignalHistory.run();
                 })
-                .setNeutralButton("Glossary", (dlg, w) -> {
+                .setNeutralButton(R.string.help_tab_glossary, (dlg, w) -> {
                     stopLiveRef(handlerRef, updateRef);
                     openGlossary.run();
                 })
-                .setNegativeButton("Stop", (dlg, w) -> stopLiveRef(handlerRef, updateRef))
+                .setNegativeButton(R.string.notif_action_stop, (dlg, w) -> stopLiveRef(handlerRef, updateRef))
                 .create();
         dialogRef[0] = dialog;
         dialog.setOnDismissListener(ignored -> {
@@ -174,15 +175,17 @@ final class NetworkDialogs {
                 }
             }
             String rangeText = minMax[0] <= minMax[1]
-                    ? "\nSession " + selectedMetric[0].name() + " range: " + minMax[0] + " to " + minMax[1]
+                    ? "\n" + activity.getString(R.string.ux_net_session) + " · " + selectedMetric[0].name()
+                        + " " + minMax[0] + " – " + minMax[1]
                     : "";
-            String body = "Carrier: " + snap.carrier + "\n"
-                    + "Radio: " + snap.radioDetail + " (" + NetworkSnapshot.sourceLabel(snap.signalSource, snap.radioDetail) + ")\n"
-                    + "Quality: " + GuardWidgetProvider.localizedQuality(activity, assess.quality())
-                    + (assess.metricsDisagree() ? " (Power/quality diverge)" : "") + "\n"
-                    + "Current: " + NetworkSnapshot.formatSignal(snap.rsrpDbm, snap.rsrqDb, snap.sinrDb)
+            String body = activity.getString(R.string.ux_net_carrier) + " · " + snap.carrier + "\n"
+                    + activity.getString(R.string.ux_net_radio) + " · " + snap.radioDetail
+                    + " (" + NetworkSnapshot.sourceLabel(snap.signalSource, snap.radioDetail) + ")\n"
+                    + activity.getString(R.string.ux_net_quality) + " · " + GuardWidgetProvider.localizedQuality(activity, assess.quality())
+                    + (assess.metricsDisagree() ? " (" + activity.getString(R.string.ux_net_diff) + ")" : "") + "\n"
+                    + NetworkSnapshot.formatSignal(snap.rsrpDbm, snap.rsrqDb, snap.sinrDb)
                     + rangeText + "\n"
-                    + "Updated: " + NetworkSnapshot.formatFreshness(snap.updatedWall, nowWall);
+                    + activity.getString(R.string.ux_net_fresh) + " · " + NetworkSnapshot.formatFreshness(snap.updatedWall, nowWall);
             summaryView.setText(body);
             noteView.setText(activity.getString(R.string.live_signal_fg_note, assess.detailNote()));
 
@@ -194,7 +197,7 @@ final class NetworkDialogs {
             if (!segs.isEmpty()) {
                 chartSlot.addView(Charts.signalLineChart(activity, segs, selectedMetric[0], fromT, endT,
                         palette.accent, palette.hairline, palette.muted,
-                        "Live " + selectedMetric[0].name() + " trend", Math.round(110 * d), null));
+                        activity.getString(R.string.polish_039) + " · " + selectedMetric[0].name(), Math.round(110 * d), null));
             }
         };
 
@@ -242,23 +245,23 @@ final class NetworkDialogs {
         unitBtn.setStateListAnimator(null);
         box.addView(unitBtn);
 
-        TextView summaryView = UiComponents.text(activity, "Sampling device traffic...", 14, palette.ink, false);
+        TextView summaryView = UiComponents.text(activity, activity.getString(R.string.ux_net_sampling), 14, palette.ink, false);
         summaryView.setPadding(0, Math.round(10 * d), 0, Math.round(8 * d));
         box.addView(summaryView);
 
-        TextView dlLabel = UiComponents.text(activity, "Download trend", 12, palette.muted, true);
+        TextView dlLabel = UiComponents.text(activity, activity.getString(R.string.ux_net_download), 12, palette.muted, true);
         box.addView(dlLabel);
         LinearLayout dlSlot = UiComponents.column(activity);
         box.addView(dlSlot, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView ulLabel = UiComponents.text(activity, "Upload trend", 12, palette.muted, true);
+        TextView ulLabel = UiComponents.text(activity, activity.getString(R.string.ux_net_upload), 12, palette.muted, true);
         ulLabel.setPadding(0, Math.round(8 * d), 0, 0);
         box.addView(ulLabel);
         LinearLayout ulSlot = UiComponents.column(activity);
         box.addView(ulSlot, new LinearLayout.LayoutParams(-1, -2));
 
         TextView noteView = UiComponents.text(activity,
-                "Passive total device interface counters across active transports; this is not an internet speed test.",
+                activity.getString(R.string.ux_net_passive),
                 12, palette.muted, false);
         noteView.setPadding(0, Math.round(8 * d), 0, 0);
         box.addView(noteView);
@@ -266,7 +269,7 @@ final class NetworkDialogs {
         AlertDialog dialog = UiComponents.dialogBuilder(activity, palette)
                 .setTitle(activity.getString(R.string.polish_038))
                 .setView(scroll)
-                .setNegativeButton("Stop", (dlg, w) -> stopLiveRef(handlerRef, updateRef))
+                .setNegativeButton(R.string.notif_action_stop, (dlg, w) -> stopLiveRef(handlerRef, updateRef))
                 .create();
         dialogRef[0] = dialog;
         dialog.setOnDismissListener(ignored -> {
@@ -321,15 +324,17 @@ final class NetworkDialogs {
                     double avgDl = sumMbps[0] / sampleCount[0];
                     double avgUl = sumMbps[1] / sampleCount[0];
                     long sessionSec = Math.max(1L, (now - startElapsed) / 1000L);
+                    String down = activity.getString(R.string.ux_speed_down);
+                    String up = activity.getString(R.string.ux_speed_up);
                     String fmtCur = unitMbps[0]
-                            ? Formatters.formatSpeedMbps(dlMbps) + " down | " + Formatters.formatSpeedMbps(ulMbps) + " up"
-                            : formatMbPerSec(dlBps) + " down | " + formatMbPerSec(ulBps) + " up";
+                            ? Formatters.formatSpeedMbps(dlMbps) + " " + down + " · " + Formatters.formatSpeedMbps(ulMbps) + " " + up
+                            : formatMbPerSec(dlBps) + " " + down + " · " + formatMbPerSec(ulBps) + " " + up;
                     String fmtPeak = unitMbps[0]
-                            ? Formatters.formatSpeedMbps(peakMbps[0]) + " down | " + Formatters.formatSpeedMbps(peakMbps[1]) + " up"
-                            : formatMbPerSec(peakMbps[0] * 125_000.0) + " down | " + formatMbPerSec(peakMbps[1] * 125_000.0) + " up";
+                            ? Formatters.formatSpeedMbps(peakMbps[0]) + " " + down + " · " + Formatters.formatSpeedMbps(peakMbps[1]) + " " + up
+                            : formatMbPerSec(peakMbps[0] * 125_000.0) + " " + down + " · " + formatMbPerSec(peakMbps[1] * 125_000.0) + " " + up;
                     String fmtAvg = unitMbps[0]
-                            ? Formatters.formatSpeedMbps(avgDl) + " down | " + Formatters.formatSpeedMbps(avgUl) + " up"
-                            : formatMbPerSec(avgDl * 125_000.0) + " down | " + formatMbPerSec(avgUl * 125_000.0) + " up";
+                            ? Formatters.formatSpeedMbps(avgDl) + " " + down + " · " + Formatters.formatSpeedMbps(avgUl) + " " + up
+                            : formatMbPerSec(avgDl * 125_000.0) + " " + down + " · " + formatMbPerSec(avgUl * 125_000.0) + " " + up;
 
                     summaryView.setText(activity.getString(R.string.live_traffic_summary,
                             transport.conciseSummary(), fmtCur, fmtPeak, sessionSec, fmtAvg));
@@ -338,9 +343,9 @@ final class NetworkDialogs {
                     ulSlot.removeAllViews();
                     if (dlSamples.size() >= 2) {
                         dlSlot.addView(Charts.sparkline(activity, dlSamples, palette.accent, palette.hairline,
-                                "Download rate sparkline", Math.round(44 * d)));
+                                activity.getString(R.string.ux_net_download), Math.round(44 * d)));
                         ulSlot.addView(Charts.sparkline(activity, ulSamples, Charts.semanticColor(1, palette.dark), palette.hairline,
-                                "Upload rate sparkline", Math.round(44 * d)));
+                                activity.getString(R.string.ux_net_upload), Math.round(44 * d)));
                     }
                 }
                 prevRx[0] = rx;
@@ -368,10 +373,10 @@ final class NetworkDialogs {
         LinearLayout box = UiComponents.column(activity);
         box.setPadding(Math.round(18 * d), Math.round(10 * d), Math.round(18 * d), Math.round(4 * d));
 
-        CheckBox compact = checkRow(activity, palette, "Compact connection summary", prefs.getBoolean(GuardPrefs.KEY_HOME_COMPACT, false));
-        CheckBox showToday = checkRow(activity, palette, "Show Today's connection card", prefs.getBoolean(GuardPrefs.KEY_HOME_SHOW_TODAY, true));
-        CheckBox showBudget = checkRow(activity, palette, "Show Data usage & plan card", prefs.getBoolean(GuardPrefs.KEY_HOME_SHOW_BUDGET, true));
-        CheckBox showRecs = checkRow(activity, palette, "Show optional adaptive tips", true);
+        CheckBox compact = checkRow(activity, palette, activity.getString(R.string.ux_net_compact), prefs.getBoolean(GuardPrefs.KEY_HOME_COMPACT, false));
+        CheckBox showToday = checkRow(activity, palette, activity.getString(R.string.ux_net_today), prefs.getBoolean(GuardPrefs.KEY_HOME_SHOW_TODAY, true));
+        CheckBox showBudget = checkRow(activity, palette, activity.getString(R.string.ux_net_budget), prefs.getBoolean(GuardPrefs.KEY_HOME_SHOW_BUDGET, true));
+        CheckBox showRecs = checkRow(activity, palette, activity.getString(R.string.ux_net_tips), true);
         boolean recOn = prefs.getBoolean("showAdaptiveTips", true);
         showRecs.setChecked(recOn);
 
@@ -380,11 +385,11 @@ final class NetworkDialogs {
         box.addView(showBudget);
         box.addView(showRecs);
         box.addView(UiComponents.text(activity,
-                "Monitoring controls, health checks, and safety warnings stay visible so critical alerts cannot be hidden.",
+                activity.getString(R.string.ux_net_kept),
                 12, palette.muted, false));
 
         UiComponents.dialogBuilder(activity, palette)
-                .setTitle("Home dashboard layout")
+                .setTitle(R.string.ux_net_layout)
                 .setView(box)
                 .setPositiveButton(R.string.polish_055, (dlg, w) -> {
                     prefs.edit()
@@ -395,7 +400,7 @@ final class NetworkDialogs {
                             .apply();
                     onChanged.run();
                 })
-                .setNeutralButton("Reset default", (dlg, w) -> {
+                .setNeutralButton(R.string.ux_net_reset, (dlg, w) -> {
                     prefs.edit()
                             .putBoolean(GuardPrefs.KEY_HOME_COMPACT, false)
                             .putBoolean(GuardPrefs.KEY_HOME_SHOW_TODAY, true)
