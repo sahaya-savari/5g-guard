@@ -188,16 +188,18 @@ def main():
 
     chrome_bin = find_chrome()
     with tempfile.TemporaryDirectory(prefix="5g_guard_web_") as tmp:
-        dbg_port = 9231
+        port_file = Path(tmp) / "DevToolsActivePort"
+        cdp = None
         proc = subprocess.Popen(
-            [chrome_bin, "--headless=new", f"--remote-debugging-port={dbg_port}",
-             f"--user-data-dir={tmp}", "--disable-gpu", "--no-sandbox", "about:blank"],
+            [chrome_bin, "--headless=new", "--remote-debugging-port=0",
+             f"--user-data-dir={tmp}", "--disable-gpu", "about:blank"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         try:
             ws_url = None
-            for _ in range(30):
+            for _ in range(150):
                 try:
+                    dbg_port = int(port_file.read_text().splitlines()[0])
                     targets = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{dbg_port}/json", timeout=1).read())
                     ws_url = next(t["webSocketDebuggerUrl"] for t in targets if t.get("type") == "page")
                     break
@@ -290,11 +292,22 @@ def main():
             ]
             assert not js_errors, f"JS errors: {js_errors}"
             print("CONSOLE_JS_ERRORS: 0")
-            cdp.close()
         finally:
-            proc.terminate()
-            proc.wait(timeout=5)
-            server.shutdown()
+            # Let the isolated test browser flush and release its profile on Windows.
+            if cdp is not None:
+                try:
+                    cdp.call("Browser.close")
+                except (EOFError, OSError):
+                    pass
+                finally:
+                    cdp.close()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.wait(timeout=10)
+            finally:
+                server.shutdown()
 
 
 if __name__ == "__main__":
