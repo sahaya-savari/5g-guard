@@ -164,7 +164,11 @@ def verify_external_links():
 
 def main():
     subprocess.run([sys.executable, str(ROOT / "tools" / "build_website.py")], check=True)
-    verify_external_links()
+    if "--local-only" in sys.argv:
+        print("External repository reachability not tested in local mode")
+    else:
+        verify_external_links()
+    meta = json.loads((ROOT / "release-metadata.json").read_text(encoding="utf-8"))
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(PagesHandler, directory=str(DIST)))
     port = server.server_address[1]
@@ -204,14 +208,24 @@ def main():
             cdp.call("Page.enable")
             cdp.call("Runtime.enable")
 
+            def navigate(route):
+                expected = route.rstrip("/") or "/"
+                navigation = cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}{route}"})
+                assert "errorText" not in navigation, navigation
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    state = cdp.call("Runtime.evaluate", {
+                        "expression": "[location.pathname, document.readyState, !!document.querySelector('main')]",
+                        "returnByValue": True})["result"].get("value")
+                    if state == [expected, "complete", True]:
+                        return
+                    time.sleep(0.1)
+                raise AssertionError(f"Expected a loaded {expected} with main, got {state}")
+
             overflows = []
             broken_imgs = []
             for route in ROUTES:
-                cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}{route}"})
-                time.sleep(0.35)
-                if route != "/":
-                    loc = cdp.call("Runtime.evaluate", {"expression": "location.pathname", "returnByValue": True})["result"]["value"]
-                    assert not loc.endswith("/"), f"clean-url.js did not normalize {route}: {loc}"
+                navigate(route)
                 for w in WIDTHS:
                     cdp.call("Emulation.setDeviceMetricsOverride", {
                         "width": w, "height": 844, "deviceScaleFactor": 1, "mobile": w < 768
@@ -232,22 +246,43 @@ def main():
             print(f"RESPONSIVE_AND_CLEAN_URLS: OK ({len(ROUTES)} routes x {len(WIDTHS)} widths = {len(ROUTES)*len(WIDTHS)} checks)")
 
             # Keyboard Tab -> skip-link focus on /
-            cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
-            time.sleep(0.3)
+            navigate("/")
             cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
             cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
             focused_cls = cdp.call("Runtime.evaluate", {"expression": "document.activeElement ? document.activeElement.className : ''", "returnByValue": True})["result"]["value"]
             assert focused_cls == "skip-link", f"Expected first Tab to focus skip-link, got {focused_cls!r}"
             print("KEYBOARD_SKIP_LINK: OK")
 
-            # Copy SHA-256 button on /download/
-            cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/download/"})
-            time.sleep(0.3)
-            cdp.call("Runtime.evaluate", {"expression": "document.querySelector('[data-copy-target]').click()"})
-            time.sleep(0.1)
-            msg = cdp.call("Runtime.evaluate", {"expression": "document.getElementById('copy-status').textContent", "returnByValue": True})["result"]["value"]
-            assert msg in ("APK SHA-256 copied to clipboard.", "Select and copy the SHA-256 text above.")
-            print(f"COPY_SHA256_INTERACTION: OK ({msg})")
+            # The preparing page exposes the signing certificate, never a candidate APK checksum.
+            navigate("/download/")
+            def evaluate(expression):
+                result = cdp.call("Runtime.evaluate", {"expression": expression, "returnByValue": True})
+                assert "exceptionDetails" not in result, result
+                return result["result"].get("value")
+
+            if meta["releaseStatus"] == "preparing":
+                assert "Preparing Release Candidate" in evaluate("document.body.innerText")
+                links = evaluate("Array.from(document.links, a => a.href)")
+                assert not any("/releases/download/" in url or url.endswith((".apk", ".aab", "SHA256SUMS.txt"))
+                               for url in links), "Unpublished binary link exposed"
+                assert all(meta[key] == meta["releaseUrl"] for key in ("apkUrl", "aabUrl", "checksumsUrl"))
+                assert "Certificate" in evaluate("document.querySelector('[data-copy-target]').innerText")
+                expected = meta["certSha256"]
+                print("PREPARING: no binary links, certificate fingerprint only")
+            else:
+                expected = meta["apkSha256"]
+            value = evaluate("document.getElementById(document.querySelector('[data-copy-target]').dataset.copyTarget).textContent")
+            assert value.strip().lower() == expected.lower()
+            evaluate("document.querySelector('[data-copy-target]').click()")
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                msg = evaluate("document.getElementById('copy-status').textContent")
+                if msg:
+                    break
+                time.sleep(0.05)
+            assert msg in ("SHA-256 copied to clipboard.", "APK SHA-256 copied to clipboard.",
+                           "Select and copy the SHA-256 text above."), msg
+            print(f"COPY_SHA256_INTERACTION: {msg}")
 
             js_errors = [
                 e for e in cdp.events

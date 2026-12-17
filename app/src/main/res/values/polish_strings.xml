@@ -10,7 +10,6 @@
   <string name="polish_008">Custom</string>
   <string name="polish_009">Combined</string>
   <string name="polish_010">Mobile</string>
-  <string name="polish_011">Essential shortcuts</string>
   <string name="polish_012">App usage &amp; budgets</string>
   <string name="polish_013">Network mode &amp; 5G guide</string>
   <string name="polish_014">Connection &amp; data tools</string>
@@ -22,14 +21,9 @@
   <string name="polish_020">Appearance and accessibility</string>
   <string name="polish_021">History, backup and privacy</string>
   <string name="polish_022">About and updates</string>
-  <string name="polish_023">Show network details</string>
   <string name="polish_024">Hide network details</string>
   <string name="polish_025">Show chart details</string>
   <string name="polish_026">Hide chart details</string>
-  <string name="polish_027">Stability summary</string>
-  <string name="polish_028">Observed</string>
-  <string name="polish_029">5G share</string>
-  <string name="polish_030">Monitoring gaps (not observed time)</string>
   <string name="polish_031">Transport comparison</string>
   <string name="polish_032">Reported by Android</string>
   <string name="polish_033">Sort applications</string>

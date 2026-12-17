@@ -7,7 +7,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.guard5g.R;
-import java.util.Locale;
 
 /** Reusable informational and calculator dialogs extracted from MainActivity. */
 public final class DialogHelper {
@@ -50,49 +49,75 @@ public final class DialogHelper {
                 .show();
     }
 
-    public static void showDataCalculator(Context context, int ink, int muted, int padPx) {
-        LinearLayout box = UiComponents.column(context);
-        box.setPadding(padPx, padPx / 2, padPx, padPx / 4);
-        EditText bitrate = new EditText(context);
-        bitrate.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        bitrate.setHint(context.getString(R.string.calc_bitrate_hint));
-        box.addView(bitrate);
+    private static EditText numberField(LinearLayout form, int text, int ink) {
+        Context context = form.getContext();
+        TextView label = UiComponents.text(context, context.getString(text), 14, ink, true);
+        EditText input = new EditText(context);
+        input.setId(android.view.View.generateViewId());
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setMinHeight(Math.round(48 * context.getResources().getDisplayMetrics().density));
+        label.setLabelFor(input.getId());
+        form.addView(label);
+        form.addView(input);
+        return input;
+    }
 
-        EditText budget = new EditText(context);
-        budget.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        budget.setHint(context.getString(R.string.calc_budget_hint));
-        box.addView(budget);
-
-        TextView result = UiComponents.text(context, context.getString(R.string.calculate_to_update), 14, muted, false);
-        box.addView(result);
-
-        AlertDialog dialog = UiComponents.dialogBuilder(context)
-                .setTitle(R.string.calc_title)
-                .setView(box)
-                .setPositiveButton(R.string.calc_action, null)
-                .setNegativeButton(R.string.action_done, null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+    public static AlertDialog showDataCalculator(Context context, int ink, int muted, int padPx) {
+        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        LinearLayout form = UiComponents.column(context);
+        scroll.addView(form);
+        form.setPadding(padPx, padPx / 2, padPx, padPx / 4);
+        EditText bitrate = numberField(form, R.string.calc_bitrate_hint, ink);
+        bitrate.setText("5");
+        EditText allowance = numberField(form, R.string.calc_budget_hint, ink);
+        TextView result = UiComponents.text(context, context.getString(R.string.streaming_estimate, 2.25), 14, muted, false);
+        result.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        form.addView(result);
+        android.text.TextWatcher clearEstimate = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            public void onTextChanged(CharSequence value, int start, int before, int count) { result.setText(R.string.calculate_to_update); }
+            public void afterTextChanged(android.text.Editable value) { }
+        };
+        bitrate.addTextChangedListener(clearEstimate); allowance.addTextChangedListener(clearEstimate);
+        AlertDialog dialog = UiComponents.dialogBuilder(context).setTitle(R.string.calc_title).setView(scroll)
+                .setPositiveButton(R.string.calc_action, null).setNegativeButton(R.string.action_done, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            result.setText(R.string.enter_valid_estimate);
+            bitrate.setError(null);
+            allowance.setError(null);
+            double mbps;
             try {
-                double mbps = Double.parseDouble(bitrate.getText().toString().trim());
-                if (mbps <= 0) throw new NumberFormatException();
-                double gbPerHour = (mbps * 3600.0) / 8000.0;
-                String bText = budget.getText().toString().trim();
-                if (!bText.isEmpty()) {
-                    double availGb = Double.parseDouble(bText);
-                    if (availGb <= 0) throw new NumberFormatException();
-                    double hours = availGb / gbPerHour;
-                    result.setText(String.format(Locale.getDefault(),
-                            context.getString(R.string.streaming_estimate_with_remaining), gbPerHour, hours));
-                } else {
-                    result.setText(String.format(Locale.getDefault(),
-                            context.getString(R.string.streaming_estimate), gbPerHour));
+                mbps = Double.parseDouble(bitrate.getText().toString());
+            } catch (NumberFormatException error) {
+                bitrate.setError(context.getString(R.string.ux_calc_rate_error));
+                return;
+            }
+            if (!Double.isFinite(mbps) || mbps <= 0 || mbps > 1000) {
+                bitrate.setError(context.getString(R.string.ux_calc_rate_error));
+                return;
+            }
+            String allowanceText = allowance.getText().toString().trim();
+            Double remaining = null;
+            if (!allowanceText.isEmpty()) {
+                try {
+                    remaining = Double.parseDouble(allowanceText);
+                } catch (NumberFormatException error) {
+                    allowance.setError(context.getString(R.string.ux_calc_data_error));
+                    return;
                 }
-                result.setTextColor(ink);
-            } catch (NumberFormatException err) {
-                result.setText(R.string.enter_valid_estimate);
+                if (!Double.isFinite(remaining) || remaining < 0 || remaining > 1000000) {
+                    allowance.setError(context.getString(R.string.ux_calc_data_error));
+                    return;
+                }
+            }
+            double perHour = mbps * 0.45;
+            if (remaining == null) {
+                result.setText(context.getString(R.string.streaming_estimate, perHour));
+            } else {
+                result.setText(context.getString(R.string.streaming_estimate_with_remaining, perHour, remaining / perHour));
             }
         }));
         dialog.show();
+        return dialog;
     }
 }

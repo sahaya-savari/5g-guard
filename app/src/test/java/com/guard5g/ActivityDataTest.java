@@ -79,4 +79,22 @@ public class ActivityDataTest {
         assertEquals("Stay on 4G selected · Recovered to 5G",
                 ActivityData.incidentOutcome(fallback, List.of(fallback, stay, rec)));
     }
+
+    @Test public void matchingARecoveryPreservesTheWholeIncident() {
+        var start = new History.Entry(100, "Switched", null, null, "fallback_alert",
+                "5G", "4G", 42, "Android", "fixture");
+        var end = new History.Entry(200, "மீட்பு", null, null, "recovery_alert",
+                "4G", "5G", 42, "Android", "fixture");
+        var groups = com.guard5g.history.IncidentGroup.group(List.of(end, start));
+        assertEquals(1, groups.size());
+        var steps = groups.get(0).timeline;
+        assertTrue(ActivityData.matchesIncident(steps, 1, "  மீட்பு "));
+        assertTrue(ActivityData.matchesIncident(steps, 1, "42"));
+        assertTrue(ActivityData.matchesIncident(steps, 1, "बदला", value -> "4G पर बदला"));
+        assertFalse(ActivityData.matchesIncident(steps, 2, "बदला", value -> "4G पर बदला"));
+        assertTrue(ActivityData.matchesIncident(steps, 1, "swITCHed"));
+        assertFalse(ActivityData.matchesIncident(steps, 2, "switched"));
+        assertFalse(ActivityData.matchesIncident(steps, 0, "zzzz"));
+        assertEquals(List.of(start, end), steps);
+    }
 }

@@ -3,7 +3,6 @@
     <string name="cat_help_summary">हर सुविधा क्यों है, शब्दावली और समाधान</string>
     <string name="settings_search_hint">सेटिंग्स खोजें</string>
     <string name="settings_search_empty">कोई मिलती-जुलती सेटिंग या सहायता विषय नहीं मिला।</string>
-    <string name="help_search_hint">सहायता विषय फ़िल्टर करें (जैसे backup, 5G, battery)…</string>
     <string name="help_tab_why">सुविधाएं क्यों हैं</string>
     <string name="help_tab_glossary">शब्दावली</string>
     <string name="help_tab_troubleshoot">समस्या समाधान</string>
@@ -81,7 +80,7 @@
     <string name="empty_signal_title">अभी कोई सिग्नल इतिहास नहीं है</string>
     <string name="empty_signal_body">RSRP/RSRQ/SINR ग्राफ़ देखने के लिए मॉनिटरिंग शुरू करें और मोबाइल डेटा चालू रखें।</string>
     <string name="empty_incidents_title">इस दृश्य में कोई घटना नहीं है</string>
-    <string name="empty_incidents_body">इसका अर्थ स्थिर 5G कवरेज या बिना मॉनिटर किया गया समय हो सकता है।</string>
+    <string name="empty_incidents_body">लंबे समय तक 5G से बदलाव दर्ज नहीं हुआ। निगरानी में अंतराल के लिए अवलोकन देखें।</string>
     <string name="empty_speed_title">कोई स्पीड टेस्ट सहेजा नहीं गया</string>
     <string name="empty_speed_body">स्पीड टेस्ट केवल आपके शुरू करने पर ही चलते हैं। Data saver (20 MB तक) आज़माएँ।</string>
     <string name="empty_plan_title">कोई मोबाइल प्लान सेट नहीं है</string>
@@ -94,6 +93,5 @@
     <string name="live_traffic_reset">%1$s\nस्लीप या नेटवर्क बदलाव के कारण काउंटर रीसेट हुए।</string>
     <string name="live_traffic_summary">सक्रिय पथ: %1$s\nवर्तमान: %2$s\nअधिकतम: %3$s\nऔसत (%4$d से): %5$s</string>
     <string name="plan_type_label">प्लान प्रकार: %1$s</string>
-    <string name="help_topic_state">%1$s %2$s</string>
     <string name="signal_tap_sample">%1$s - %2$s: %3$d%4$s</string>
 </resources>

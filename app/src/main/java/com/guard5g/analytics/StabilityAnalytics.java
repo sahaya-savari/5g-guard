@@ -56,7 +56,7 @@ public final class StabilityAnalytics {
         int[] fallbacksByHour = new int[24];
 
         for (History.Entry e : entries) {
-            if (e.time() < from || e.time() > until) continue;
+            if (e.time() < from || e.time() >= until) continue;
             if ("fallback_alert".equals(e.eventType())) {
                 fallbacks++;
                 int hour = Instant.ofEpochMilli(e.time()).atZone(zone).getHour();

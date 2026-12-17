@@ -10,7 +10,6 @@
   <string name="polish_008">कस्टम</string>
   <string name="polish_009">कुल</string>
   <string name="polish_010">मोबाइल</string>
-  <string name="polish_011">ज़रूरी शॉर्टकट</string>
   <string name="polish_012">ऐप उपयोग और बजट</string>
   <string name="polish_013">नेटवर्क मोड और 5G गाइड</string>
   <string name="polish_014">कनेक्शन और डेटा टूल</string>
@@ -22,14 +21,9 @@
   <string name="polish_020">दिखावट और सुलभता</string>
   <string name="polish_021">इतिहास, बैकअप और गोपनीयता</string>
   <string name="polish_022">परिचय और अपडेट</string>
-  <string name="polish_023">नेटवर्क विवरण दिखाएँ</string>
   <string name="polish_024">नेटवर्क विवरण छिपाएँ</string>
   <string name="polish_025">चार्ट विवरण दिखाएँ</string>
   <string name="polish_026">चार्ट विवरण छिपाएँ</string>
-  <string name="polish_027">स्थिरता सारांश</string>
-  <string name="polish_028">निगरानी का समय</string>
-  <string name="polish_029">5G हिस्सा</string>
-  <string name="polish_030">निगरानी में अंतराल</string>
   <string name="polish_031">कनेक्शन प्रकार की तुलना</string>
   <string name="polish_032">Android द्वारा रिपोर्ट किया गया</string>
   <string name="polish_033">ऐप क्रमबद्ध करें</string>

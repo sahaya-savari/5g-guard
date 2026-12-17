@@ -36,14 +36,24 @@ public final class HelpCenter {
         int minTouch = Math.round(48 * d);
 
         EditText search = new EditText(context);
-        search.setHint(context.getString(R.string.help_search_hint));
+        search.setHint(context.getString(R.string.ux_help_search));
         search.setText(queryHolder[0]);
         search.setTextColor(palette.ink);
         search.setHintTextColor(palette.muted);
         search.setBackgroundTintList(ColorStateList.valueOf(palette.accent));
         search.setMinimumHeight(minTouch);
         search.setSingleLine(true);
-        page.addView(search, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout searchRow = new LinearLayout(context);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
+        android.widget.ImageButton clear = new android.widget.ImageButton(context);
+        clear.setImageResource(android.R.drawable.ic_menu_close_clear_cancel);
+        clear.setImageTintList(ColorStateList.valueOf(palette.accent));
+        clear.setBackgroundColor(Color.TRANSPARENT);
+        clear.setContentDescription(context.getString(R.string.action_clear_search));
+        clear.setOnClickListener(v -> { search.setText(""); search.requestFocus(); });
+        searchRow.addView(clear, new LinearLayout.LayoutParams(minTouch, minTouch));
+        page.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
 
         View spacer = new View(context);
         page.addView(spacer, new LinearLayout.LayoutParams(1, dp8));
@@ -64,30 +74,32 @@ public final class HelpCenter {
 
         Runnable populate = () -> {
             listHost.removeAllViews();
-            String q = queryHolder[0] == null ? "" : queryHolder[0].trim();
+            String q = SettingsSearchRegistry.normalize(queryHolder[0]);
+            clear.setVisibility(queryHolder[0].isEmpty() ? View.GONE : View.VISIBLE);
+            tabRow.setVisibility(q.isEmpty() ? View.VISIBLE : View.GONE);
             // When user searches, search across ALL Help categories so answers are never hidden in another tab.
             HelpTopicRegistry.Category activeCat = q.isEmpty() ? cats[Math.max(0, Math.min(2, sectionHolder[0]))] : null;
             List<HelpTopicRegistry.Topic> filtered = HelpTopicRegistry.filter(
                     HelpTopicRegistry.all(), activeCat, q, context::getString);
             if (filtered.isEmpty()) {
-                TextView empty = UiComponents.text(context, context.getString(R.string.settings_search_empty), 14, palette.muted, false);
+                TextView empty = UiComponents.text(context, context.getString(R.string.ux_help_empty), 14, palette.muted, false);
                 empty.setPadding(0, dp12, 0, dp12);
                 listHost.addView(empty);
                 return;
             }
             for (HelpTopicRegistry.Topic topic : filtered) {
                 LinearLayout card = UiComponents.column(context);
-                card.setBackground(UiComponents.surface(context, palette.surface));
-                card.setPadding(dp16, dp12, dp16, dp12);
 
-                boolean expanded = expandedIds.contains(topic.id()) || !q.isEmpty();
+                card.setPadding(dp8, dp8, dp8, dp8);
+
+                boolean expanded = expandedIds.contains(topic.id());
                 LinearLayout header = new LinearLayout(context);
                 header.setOrientation(LinearLayout.VERTICAL);
                 header.setMinimumHeight(minTouch);
                 header.setClickable(true);
                 header.setFocusable(true);
 
-                String titleText = context.getString(topic.titleRes()) + (expanded ? " [-]" : " [+]");
+                String titleText = context.getString(topic.titleRes());
                 TextView titleView = UiComponents.text(context, titleText, 16, palette.ink, true);
                 titleView.setAccessibilityHeading(true);
                 header.addView(titleView);
@@ -107,8 +119,24 @@ public final class HelpCenter {
 
                 if (topic.action() != HelpTopicRegistry.Action.NONE) {
                     Button jump = new Button(context);
-                    jump.setText(R.string.help_open_tool);
-                    jump.setContentDescription(topic.actionLabelEn());
+                    jump.setText(switch (topic.action()) {
+                        case MONITORING -> R.string.polish_015;
+                        case BACKUP_PRIVACY -> R.string.polish_021;
+                        case PLAN_DATA -> R.string.polish_019;
+                        case MOBILE_PLAN -> R.string.plan_title;
+                        case PROFILES -> R.string.polish_017;
+                        case SIGNAL_HISTORY -> R.string.ux_signals;
+                        case SPEED_TEST -> R.string.speedtest_title;
+                        case NETWORK_MODE -> R.string.ux_network_guide;
+                        case WIDGET_PIN -> R.string.ux_widget;
+                        case LIVE_SIGNAL -> R.string.polish_039;
+                        case LIVE_TRAFFIC -> R.string.polish_038;
+                        case DIAGNOSTICS -> R.string.polish_040;
+                        case BATTERY_SETTINGS -> R.string.ux_battery;
+                        case ONBOARDING -> R.string.ux_guide;
+                        case ABOUT -> R.string.polish_022;
+                        default -> R.string.help_open_tool;
+                    });
                     jump.setAllCaps(false);
                     jump.setMinimumHeight(minTouch);
                     jump.setTextColor(palette.onAccent);
@@ -124,21 +152,32 @@ public final class HelpCenter {
                     detailBox.addView(jump, jlp);
                 }
 
-                header.setContentDescription(context.getString(topic.titleRes()) + ". " + (expanded ? "Expanded" : "Collapsed"));
+                Runnable updateHeader = () -> {
+                    boolean open = detailBox.getVisibility() == View.VISIBLE;
+                    header.setStateDescription(context.getString(open ? R.string.ux_expanded : R.string.ux_collapsed));
+                    var arrow = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_chevron).mutate();
+                    arrow.setTint(palette.accent);
+                    var rotated = new android.graphics.drawable.RotateDrawable();
+                    rotated.setDrawable(arrow);
+                    rotated.setFromDegrees(open ? -90f : 90f);
+                    rotated.setToDegrees(open ? -90f : 90f);
+                    rotated.setLevel(1);
+                    titleView.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, rotated, null);
+                };
+                updateHeader.run();
                 header.setOnClickListener(v -> {
                     boolean nowOpen = detailBox.getVisibility() != View.VISIBLE;
                     if (nowOpen) expandedIds.add(topic.id());
                     else expandedIds.remove(topic.id());
                     detailBox.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
-                    titleView.setText(context.getString(R.string.help_topic_state, context.getString(topic.titleRes()), nowOpen ? "[-]" : "[+]"));
-                    header.setContentDescription(context.getString(topic.titleRes()) + ". " + (nowOpen ? "Expanded" : "Collapsed"));
+                    updateHeader.run();
                 });
 
                 card.addView(header);
                 card.addView(detailBox);
 
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
-                clp.bottomMargin = dp12;
+                clp.bottomMargin = dp8;
                 listHost.addView(card, clp);
             }
         };
@@ -149,6 +188,7 @@ public final class HelpCenter {
                 boolean active = sectionHolder[0] == i;
                 Button btn = tabBtns[i];
                 if (btn == null) continue;
+                btn.setSelected(active);
                 btn.setTextColor(active ? palette.onAccent : palette.ink);
                 btn.setTypeface(UiComponents.typeface(active, false));
                 GradientDrawable bg = new GradientDrawable();
@@ -165,7 +205,7 @@ public final class HelpCenter {
             btn.setText(tabLabels[i]);
             btn.setAllCaps(false);
             btn.setSingleLine(false);
-            btn.setMaxLines(2);
+            btn.setMinimumWidth(minTouch);
             btn.setGravity(Gravity.CENTER);
             btn.setMinimumHeight(minTouch);
             btn.setTextSize(13);
@@ -176,15 +216,19 @@ public final class HelpCenter {
                 queryHolder[0] = "";
                 search.setText("");
                 updateTabButtons.run();
-                populate.run();
             });
             tabBtns[i] = btn;
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, -1, 1f);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2, 1f);
             if (i < tabLabels.length - 1) blp.setMarginEnd(Math.round(6 * d));
             tabRow.addView(btn, blp);
         }
         updateTabButtons.run();
-        page.addView(tabRow, new LinearLayout.LayoutParams(-1, -2));
+        android.widget.HorizontalScrollView tabs = new android.widget.HorizontalScrollView(context);
+        tabs.setFillViewport(true);
+        tabs.setScrollbarFadingEnabled(false);
+        tabs.addView(tabRow);
+        page.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
+        tabs.post(() -> tabs.scrollTo(Math.max(0, tabBtns[sectionHolder[0]].getLeft() - dp8), 0));
 
         View spacer2 = new View(context);
         page.addView(spacer2, new LinearLayout.LayoutParams(1, dp12));

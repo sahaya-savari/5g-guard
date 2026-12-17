@@ -44,6 +44,10 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
 
     private final Clock clock;
     private final ConnectionOpener customOpener;
+    public static final class RouteChangedException extends IOException {
+        RouteChangedException(Throwable cause) { super("Active network changed during the test.", cause); }
+    }
+
     private volatile boolean cancelled;
     private volatile boolean routeChanged;
     private volatile boolean timedOut;
@@ -66,6 +70,11 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
     @Override
     public void cancel() {
         cancelled = true;
+        disconnectActive();
+    }
+
+    void onRouteChanged() {
+        routeChanged = true;
         disconnectActive();
     }
 
@@ -166,10 +175,7 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
                 @Override public void onLost(Network lost) {
                     if (network.equals(lost)) onRouteChanged();
                 }
-                private void onRouteChanged() {
-                    routeChanged = true;
-                    disconnectActive();
-                }
+
             };
             connectivity.registerDefaultNetworkCallback(watcher);
         }
@@ -198,7 +204,7 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
         }, Math.max(1L, overallTimeoutMs), TimeUnit.MILLISECONDS);
         try {
             listener.onProgress(new Progress(Phase.LATENCY, 0.0, 0L, 5));
-            List<Double> chronologicalRtts = measureLatency(network, baseUrl + resolvedPing, overallDeadline);
+            List<Double> chronologicalRtts = measureLatency(network, baseUrl + resolvedPing, overallDeadline, listener);
             checkState(connectivity, network, overallDeadline);
             double jitter = computeJitterMs(chronologicalRtts);
             double medianLatency = computeMedianMs(chronologicalRtts);
@@ -243,14 +249,18 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
             );
         } catch (java.io.EOFException eof) {
             if (cancelled) throw new IOException("Speed test cancelled.", eof);
-            if (routeChanged) throw new IOException("Active network changed during the test.", eof);
+            if (routeChanged) throw new RouteChangedException(eof);
             throw new IOException("The speed-test server closed the connection unexpectedly. Retry or change server.", eof);
         } catch (IOException error) {
             if (cancelled) throw new IOException("Speed test cancelled.", error);
-            if (routeChanged) throw new IOException("Active network changed during the test.", error);
+            if (routeChanged) throw new RouteChangedException(error);
             if (timedOut || clock.elapsedMs() > overallDeadline) {
                 throw new IOException("Speed test exceeded maximum execution time.", error);
             }
+            String reason = error.getMessage();
+            if (reason != null && (reason.toLowerCase(java.util.Locale.ROOT).contains("premature eof")
+                    || reason.toLowerCase(java.util.Locale.ROOT).contains("unexpected end of stream")))
+                throw new IOException("The speed-test server closed the connection unexpectedly. Retry or change server.", error);
             throw error;
         } finally {
             timeoutTask.cancel(true);
@@ -263,7 +273,7 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
         }
     }
 
-    private List<Double> measureLatency(Network network, String url, long overallDeadline) throws IOException {
+    private List<Double> measureLatency(Network network, String url, long overallDeadline, Listener listener) throws IOException {
         List<Double> rtts = new ArrayList<>();
         for (int i = 0; i < LATENCY_SAMPLES; i++) {
             if (cancelled || routeChanged || timedOut || clock.elapsedMs() >= overallDeadline) break;
@@ -272,19 +282,17 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
                 long t0 = clock.elapsedNs();
                 int code = conn.getResponseCode();
                 long dtNs = clock.elapsedNs() - t0;
-                if (code >= 200 && code < 300) {
-                    rtts.add(dtNs / 1_000_000.0);
-                }
+                validateHttpSuccess(code, "Latency");
+                rtts.add(dtNs / 1_000_000.0);
+                listener.onProgress(new Progress(Phase.LATENCY, 0, 0, 5, computeMedianMs(rtts)));
             } catch (java.io.EOFException eof) {
-            if (cancelled) throw new IOException("Speed test cancelled.", eof);
-            if (routeChanged) throw new IOException("Active network changed during the test.", eof);
-            throw new IOException("The speed-test server closed the connection unexpectedly. Retry or change server.", eof);
-        } catch (IOException error) {
+                throw eof;
+            } catch (IOException error) {
                 if (cancelled) throw new IOException("Speed test cancelled.", error);
                 if (timedOut || clock.elapsedMs() >= overallDeadline) {
                     throw new IOException("Speed test exceeded maximum execution time.", error);
                 }
-                if (routeChanged) throw new IOException("Active network changed during the test.", error);
+                if (routeChanged) throw new RouteChangedException(error);
                 throw error;
             } finally {
                 conn.disconnect();
@@ -310,13 +318,23 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
             HttpURLConnection conn = open(network, url, "GET");
             try {
                 validateHttpSuccess(conn.getResponseCode(), "Download");
+                long expected = conn.getContentLengthLong();
+                long initial = transferred;
+                String contentType = conn.getContentType();
+                if (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html"))
+                    throw new IOException("Download returned a web page instead of test data.");
                 try (InputStream in = conn.getInputStream()) {
                     while (transferred < maxBytes && clock.elapsedMs() - start < maxMs
                             && clock.elapsedMs() < overallDeadline
                             && !cancelled && !routeChanged && !timedOut) {
                         int toRead = (int) Math.min(buf.length, maxBytes - transferred);
                         int read = in.read(buf, 0, toRead);
-                        if (read == -1) break;
+                        if (read < 0) {
+                            if (transferred == initial) throw new IOException("Download returned no test data.");
+                            if (expected >= 0 && transferred - initial < expected)
+                                throw new java.io.EOFException("Incomplete download response.");
+                            break;
+                        }
                         transferred += read;
                         long elapsed = Math.max(1L, clock.elapsedMs() - start);
                         int pct = 15 + (int) Math.min(40L, (transferred * 40L) / Math.max(1L, maxBytes));
@@ -358,7 +376,8 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
                     int pct = 55 + (int) Math.min(40L, (transferred * 40L) / Math.max(1L, maxBytes));
                     listener.onProgress(new Progress(Phase.UPLOAD, computeMbps(transferred, elapsed), priorBytes + transferred, pct));
                 }
-                if (sentInReq < toSend || cancelled || routeChanged || timedOut) break;
+                if (cancelled || routeChanged || timedOut) break;
+                if (sentInReq < toSend) throw new IOException("Upload ended before the request was complete.");
                 out.flush();
                 validateHttpSuccess(conn.getResponseCode(), "Upload");
             } finally {
@@ -387,7 +406,7 @@ public final class LibreSpeedHttpEngine implements SpeedTestProvider {
     private void checkState(ConnectivityManager connectivity, Network network, long overallDeadline) throws IOException {
         if (cancelled) throw new IOException("Speed test cancelled.");
         if (routeChanged || (connectivity != null && network != null && !network.equals(connectivity.getActiveNetwork()))) {
-            throw new IOException("Active network changed during the test.");
+            throw new RouteChangedException(null);
         }
         if (timedOut || clock.elapsedMs() > overallDeadline) {
             throw new IOException("Speed test exceeded maximum execution time.");

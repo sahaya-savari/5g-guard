@@ -27,8 +27,11 @@ public final class BackupController {
     private BackupController() { }
 
     public static BackupManager.BackupData captureSnapshot(Context context, String appVersion) {
+        return captureSnapshot(context, appVersion, false);
+    }
+
+    private static BackupManager.BackupData captureSnapshot(Context context, String appVersion, boolean settingsOnly) {
         SharedPreferences prefs = GuardPrefs.get(context);
-        History history = History.get(context);
         Map<String, String> prefMap = new LinkedHashMap<>();
         for (var entry : prefs.getAll().entrySet()) {
             if (!BackupManager.isAllowedPreferenceKey(entry.getKey())) continue;
@@ -38,12 +41,19 @@ public final class BackupController {
             else if (v instanceof Long lv) prefMap.put("L:" + entry.getKey(), Long.toString(lv));
             else if (v instanceof String sv) prefMap.put("S:" + entry.getKey(), sv);
         }
+        String budgets = AppBudgetStore.toJson(AppBudgetStore.list(context));
+        if (settingsOnly) {
+            return new BackupManager.BackupData(BackupManager.CURRENT_SCHEMA, appVersion,
+                    System.currentTimeMillis(), prefMap, budgets, java.util.List.of(), java.util.List.of(),
+                    java.util.List.of(), java.util.List.of(), java.util.List.of(), null, java.util.List.of());
+        }
+        History history = History.get(context);
         return new BackupManager.BackupData(
                 BackupManager.CURRENT_SCHEMA,
                 appVersion,
                 System.currentTimeMillis(),
                 prefMap,
-                AppBudgetStore.toJson(AppBudgetStore.list(context)),
+                budgets,
                 history.allEventsForBackup(),
                 history.allObservationsForBackup(),
                 history.allGapsForBackup(),
@@ -59,8 +69,7 @@ public final class BackupController {
 
     public static String exportToUri(Context context, String appVersion, Uri destination, boolean settingsOnly) {
         try {
-            BackupManager.BackupData raw = captureSnapshot(context, appVersion);
-            BackupManager.BackupData data = settingsOnly ? BackupManager.exportSettingsOnly(raw) : raw;
+            BackupManager.BackupData data = captureSnapshot(context, appVersion, settingsOnly);
             String payload = BackupManager.serialize(data);
             try (var output = Objects.requireNonNull(context.getContentResolver().openOutputStream(destination, "wt"));
                  var writer = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {

@@ -22,7 +22,11 @@ public interface SpeedTestProvider {
 
     enum Phase { LATENCY, DOWNLOAD, UPLOAD, COMPLETED, CANCELLED, FAILED }
 
-    record Progress(Phase phase, double currentMbps, long bytesTransferred, int percent) { }
+    record Progress(Phase phase, double currentMbps, long bytesTransferred, int percent, Double latencyMs) {
+        public Progress(Phase phase, double currentMbps, long bytesTransferred, int percent) {
+            this(phase, currentMbps, bytesTransferred, percent, null);
+        }
+    }
 
     record Result(
             long timestampWall,

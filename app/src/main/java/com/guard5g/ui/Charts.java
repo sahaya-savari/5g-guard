@@ -172,7 +172,7 @@ public final class Charts {
     public static int[] hourlyFallbacks(List<com.guard5g.History.Entry> entries, long from, long until, java.time.ZoneId zone) {
         int[] counts = new int[24];
         for (var e : entries) {
-            if (e.time() >= from && e.time() <= until && "fallback_alert".equals(e.eventType())) {
+            if (e.time() >= from && e.time() < until && "fallback_alert".equals(e.eventType())) {
                 int h = java.time.Instant.ofEpochMilli(e.time()).atZone(zone).getHour();
                 counts[h]++;
             }
@@ -183,18 +183,8 @@ public final class Charts {
     public static boolean[] observedHours(List<com.guard5g.ActivityData.Interval> intervals,
                                           long from, long until, java.time.ZoneId zone) {
         boolean[] observed = new boolean[24];
-        for (var iv : intervals) {
-            long start = Math.max(iv.start(), from + iv.clockOffset());
-            long end = Math.min(iv.end(), until + iv.clockOffset());
-            if (end <= start) continue;
-            var zStart = java.time.Instant.ofEpochMilli(start - iv.clockOffset()).atZone(zone);
-            var zEnd = java.time.Instant.ofEpochMilli(end - iv.clockOffset()).atZone(zone);
-            long hoursSpan = Math.min(24L, java.time.Duration.between(zStart, zEnd).toHours() + 1L);
-            for (int step = 0; step < hoursSpan; step++) {
-                int h = (zStart.getHour() + step) % 24;
-                observed[h] = true;
-            }
-        }
+        var exposure = com.guard5g.analytics.ObservationHours.duration(intervals, from, until, zone);
+        for (int i = 0; i < 24; i++) observed[i] = exposure[i] > 0;
         return observed;
     }
 
@@ -221,6 +211,8 @@ public final class Charts {
             private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final List<SignalAnalytics.Sample> flatPoints = new java.util.ArrayList<>();
             private final List<Float> flatX = new java.util.ArrayList<>();
+            private int selected;
+            private int tapped = -1;
 
             @Override protected void onDraw(Canvas canvas) {
                 super.onDraw(canvas);
@@ -229,7 +221,8 @@ public final class Charts {
                 float w = getWidth();
                 float h = getHeight();
                 float d = getResources().getDisplayMetrics().density;
-                float padLeft = 40f * d;
+                labelPaint.setTextSize(12f * getResources().getDisplayMetrics().scaledDensity);
+                float padLeft = Math.max(40f * d, labelPaint.measureText("-000") + 6f * d);
                 float padRight = 10f * d;
                 float padTop = 14f * d;
                 float padBottom = 14f * d;
@@ -258,7 +251,7 @@ public final class Charts {
                     maxVal += 2;
                 }
                 labelPaint.setColor(textColor);
-                labelPaint.setTextSize(10f * getResources().getDisplayMetrics().scaledDensity);
+
                 labelPaint.setTextAlign(Paint.Align.RIGHT);
                 canvas.drawText(String.valueOf(maxVal), padLeft - 4f * d, padTop + 8f * d, labelPaint);
                 canvas.drawText(String.valueOf(minVal), padLeft - 4f * d, padTop + plotH, labelPaint);
@@ -284,6 +277,9 @@ public final class Charts {
                             canvas.drawLine(prevX, prevY, x, y, linePaint);
                         }
                         canvas.drawCircle(x, y, 3.2f * d, dotPaint);
+                        if (onSelect != null && selected == flatPoints.size()) {
+                            canvas.drawCircle(x, y, 6f * d, linePaint);
+                        }
                         flatPoints.add(s);
                         flatX.add(x);
                         prevX = x;
@@ -304,20 +300,26 @@ public final class Charts {
                             bestIdx = i;
                         }
                     }
-                    performClick();
-                    onSelect.accept(flatPoints.get(bestIdx));
-                    return true;
+                    tapped = bestIdx;
+                    return performClick();
                 }
                 return event.getAction() == MotionEvent.ACTION_DOWN || super.onTouchEvent(event);
             }
 
             @Override public boolean performClick() {
-                return super.performClick();
+                super.performClick();
+                if (onSelect == null || flatPoints.isEmpty()) return false;
+                selected = tapped >= 0 ? tapped : (selected + 1) % flatPoints.size();
+                tapped = -1;
+                onSelect.accept(flatPoints.get(selected));
+                invalidate();
+                return true;
             }
         };
         view.setLayoutParams(new LinearLayout.LayoutParams(-1, heightPx));
         view.setContentDescription(accessibilitySummary);
         view.setClickable(onSelect != null);
+        view.setFocusable(onSelect != null);
         return view;
     }
 
@@ -378,7 +380,8 @@ public final class Charts {
                 float lastY = pad + plotH;
                 int n = cumulativeRecordedBytes.size();
                 for (int i = 0; i < n; i++) {
-                    long val = cumulativeRecordedBytes.get(i) == null ? 0L : Math.max(0L, cumulativeRecordedBytes.get(i));
+                    if (cumulativeRecordedBytes.get(i) == null || cumulativeRecordedBytes.get(i) < 0) return;
+                    long val = cumulativeRecordedBytes.get(i);
                     float x = pad + plotW * (float) i / Math.max(1, days - 1);
                     float y = pad + plotH * (1f - (float) ((double) val / maxVal));
                     if (i > 0) canvas.drawLine(lastX, lastY, x, y, solidPaint);
@@ -386,7 +389,7 @@ public final class Charts {
                     lastY = y;
                 }
 
-                if (estimatedCycleTotalBytes > 0 && n < days) {
+                if (estimatedCycleTotalBytes >= 0 && n < days) {
                     dashPaint.setStyle(Paint.Style.STROKE);
                     dashPaint.setStrokeWidth(2.4f * d);
                     dashPaint.setColor(forecastColor);
@@ -430,7 +433,7 @@ public final class Charts {
                     paint.setColor(semanticColor(idx, dark));
                     float left = (float) ((start - from) * (double) w / window);
                     float right = (float) ((end - from) * (double) w / window);
-                    if (right - left < 2f) right = left + 2f;
+
                     rect.set(left, 0, Math.min(w, right), h);
                     canvas.drawRect(rect, paint);
                 }

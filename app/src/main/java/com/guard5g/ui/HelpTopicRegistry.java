@@ -126,7 +126,7 @@ public final class HelpTopicRegistry {
     }
 
     public static List<Topic> filter(List<Topic> source, Category categoryFilter, String query, IntFunction<String> strings) {
-        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        String q = SettingsSearchRegistry.normalize(query);
         List<Topic> out = new ArrayList<>();
         for (Topic t : source) {
             if (categoryFilter != null && t.category() != categoryFilter) continue;
@@ -146,6 +146,6 @@ public final class HelpTopicRegistry {
     }
 
     private static String safeStr(String s) {
-        return s == null ? "" : s.toLowerCase(Locale.ROOT);
+        return SettingsSearchRegistry.normalize(s);
     }
 }

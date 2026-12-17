@@ -3,7 +3,6 @@
     <string name="cat_help_summary">ஒவ்வொரு அம்சத்தின் நோக்கம், சொற்களஞ்சியம் &amp; தீர்வுகள்</string>
     <string name="settings_search_hint">அமைப்புகளைத் தேடு</string>
     <string name="settings_search_empty">பொருந்தும் அமைப்புகள் அல்லது உதவித் தலைப்புகள் இல்லை.</string>
-    <string name="help_search_hint">உதவித் தலைப்புகளை வடிகட்டு (எ.கா. backup, 5G, battery)…</string>
     <string name="help_tab_why">அம்சங்கள் ஏன் உள்ளன</string>
     <string name="help_tab_glossary">சொற்களஞ்சியம்</string>
     <string name="help_tab_troubleshoot">சிக்கல் தீர்வு</string>
@@ -81,7 +80,7 @@
     <string name="empty_signal_title">சிக்னல் வரலாறு இன்னும் இல்லை</string>
     <string name="empty_signal_body">RSRP/RSRQ/SINR வரைபடங்களைப் பார்க்க கண்காணிப்பைத் தொடங்கி மொபைல் டேட்டாவைப் பயன்படுத்தவும்.</string>
     <string name="empty_incidents_title">இந்தப் பார்வையில் நிகழ்வுகள் இல்லை</string>
-    <string name="empty_incidents_body">நீடித்த மாற்றங்கள் இல்லாமை அல்லது கண்காணிக்கப்படாத நேரமாக இருக்கலாம்.</string>
+    <string name="empty_incidents_body">நீடித்த மாற்றம் பதிவாகவில்லை. கண்காணிப்பு இடைவெளிகளை மேலோட்டத்தில் பார்க்கவும்.</string>
     <string name="empty_speed_title">வேகச் சோதனைகள் இன்னும் சேமிக்கப்படவில்லை</string>
     <string name="empty_speed_body">நீங்கள் தொடங்கும்போது மட்டுமே வேகச் சோதனை இயங்கும். Data saver முறையை முயற்சிக்கவும்.</string>
     <string name="empty_plan_title">மொபைல் திட்டம் அமைக்கப்படவில்லை</string>
@@ -94,6 +93,5 @@
     <string name="live_traffic_reset">%1$s\nதூக்கம் அல்லது நெட்வொர்க் மாற்றத்தால் கவுண்டர்கள் மீட்டமைக்கப்பட்டன.</string>
     <string name="live_traffic_summary">செயலில் உள்ள பாதை: %1$s\nதற்போது: %2$s\nஉச்சம்: %3$s\nசராசரி (%4$d வி): %5$s</string>
     <string name="plan_type_label">திட்ட வகை: %1$s</string>
-    <string name="help_topic_state">%1$s %2$s</string>
     <string name="signal_tap_sample">%1$s - %2$s: %3$d%4$s</string>
 </resources>

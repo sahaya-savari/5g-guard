@@ -43,4 +43,25 @@ public final class StabilityAnalyticsTest {
         assertEquals(0.0, emptyReport.fiveGSharePercent(), 0.01);
         assertEquals(0.0, emptyReport.mobileFiveGSharePercent(), 0.01);
     }
+
+    @Test public void matchingWindowsUseElapsedDurationAndExcludeTheNextPeriod() {
+        var zone = java.time.ZoneId.of("America/New_York");
+        long previous = java.time.LocalDate.of(2026, 3, 8).atStartOfDay(zone).toInstant().toEpochMilli();
+        long start = java.time.LocalDate.of(2026, 3, 9).atStartOfDay(zone).toInstant().toEpochMilli();
+        long hour = 3_600_000L;
+        assertEquals(23 * hour, PeriodComparisonAnalytics.matchedDuration(previous, start, start + 24 * hour));
+        assertEquals(2 * hour, PeriodComparisonAnalytics.matchedDuration(previous, start, start + 2 * hour));
+        assertEquals(0, PeriodComparisonAnalytics.matchedDuration(previous, start, start - 1));
+        assertEquals(28 * 24 * hour, PeriodComparisonAnalytics.matchedDuration(
+                0, 28 * 24 * hour, 59 * 24 * hour));
+
+        var edge = new History.Entry(start, "Boundary", null, null, "fallback_alert", "5G", "4G", 1, "fixture", "a");
+        var summary = new ActivityData.Summary(Map.of("5G", hour, "Wi-Fi", hour), 2 * hour, 0);
+        var first = StabilityAnalytics.compute(summary, List.of(), List.of(edge), start - 2 * hour, start, zone);
+        var second = StabilityAnalytics.compute(summary, List.of(), List.of(edge), start, start + 2 * hour, zone);
+        assertEquals(0, first.fallbackCount());
+        assertEquals(1, second.fallbackCount());
+        assertEquals(100.0, second.mobileFiveGSharePercent(), 0.001);
+        assertEquals(50.0, second.fiveGSharePercent(), 0.001);
+    }
 }

@@ -133,15 +133,23 @@ public final class AppUsageRepository {
         boolean wifiOk = collect(manager, ConnectivityManager.TYPE_WIFI, from, until, false, map);
 
         PackageManager pm = context.getPackageManager();
+        return assemble(map, mobileOk, wifiOk, pm);
+    }
+
+    // A failed cursor can leave partial buckets. Never mix those buckets into an available transport.
+    private static QueryResult assemble(Map<Integer, Accumulator> map, boolean mobileOk, boolean wifiOk, PackageManager pm) {
         List<AppEntry> entries = new ArrayList<>();
         long totalMobile = 0L;
         long totalWifi = 0L;
         boolean fgSupported = false;
-
         for (Accumulator acc : map.values()) {
-            long m = acc.mobileRx + acc.mobileTx;
-            long w = acc.wifiRx + acc.wifiTx;
-            if (m + w <= 0L) continue;
+            long m = mobileOk ? acc.mobileRx + acc.mobileTx : 0;
+            long w = wifiOk ? acc.wifiRx + acc.wifiTx : 0;
+            if (m == 0 && w == 0) continue;
+            if (m > Long.MAX_VALUE - totalMobile || w > Long.MAX_VALUE - totalWifi
+                    || totalMobile + m > Long.MAX_VALUE - (totalWifi + w)) {
+                return new QueryResult(false, false, 0, 0, false, List.of(), System.currentTimeMillis());
+            }
             totalMobile += m;
             totalWifi += w;
             if (acc.sawStateSplit) fgSupported = true;
@@ -149,8 +157,10 @@ public final class AppUsageRepository {
             entries.add(new AppEntry(
                     acc.uid, identity.label(), identity.packageName(),
                     identity.systemApp(), identity.sharedUid(), identity.packageCount(),
-                    acc.mobileRx, acc.mobileTx, acc.wifiRx, acc.wifiTx,
-                    acc.mobileFg, acc.mobileBg, acc.wifiFg, acc.wifiBg));
+                    mobileOk ? acc.mobileRx : 0, mobileOk ? acc.mobileTx : 0,
+                    wifiOk ? acc.wifiRx : 0, wifiOk ? acc.wifiTx : 0,
+                    mobileOk ? acc.mobileFg : 0, mobileOk ? acc.mobileBg : 0,
+                    wifiOk ? acc.wifiFg : 0, wifiOk ? acc.wifiBg : 0));
         }
         return new QueryResult(mobileOk, wifiOk, totalMobile, totalWifi, fgSupported, entries, System.currentTimeMillis());
     }
@@ -161,11 +171,13 @@ public final class AppUsageRepository {
             if (stats == null) return false;
             NetworkStats.Bucket bucket = new NetworkStats.Bucket();
             while (stats.hasNextBucket()) {
-                stats.getNextBucket(bucket);
+                if (!stats.getNextBucket(bucket)) return false;
                 int uid = bucket.getUid();
                 Accumulator acc = map.computeIfAbsent(uid, Accumulator::new);
-                long rx = Math.max(0L, bucket.getRxBytes());
-                long tx = Math.max(0L, bucket.getTxBytes());
+                long rx = bucket.getRxBytes(), tx = bucket.getTxBytes();
+                if (rx < 0 || tx < 0 || rx > Long.MAX_VALUE - tx) return false;
+                long prior = mobile ? acc.mobileRx + acc.mobileTx : acc.wifiRx + acc.wifiTx;
+                if (rx + tx > Long.MAX_VALUE - prior) return false;
                 if (mobile) {
                     acc.mobileRx += rx;
                     acc.mobileTx += tx;

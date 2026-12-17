@@ -10,7 +10,6 @@
   <string name="polish_008">தனிப்பயன்</string>
   <string name="polish_009">மொத்தம்</string>
   <string name="polish_010">மொபைல்</string>
-  <string name="polish_011">முக்கிய குறுக்குவழிகள்</string>
   <string name="polish_012">செயலி பயன்பாடும் வரம்புகளும்</string>
   <string name="polish_013">நெட்வொர்க் முறை மற்றும் 5G வழிகாட்டி</string>
   <string name="polish_014">இணைப்பு மற்றும் தரவுக் கருவிகள்</string>
@@ -22,14 +21,9 @@
   <string name="polish_020">தோற்றமும் அணுகல்தன்மையும்</string>
   <string name="polish_021">வரலாறு, காப்புப்பிரதி மற்றும் தனியுரிமை</string>
   <string name="polish_022">அறிமுகமும் புதுப்பிப்புகளும்</string>
-  <string name="polish_023">நெட்வொர்க் விவரங்களைக் காட்டு</string>
   <string name="polish_024">நெட்வொர்க் விவரங்களை மறை</string>
   <string name="polish_025">விளக்கப்பட விவரங்களைக் காட்டு</string>
   <string name="polish_026">விளக்கப்பட விவரங்களை மறை</string>
-  <string name="polish_027">நிலைத்தன்மைச் சுருக்கம்</string>
-  <string name="polish_028">கண்காணிக்கப்பட்டது</string>
-  <string name="polish_029">5G பங்கு</string>
-  <string name="polish_030">கண்காணிக்கப்படாத நேரம்</string>
   <string name="polish_031">இணைப்பு வகை ஒப்பீடு</string>
   <string name="polish_032">Android வழங்கிய அளவுகள்</string>
   <string name="polish_033">செயலிகளை வரிசைப்படுத்து</string>

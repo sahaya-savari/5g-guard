@@ -58,6 +58,14 @@ public final class NetworkModeGuide {
                 .show();
     }
 
+    private static Button guideAction(Context context, ThemePalette palette) {
+        Button button = new Button(context);
+        button.setTag("preserve_text_color");
+        button.setTextColor(palette.onPrimaryContainer);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(palette.primaryContainer));
+        return button;
+    }
+
     public static void showTutorial(Context context, ThemePalette palette, Runnable openRecommendedSettings) {
         float density = context.getResources().getDisplayMetrics().density;
         int pad = Math.round(16 * density);
@@ -85,7 +93,7 @@ public final class NetworkModeGuide {
         noteView.setPadding(0, Math.round(4 * density), 0, Math.round(8 * density));
         body.addView(noteView);
 
-        Button editNoteBtn = new Button(context);
+        Button editNoteBtn = guideAction(context, palette);
         editNoteBtn.setText(R.string.guide_edit_mode_note);
         editNoteBtn.setAllCaps(false);
         editNoteBtn.setMinHeight(Math.round(48 * density));
@@ -134,7 +142,7 @@ public final class NetworkModeGuide {
         LinearLayout actionRow = new LinearLayout(context);
         actionRow.setOrientation(context.getResources().getConfiguration().fontScale > 1.3f
                 ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        Button copyBtn = new Button(context);
+        Button copyBtn = guideAction(context, palette);
         copyBtn.setText(R.string.guide_copy_code);
         copyBtn.setAllCaps(false);
         copyBtn.setSingleLine(false);
@@ -142,7 +150,7 @@ public final class NetworkModeGuide {
         copyBtn.setOnClickListener(v -> copyCode(context, DIALER_CODE));
         actionRow.addView(copyBtn, new LinearLayout.LayoutParams(actionRow.getOrientation() == LinearLayout.VERTICAL ? -1 : 0, -2, 1));
 
-        Button dialBtn = new Button(context);
+        Button dialBtn = guideAction(context, palette);
         dialBtn.setText(R.string.guide_open_dialer);
         dialBtn.setAllCaps(false);
         dialBtn.setSingleLine(false);

@@ -34,7 +34,7 @@ public final class SettingsSearchRegistry {
                     "Schedule quiet hours, pause during voice calls or Battery Saver",
                     "quiet hours snooze pause call battery saver schedule time",
                     HelpTopicRegistry.Action.QUIET),
-            new Item("mobile_plan", "Mobile plan assistant", 0,
+            new Item("mobile_plan", "Mobile plan assistant", R.string.plan_title,
                     "Configure unlimited 5G / daily / cycle allowance and validity dates",
                     "plan unlimited 5g allowance validity renewal reset forecast mobile",
                     HelpTopicRegistry.Action.MOBILE_PLAN),
@@ -42,7 +42,7 @@ public final class SettingsSearchRegistry {
                     "Usage Access, daily/monthly reminder limits, usage insights, Android data cap",
                     "data usage access budget daily monthly billing cycle reset insights",
                     HelpTopicRegistry.Action.PLAN_DATA),
-            new Item("signal_history", "Signal history & quality", 0,
+            new Item("signal_history", "Signal history & quality", R.string.ux_signals,
                     "RSRP, RSRQ, SINR trends and signal recording preference",
                     "signal rsrp rsrq sinr history chart quality strong weak",
                     HelpTopicRegistry.Action.SIGNAL_HISTORY),
@@ -66,7 +66,7 @@ public final class SettingsSearchRegistry {
                     "Manual guide for 5G settings, safety warnings & restore steps",
                     "5g only nr only lte only 4636 dialer network mode calls",
                     HelpTopicRegistry.Action.NETWORK_MODE),
-            new Item("release_notes", "Offline release notes", 0,
+            new Item("release_notes", "Offline release notes", R.string.ux_notes,
                     "View installed version changelog, fixes, and limitations offline",
                     "release notes changelog version updates fixes limitations",
                     HelpTopicRegistry.Action.RELEASE_NOTES),
@@ -82,9 +82,15 @@ public final class SettingsSearchRegistry {
         return ITEMS;
     }
 
+    public static String normalize(String value) {
+        if (value == null) return "";
+        return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFC)
+                .replaceAll("[\\p{Z}\\s]+", " ").trim().toLowerCase(Locale.ROOT);
+    }
+
     public static List<Item> search(String query, IntFunction<String> strings) {
         if (query == null) return List.of();
-        String q = query.trim().toLowerCase(Locale.ROOT);
+        String q = normalize(query);
         if (q.isEmpty()) return List.of();
         List<Item> matches = new ArrayList<>();
         for (Item item : ITEMS) {
@@ -100,6 +106,6 @@ public final class SettingsSearchRegistry {
     }
 
     private static String safeStr(String s) {
-        return s == null ? "" : s.toLowerCase(Locale.ROOT);
+        return normalize(s);
     }
 }

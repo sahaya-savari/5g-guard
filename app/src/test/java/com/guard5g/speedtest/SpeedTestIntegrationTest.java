@@ -200,4 +200,125 @@ public final class SpeedTestIntegrationTest {
             assertTrue(err.getMessage().contains("maximum execution time"));
         }
     }
+
+    private static LibreSpeedHttpEngine localEngine(MiniLoopbackServer server) {
+        return new LibreSpeedHttpEngine(JVM_CLOCK, (url, method) -> {
+            assertTrue(url.startsWith("https://speed.test/"));
+            String local = "http://127.0.0.1:" + server.port() + url.substring("https://speed.test".length());
+            return (HttpURLConnection) new URL(local).openConnection();
+        });
+    }
+
+    @Test public void emptyHtmlAndPrematureEofNeverReachUpload() throws Exception {
+        for (String response : List.of("Content-Length: 0\r\n\r\n",
+                "Content-Length: 1200\r\n\r\nshort", "Content-Type: text/html\r\nContent-Length: 4\r\n\r\noops")) {
+            AtomicInteger uploads = new AtomicInteger();
+            try (var server = new MiniLoopbackServer((method, path, len, in, out) -> {
+                if (method.equals("POST")) uploads.incrementAndGet();
+                String message = "HTTP/1.1 200 OK\r\nConnection: close\r\n" +
+                        (path.startsWith("/garbage.php") ? response : "Content-Length: 0\r\n\r\n");
+                out.write(message.getBytes(StandardCharsets.US_ASCII));
+            })) {
+                List<SpeedTestProvider.Phase> phases = new ArrayList<>();
+                IOException failure = assertThrows(IOException.class, () -> localEngine(server).run(null,
+                        "https://speed.test/", "Local", "Wi-Fi", "", SpeedTestProvider.DataMode.DATA_SAVER,
+                        p -> phases.add(p.phase())));
+                assertTrue(failure.getMessage(), failure.getMessage().contains("Download")
+                        || failure.getMessage().contains("unexpectedly"));
+                assertEquals(0, uploads.get());
+                assertFalse(phases.contains(SpeedTestProvider.Phase.COMPLETED));
+            }
+        }
+    }
+
+    @Test public void refusesRedirectWithoutFollowingLocation() throws Exception {
+        AtomicInteger requests = new AtomicInteger();
+        try (var server = new MiniLoopbackServer((method, path, len, in, out) -> {
+            requests.incrementAndGet();
+            out.write("HTTP/1.1 302 Found\r\nLocation: /other\r\nContent-Length: 0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+        })) {
+            var failure = assertThrows(IOException.class, () -> localEngine(server).run(null,
+                    "https://speed.test/", "Local", "Wi-Fi", "", SpeedTestProvider.DataMode.DATA_SAVER, p -> {}));
+            assertTrue(failure.getMessage().contains("302"));
+            assertEquals(1, requests.get());
+        }
+    }
+
+    @Test public void cancellationDuringDownloadDoesNotCompleteOrStartUpload() throws Exception {
+        try (var server = new MiniLoopbackServer((method, path, len, in, out) ->
+                out.write("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest".getBytes(StandardCharsets.US_ASCII)))) {
+            var engine = localEngine(server);
+            List<SpeedTestProvider.Phase> phases = new ArrayList<>();
+            var failure = assertThrows(IOException.class, () -> engine.run(null, "https://speed.test/", "Local",
+                    "Wi-Fi", "", SpeedTestProvider.DataMode.DATA_SAVER, p -> {
+                        if (p.phase() == SpeedTestProvider.Phase.LATENCY && p.latencyMs() != null) {
+                            assertTrue(p.latencyMs() >= 0);
+                            assertEquals(0.0, p.currentMbps(), 0);
+                        }
+                        if (phases.isEmpty() || phases.get(phases.size() - 1) != p.phase()) phases.add(p.phase());
+                        if (p.phase() == SpeedTestProvider.Phase.DOWNLOAD) engine.cancel();
+                    }));
+            assertTrue(failure.getMessage().contains("cancelled"));
+            assertEquals(List.of(SpeedTestProvider.Phase.LATENCY, SpeedTestProvider.Phase.DOWNLOAD), phases);
+        }
+    }
+
+    @Test public void routeChangeWhileReadingStopsBeforeAnyUpload() throws Exception {
+        AtomicInteger uploads = new AtomicInteger();
+        try (var server = new MiniLoopbackServer((method, path, len, in, out) -> {
+            if (method.equals("POST")) uploads.incrementAndGet();
+            out.write("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest".getBytes(StandardCharsets.US_ASCII));
+        })) {
+            var engine = localEngine(server);
+            List<SpeedTestProvider.Phase> phases = new ArrayList<>();
+            assertThrows(LibreSpeedHttpEngine.RouteChangedException.class, () -> engine.run(null,
+                    "https://speed.test/", "Local", "Wi-Fi", "", SpeedTestProvider.DataMode.DATA_SAVER, p -> {
+                        phases.add(p.phase());
+                        if (p.phase() == SpeedTestProvider.Phase.DOWNLOAD) engine.onRouteChanged();
+                    }));
+            assertTrue(phases.contains(SpeedTestProvider.Phase.DOWNLOAD));
+            assertFalse(phases.contains(SpeedTestProvider.Phase.COMPLETED));
+            assertEquals(0, uploads.get());
+        }
+    }
+
+    @Test(timeout = 8000) public void deadlineDisconnectsBlockedUploadAndNeverReportsSuccess() {
+        var entered = new AtomicBoolean();
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var engine = new LibreSpeedHttpEngine(JVM_CLOCK, (url, method) ->
+                new HttpURLConnection(new URL(url)) {
+                    @Override public void connect() {}
+                    @Override public boolean usingProxy() { return false; }
+                    @Override public int getResponseCode() { return 200; }
+                    @Override public long getContentLengthLong() { return 12000000; }
+                    @Override public InputStream getInputStream() {
+                        return new java.io.ByteArrayInputStream(new byte[12000000]);
+                    }
+                    @Override public OutputStream getOutputStream() {
+                        return new OutputStream() {
+                            @Override public void write(int value) throws IOException {
+                                entered.set(true);
+                                try {
+                                    if (!release.await(4, java.util.concurrent.TimeUnit.SECONDS))
+                                        throw new AssertionError("watchdog did not disconnect");
+                                } catch (InterruptedException e) { throw new IOException(e); }
+                                throw new IOException("write interrupted by disconnect");
+                            }
+                        };
+                    }
+                    @Override public void disconnect() {
+                        if (method.equals("POST")) release.countDown();
+                    }
+                });
+        var completed = new AtomicBoolean();
+        var failure = assertThrows(IOException.class, () -> engine.executeWithWatchdog(null, null, null,
+                "https://speed.test/", "Blocked write", "empty.php", "garbage.php", "empty.php",
+                "Wi-Fi", "", SpeedTestProvider.DataMode.DATA_SAVER, p -> {
+                    if (p.phase() == SpeedTestProvider.Phase.COMPLETED) completed.set(true);
+                }, 1200));
+        assertTrue(entered.get());
+        assertEquals(0, release.getCount());
+        assertTrue(failure.getMessage(), failure.getMessage().contains("maximum execution time"));
+        assertFalse(completed.get());
+    }
 }

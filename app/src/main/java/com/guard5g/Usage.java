@@ -21,7 +21,7 @@ final class Usage {
     static int threshold(long used, long limit) {
         if (limit <= 0 || used < 0) return 0;
         if (used >= limit) return 100;
-        return used >= limit * 4 / 5 ? 80 : 0;
+        return used >= limit - limit / 5 ? 80 : 0;
     }
 
     static boolean allowed(Context context) {
@@ -38,6 +38,16 @@ final class Usage {
             date = month.atDay(Math.min(resetDay, month.lengthOfMonth()));
         }
         return date.atStartOfDay(now.getZone());
+    }
+
+    static java.time.LocalDate nextReset(java.time.LocalDate cycleStart, int resetDay) {
+        YearMonth next = YearMonth.from(cycleStart).plusMonths(1);
+        return next.atDay(Math.min(resetDay, next.lengthOfMonth()));
+    }
+
+    static Long combined(Long first, Long second) {
+        if (first == null || second == null || first < 0 || second < 0 || second > Long.MAX_VALUE - first) return null;
+        return first + second;
     }
 
     static Reading read(Context context, int resetDay, boolean includeWifi) {
@@ -67,11 +77,16 @@ final class Usage {
     }
 
     static List<DayReading> daysInRange(Context context, long start, long end) {
+        return daysInRange(context, start, end, () -> true);
+    }
+
+    static List<DayReading> daysInRange(Context context, long start, long end, java.util.function.BooleanSupplier active) {
         List<DayReading> days = new ArrayList<>();
         if (!allowed(context) || end <= start) return days;
         ZonedDateTime endTime = Instant.ofEpochMilli(end).atZone(ZoneId.systemDefault());
         NetworkStatsManager manager = context.getSystemService(NetworkStatsManager.class);
         for (Window window : dailyWindows(start, endTime)) {
+            if (!active.getAsBoolean()) return java.util.List.of();
             days.add(new DayReading(window.from(), window.until(),
                     query(manager, ConnectivityManager.TYPE_MOBILE, window.from(), window.until()),
                     query(manager, ConnectivityManager.TYPE_WIFI, window.from(), window.until())));
@@ -101,7 +116,7 @@ final class Usage {
     private static Long query(NetworkStatsManager manager, int transport, long from, long until) {
         try {
             var bucket = manager.querySummaryForDevice(transport, null, from, until);
-            return bucket == null ? null : bucket.getRxBytes() + bucket.getTxBytes();
+            return bucket == null ? null : combined(bucket.getRxBytes(), bucket.getTxBytes());
         } catch (SecurityException | IllegalArgumentException | android.os.RemoteException unavailable) {
             return null;
         }

@@ -1,15 +1,12 @@
 package com.guard5g;
 
 import androidx.appcompat.app.AlertDialog;
-import com.google.android.material.textfield.TextInputEditText;
-import com.google.android.material.textfield.TextInputLayout;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.TrafficStats;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -19,7 +16,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import com.guard5g.analytics.SignalAnalytics;
 import com.guard5g.analytics.SignalQualityEvaluator;
-import com.guard5g.budget.MobilePlanStore;
 import com.guard5g.net.NetworkIntelligence;
 import com.guard5g.preferences.GuardPrefs;
 import com.guard5g.ui.Charts;
@@ -28,7 +24,6 @@ import com.guard5g.ui.ThemePalette;
 import com.guard5g.ui.UiComponents;
 import com.guard5g.util.Formatters;
 import java.text.DateFormat;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -367,164 +362,6 @@ final class NetworkDialogs {
         updateRef[0] = null;
     }
 
-    static void showMobilePlanDialog(MainActivity activity, ThemePalette palette, Runnable onSaved) {
-        var prefs = GuardService.settings(activity);
-        var current = MobilePlanStore.load(prefs);
-        float d = activity.getResources().getDisplayMetrics().density;
-
-        ScrollView scroll = new ScrollView(activity);
-        LinearLayout form = UiComponents.column(activity);
-        form.setPadding(Math.round(18 * d), Math.round(10 * d), Math.round(18 * d), Math.round(4 * d));
-        scroll.addView(form);
-
-        MobilePlanStore.PlanType[] types = MobilePlanStore.PlanType.values();
-        String[] typeLabels = new String[types.length];
-        int[] chosenIdx = {0};
-        for (int i = 0; i < types.length; i++) {
-            typeLabels[i] = types[i].label;
-            if (types[i] == current.type()) chosenIdx[0] = i;
-        }
-        Button typeBtn = new Button(activity);
-        typeBtn.setAllCaps(false);
-        typeBtn.setText(activity.getString(R.string.plan_type_label, typeLabels[chosenIdx[0]]));
-        typeBtn.setMinimumHeight(Math.round(48 * d));
-        typeBtn.setTextColor(palette.ink);
-        typeBtn.setBackground(UiComponents.surface(activity, palette.paper));
-        typeBtn.setStateListAnimator(null);
-        form.addView(typeBtn);
-        int padTop = Math.round(8 * d);
-        TextView noneHint = UiComponents.text(activity, activity.getString(R.string.plan_select_prompt), 13, palette.muted, false);
-        noneHint.setPadding(0, padTop, 0, 0);
-        form.addView(noneHint);
-
-        LinearLayout dailyBox = UiComponents.column(activity);
-        EditText dailyIn = labeledInput(activity, palette, dailyBox, "Daily allowance (decimal MB, 0 = none)", "0", InputType.TYPE_CLASS_NUMBER, current.dailyAllowanceMb() > 0 ? String.valueOf(current.dailyAllowanceMb()) : "", padTop);
-        form.addView(dailyBox);
-
-        LinearLayout cycleBox = UiComponents.column(activity);
-        EditText cycleIn = labeledInput(activity, palette, cycleBox, "Cycle / monthly allowance (decimal MB, 0 = none)", "0", InputType.TYPE_CLASS_NUMBER, current.cycleAllowanceMb() > 0 ? String.valueOf(current.cycleAllowanceMb()) : "", padTop);
-        EditText resetDayIn = labeledInput(activity, palette, cycleBox, "Billing reset day of month (1-31)", "1", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.resetDay()), padTop);
-        form.addView(cycleBox);
-
-        LinearLayout commonBox = UiComponents.column(activity);
-        EditText validityIn = labeledInput(activity, palette, commonBox, "Validity period (days, 1-366)", "28", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.validityDays()), padTop);
-        EditText warnIn = labeledInput(activity, palette, commonBox, "Notify when % of limit is used (10-99)", "80", InputType.TYPE_CLASS_NUMBER, String.valueOf(current.warnPercent()), padTop);
-        form.addView(commonBox);
-
-        LinearLayout advBox = UiComponents.column(activity);
-        advBox.setVisibility(View.GONE);
-        EditText nameIn = labeledInput(activity, palette, advBox, "Plan name (optional)", "e.g. Unlimited 5G 2GB/day", InputType.TYPE_CLASS_TEXT, current.planName(), padTop);
-        EditText notesIn = labeledInput(activity, palette, advBox, "Plan note (optional)", "e.g. Unlimited 5G note", InputType.TYPE_CLASS_TEXT, current.notes(), padTop);
-        Button advToggle = new Button(activity);
-        advToggle.setAllCaps(false);
-        advToggle.setText(R.string.plan_advanced_toggle);
-        advToggle.setMinimumHeight(Math.round(48 * d));
-        advToggle.setTextColor(palette.accent);
-        advToggle.setBackground(UiComponents.surface(activity, palette.paper));
-        advToggle.setStateListAnimator(null);
-        LinearLayout.LayoutParams advLp = new LinearLayout.LayoutParams(-1, -2);
-        advLp.topMargin = padTop;
-        advToggle.setOnClickListener(v -> advBox.setVisibility(advBox.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        form.addView(advToggle, advLp);
-        form.addView(advBox);
-
-        Runnable syncPlanFields = () -> {
-            MobilePlanStore.PlanType t = types[chosenIdx[0]];
-            boolean isNone = t == MobilePlanStore.PlanType.NONE;
-            boolean showDaily = t == MobilePlanStore.PlanType.FIXED_DAILY || t == MobilePlanStore.PlanType.UNLIMITED_5G_DAILY;
-            boolean showCycle = t == MobilePlanStore.PlanType.FIXED_MONTHLY || t == MobilePlanStore.PlanType.CUSTOM_CYCLE;
-            noneHint.setVisibility(isNone ? View.VISIBLE : View.GONE);
-            dailyBox.setVisibility(showDaily ? View.VISIBLE : View.GONE);
-            cycleBox.setVisibility(showCycle ? View.VISIBLE : View.GONE);
-            commonBox.setVisibility(isNone ? View.GONE : View.VISIBLE);
-            advToggle.setVisibility(isNone ? View.GONE : View.VISIBLE);
-            if (isNone) advBox.setVisibility(View.GONE);
-        };
-        syncPlanFields.run();
-        typeBtn.setOnClickListener(v -> UiComponents.dialogBuilder(activity, palette)
-                .setTitle("Select plan type")
-                .setSingleChoiceItems(typeLabels, chosenIdx[0], (dlg, w) -> {
-                    chosenIdx[0] = w;
-                    typeBtn.setText(activity.getString(R.string.plan_type_label, typeLabels[w]));
-                    syncPlanFields.run();
-                    dlg.dismiss();
-                }).show());
-
-        TextView disclaimer = UiComponents.text(activity,
-                "All plan calculations compare local Android device usage against your entered allowance. Does not read carrier billing or SMS.",
-                12, palette.muted, false);
-        disclaimer.setPadding(0, padTop, 0, 0);
-        form.addView(disclaimer);
-
-        AlertDialog dialog = UiComponents.dialogBuilder(activity, palette)
-                .setTitle("Mobile plan assistant")
-                .setView(scroll)
-                .setPositiveButton(R.string.polish_055, null)
-                .setNeutralButton(R.string.help_why_btn, (d2, w) -> DialogHelper.showWhyThisDialog(
-                        activity, R.string.help_why_plan_title, R.string.help_why_plan_body, null, null))
-                .setNegativeButton(R.string.polish_054, null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            long dailyMb = parseNonNeg(dailyIn, 0L);
-            long cycleMb = parseNonNeg(cycleIn, 0L);
-            long valRaw = parseNonNeg(validityIn, -1L);
-            if (valRaw < 1 || valRaw > 366) {
-                validityIn.setError("Enter 1 to 366 days");
-                validityIn.requestFocus();
-                return;
-            }
-            long resetRaw = parseNonNeg(resetDayIn, -1L);
-            if (resetRaw < 1 || resetRaw > 31) {
-                resetDayIn.setError("Enter day 1 to 31");
-                resetDayIn.requestFocus();
-                return;
-            }
-            long warnRaw = parseNonNeg(warnIn, -1L);
-            if (warnRaw < 10 || warnRaw > 99) {
-                warnIn.setError("Enter 10% to 99%");
-                warnIn.requestFocus();
-                return;
-            }
-            MobilePlanStore.save(prefs, new MobilePlanStore.PlanConfig(
-                    types[chosenIdx[0]], nameIn.getText().toString(), dailyMb, cycleMb, (int) valRaw,
-                    LocalDate.now().toEpochDay(), (int) resetRaw, current.resetHour(), (int) warnRaw,
-                    current.subscriptionId(), notesIn.getText().toString()));
-            if (GuardService.running) {
-                activity.startService(new android.content.Intent(activity, GuardService.class).setAction(GuardService.REFRESH_BUDGET));
-            }
-            dialog.dismiss();
-            onSaved.run();
-        }));
-        dialog.show();
-    }
-
-    private static EditText labeledInput(MainActivity activity, ThemePalette palette, LinearLayout form,
-                                         String label, String hint, int inputType, String value, int padTop) {
-        TextInputLayout til = new TextInputLayout(activity, null,
-                com.google.android.material.R.attr.textInputOutlinedStyle);
-        til.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
-        til.setHint(label);
-        til.setPlaceholderText(hint);
-        til.setBoxStrokeColor(palette.accent);
-        til.setHintTextColor(android.content.res.ColorStateList.valueOf(palette.muted));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = padTop;
-        TextInputEditText et = new TextInputEditText(til.getContext());
-        et.setInputType(inputType);
-        et.setTextColor(palette.ink);
-        if (value != null && !value.isEmpty()) et.setText(value);
-        til.addView(et, new LinearLayout.LayoutParams(-1, -2));
-        form.addView(til, lp);
-        return et;
-    }
-
-    private static long parseNonNeg(EditText et, long fallback) {
-        String s = et.getText() == null ? "" : et.getText().toString().trim();
-        if (s.isEmpty()) return fallback;
-        try { return Math.max(0L, Long.parseLong(s)); }
-        catch (NumberFormatException ignored) { return fallback; }
-    }
-
     static void showHomeLayoutDialog(MainActivity activity, ThemePalette palette, Runnable onChanged) {
         var prefs = GuardService.settings(activity);
         float d = activity.getResources().getDisplayMetrics().density;
@@ -580,42 +417,48 @@ final class NetworkDialogs {
         return cb;
     }
 
-    static void showSpeedComparisonDialog(Context context, ThemePalette palette, List<History.SpeedTestEntry> tests) {
-        if (tests == null || tests.size() < 2) {
-            UiComponents.dialogBuilder(context, palette)
-                    .setTitle("Compare speed tests")
-                    .setMessage("Run at least two speed tests to compare Download, Upload, Latency, Jitter, Server, Mode, and Transport differences side by side.")
-                    .setPositiveButton(R.string.polish_052, null)
-                    .show();
-            return;
+    static String modeName(Context context, String stored) {
+        for (var mode : com.guard5g.speedtest.SpeedTestProvider.DataMode.values()) {
+            if (mode.label.equals(stored)) return context.getString(switch (mode) {
+                case DATA_SAVER -> R.string.ux_saver;
+                case BALANCED -> R.string.ux_balanced;
+                case FULL -> R.string.ux_full;
+            });
         }
-        History.SpeedTestEntry a = tests.get(0);
-        History.SpeedTestEntry b = tests.get(1);
-        double dlDiff = a.downloadMbps() - b.downloadMbps();
-        double ulDiff = a.uploadMbps() - b.uploadMbps();
-        String sameCond = a.mode().equals(b.mode()) && a.serverUrl().equals(b.serverUrl()) && a.connectionType().equals(b.connectionType())
-                ? "Compatible conditions (same server, mode, and transport)."
-                : "Different conditions detected (server, mode, or connection changed - compare cautiously).";
-        String msg = "Latest (#1): " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(a.time()))
-                + (a.notes() != null && !a.notes().isBlank() ? " [" + a.notes() + "]" : "")
-                + "\nDL " + Formatters.formatSpeedMbps(a.downloadMbps())
-                + " | UL " + Formatters.formatSpeedMbps(a.uploadMbps())
-                + " | " + String.format(Locale.getDefault(), "%.0f ms", a.latencyMs())
-                + "\n(" + a.connectionType() + " - " + a.mode() + " - " + a.serverName() + ")\n\n"
-                + "Previous (#2): " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(b.time()))
-                + (b.notes() != null && !b.notes().isBlank() ? " [" + b.notes() + "]" : "")
-                + "\nDL " + Formatters.formatSpeedMbps(b.downloadMbps())
-                + " | UL " + Formatters.formatSpeedMbps(b.uploadMbps())
-                + " | " + String.format(Locale.getDefault(), "%.0f ms", b.latencyMs())
-                + "\n(" + b.connectionType() + " - " + b.mode() + " - " + b.serverName() + ")\n\n"
-                + "Difference (#1 vs #2): DL " + (dlDiff >= 0 ? "+" : "") + String.format(Locale.getDefault(), "%.1f Mbps", dlDiff)
-                + ", UL " + (ulDiff >= 0 ? "+" : "") + String.format(Locale.getDefault(), "%.1f Mbps", ulDiff)
-                + "\n\n" + sameCond;
+        return stored == null || stored.isBlank() ? context.getString(R.string.ux_unknown) : stored;
+    }
 
-        UiComponents.dialogBuilder(context, palette)
-                .setTitle("Speed test comparison")
-                .setMessage(msg)
-                .setPositiveButton(R.string.polish_052, null)
-                .show();
+    private static String comparisonEntry(Context c, int title, History.SpeedTestEntry row) {
+        String timestamp = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(new Date(row.time()));
+        String jitter = row.jitterMs() < 0 ? c.getString(R.string.ux_unknown)
+                : String.format(Locale.getDefault(), "%.1f ms", row.jitterMs());
+        return c.getString(title) + " · " + timestamp
+                + "\n" + row.serverName() + " · " + modeName(c, row.mode()) + " · " + row.connectionType()
+                + "\n" + c.getString(R.string.ux_speed_down) + " " + Formatters.formatSpeedMbps(row.downloadMbps())
+                + "\n" + c.getString(R.string.ux_speed_up) + " " + Formatters.formatSpeedMbps(row.uploadMbps())
+                + "\n" + c.getString(R.string.ux_speed_latency) + String.format(Locale.getDefault(), " %.1f ms", row.latencyMs())
+                + " · " + c.getString(R.string.ux_speed_jitter) + " " + jitter
+                + (row.notes() == null || row.notes().isBlank() ? "" : "\n" + row.notes());
+    }
+
+    static void showSpeedComparisonDialog(Context context, ThemePalette palette, List<History.SpeedTestEntry> tests) {
+        String message = context.getString(R.string.ux_speed_min_two);
+        if (tests != null && tests.size() >= 2) {
+            var a = tests.get(0);
+            var b = tests.get(1);
+            boolean same = a.mode() != null && a.mode().equals(b.mode())
+                    && a.serverUrl() != null && !a.serverUrl().isBlank() && a.serverUrl().equals(b.serverUrl())
+                    && a.connectionType() != null && a.connectionType().equals(b.connectionType());
+            message = context.getString(same ? R.string.ux_speed_same : R.string.ux_speed_different)
+                    + "\n\n" + comparisonEntry(context, R.string.ux_speed_latest, a)
+                    + "\n\n" + comparisonEntry(context, R.string.ux_speed_previous, b)
+                    + "\n\n" + context.getString(R.string.ux_speed_delta)
+                    + "\n" + context.getString(R.string.ux_speed_down)
+                    + String.format(Locale.getDefault(), " %+.1f Mbps", a.downloadMbps() - b.downloadMbps())
+                    + " · " + context.getString(R.string.ux_speed_up)
+                    + String.format(Locale.getDefault(), " %+.1f Mbps", a.uploadMbps() - b.uploadMbps());
+        }
+        UiComponents.dialogBuilder(context, palette).setTitle(R.string.ux_speed_compare)
+                .setMessage(message).setPositiveButton(R.string.polish_052, null).show();
     }
 }

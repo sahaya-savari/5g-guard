@@ -36,19 +36,89 @@ public final class VisualAuditCaptureTest {
         catch (ReflectiveOperationException e) { throw new AssertionError(e); }
     }
     private void call(MainActivity a, String method) { call(a, method, new Class<?>[0]); }
+    private final String batch = "visual-audit-" + System.currentTimeMillis();
+    private android.os.LocaleList originalLocales;
+    private java.util.Map<String, ?> preferences;
+
+    @org.junit.Before public void isolate() {
+        org.junit.Assume.assumeTrue("QA emulator only", context.getPackageName().equals("com.guard5g.qa")
+                && android.os.Build.HARDWARE.startsWith("ranchu"));
+        preferences = GuardService.settings(context).getAll();
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            var manager = context.getSystemService(android.app.LocaleManager.class);
+            originalLocales = manager.getApplicationLocales();
+            manager.setApplicationLocales(LocaleList.forLanguageTags("en"));
+        }
+        GuardService.settings(context).edit().putBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, false).commit();
+    }
+
+    @org.junit.After public void restore() {
+        if (preferences == null) return;
+        if (android.os.Build.VERSION.SDK_INT >= 33 && originalLocales != null)
+            context.getSystemService(android.app.LocaleManager.class).setApplicationLocales(originalLocales);
+        var editor = GuardService.settings(context).edit();
+        for (String key : java.util.List.of(GuardPrefs.KEY_THEME_MODE, GuardPrefs.KEY_DYNAMIC_COLOR,
+                GuardPrefs.KEY_ONBOARDING_DONE)) {
+            Object old = preferences.get(key);
+            if (old instanceof Integer value) editor.putInt(key, value);
+            else if (old instanceof Boolean value) editor.putBoolean(key, value);
+            else editor.remove(key);
+        }
+        assertTrue(editor.commit());
+    }
+
+    private void collect(android.view.accessibility.AccessibilityNodeInfo node, org.json.JSONArray rows) throws Exception {
+        if (node == null || !node.isVisibleToUser()) return;
+        android.graphics.Rect bounds = new android.graphics.Rect();
+        node.getBoundsInScreen(bounds);
+        rows.put(new org.json.JSONObject().put("text", String.valueOf(node.getText()))
+                .put("description", String.valueOf(node.getContentDescription()))
+                .put("class", String.valueOf(node.getClassName())).put("bounds", bounds.flattenToString())
+                .put("selected", node.isSelected()).put("clickable", node.isClickable()));
+        for (int i = 0; i < node.getChildCount(); i++) collect(node.getChild(i), rows);
+    }
+
     private void capture(String name, java.util.function.Consumer<MainActivity> action) throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(action::accept);
-            instrumentation.waitForIdleSync();
-            Thread.sleep(850);
-            File dir = new File(context.getExternalFilesDir(null), "visual-audit");
+            File dir = new File(context.getExternalFilesDir(null), batch);
             assertTrue(dir.isDirectory() || dir.mkdirs());
-            Bitmap bitmap = instrumentation.getUiAutomation().takeScreenshot();
+            long deadline = android.os.SystemClock.elapsedRealtime() + 25000;
+            var automation = instrumentation.getUiAutomation();
+            org.json.JSONArray rows;
+            Configuration[] config = new Configuration[1];
+            String previous = "";
+            while (true) {
+                instrumentation.waitForIdleSync();
+                scenario.onActivity(a -> config[0] = new Configuration(a.getResources().getConfiguration()));
+                var root = automation.getRootInActiveWindow();
+                rows = new org.json.JSONArray();
+                if (root != null && context.getPackageName().contentEquals(String.valueOf(root.getPackageName())))
+                    collect(root, rows);
+                boolean landscape = config[0].orientation == Configuration.ORIENTATION_LANDSCAPE;
+                boolean expected = rows.length() > 0 && (!name.contains("landscape") || landscape)
+                        && (!name.contains("200pct") || Math.abs(config[0].fontScale - 2f) < 0.01f);
+                String state = rows.toString();
+                if (expected && !state.contains("Loading ") && (state.equals(previous)
+                        || (name.contains("Live") && !previous.isEmpty()))) break;
+                assertTrue("No stable foreground for " + name, android.os.SystemClock.elapsedRealtime() < deadline);
+                previous = expected ? state : "";
+                Thread.sleep(220);
+            }
+            Bitmap bitmap = automation.takeScreenshot();
             assertNotNull(bitmap);
             try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) {
                 assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out));
+            } finally { bitmap.recycle(); }
+            var metadata = new org.json.JSONObject().put("requested", name)
+                    .put("package", context.getPackageName()).put("font", config[0].fontScale)
+                    .put("locale", config[0].getLocales().toLanguageTags())
+                    .put("widthDp", config[0].screenWidthDp).put("heightDp", config[0].screenHeightDp)
+                    .put("themeMode", GuardService.settings(context).getInt(GuardPrefs.KEY_THEME_MODE, -1))
+                    .put("time", System.currentTimeMillis()).put("nodes", rows);
+            try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".json"))) {
+                out.write(metadata.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
-            bitmap.recycle();
         }
     }
     private void route(MainActivity a, int tab, int section) {
@@ -63,15 +133,13 @@ public final class VisualAuditCaptureTest {
         GuardPrefs.markOnboardingDone(GuardService.settings(context));
         var prefs = GuardService.settings(context);
         prefs.edit().putInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_DARK).commit();
+        // The previous plan test can leave multiple system-rendered toasts queued.
+        // The foreground accessibility tree cannot see them.
+        Thread.sleep(8000);
         capture("qa_dark_delay_selector", a -> call(a, "pickDelay", new Class<?>[]{String.class, String.class, int.class}, "dropSeconds", "Drop delay", 5));
         capture("qa_dark_quiet_time_picker", a -> call(a, "pickQuietTime", new Class<?>[]{String.class, int.class}, "quietStart", 1320));
-        capture("qa_dark_incidents_expanded", a -> {
-            try {
-                var f = MainActivity.class.getDeclaredField("expandedIncidents"); f.setAccessible(true);
-                ((java.util.Set<String>) f.get(a)).add("qa-visual-incident");
-            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
-            route(a, 1, 2);
-        });
+        capture("qa_dark_plan_form", a -> call(a, "openPlan"));
+        capture("qa_dark_tools", a -> call(a, "showAllToolsHub"));
         capture("qa_dark_privacy", a -> call(a, "document", new Class<?>[]{String.class, String.class}, "Privacy Policy", "privacy.txt"));
         capture("qa_dark_terms", a -> call(a, "document", new Class<?>[]{String.class, String.class}, "Terms and Conditions", "terms.txt"));
         capture("qa_dark_license", a -> call(a, "openSource"));
@@ -82,6 +150,10 @@ public final class VisualAuditCaptureTest {
         capture("qa_landscape_activity", a -> {
             a.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
             route(a, 1, 0);
+        });
+        capture("qa_landscape_settings", a -> {
+            a.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+            route(a, 2, 0);
         });
         float originalScale = android.provider.Settings.System.getFloat(context.getContentResolver(), "font_scale", 1f);
         try {
@@ -104,7 +176,7 @@ public final class VisualAuditCaptureTest {
             old.setTextColor(palette(a).ink); column.addView(old);
             column.addView(com.guard5g.ui.UiComponents.text(a, "Platform Roboto 400\nConnection 5G 123.45 MB", 20, palette(a).ink, false));
             column.addView(com.guard5g.ui.UiComponents.text(a, "Platform Roboto 500 / 600", 20, palette(a).ink, true));
-            com.guard5g.ui.UiComponents.dialogBuilder(a).setTitle("Actual OnePlus font comparison").setView(column).setPositiveButton("Close", null).show();
+            com.guard5g.ui.UiComponents.dialogBuilder(a).setTitle("Controlled font comparison").setView(column).setPositiveButton("Close", null).show();
         });
     }
 
@@ -122,28 +194,49 @@ public final class VisualAuditCaptureTest {
         var prefs = GuardService.settings(context);
         prefs.edit().putInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_DARK).commit();
         long now = System.currentTimeMillis();
-        History.get(context).restoreFullV3(java.util.List.of(
+        // A repeat run within one hour shares the existing observation window.
+        String existing = null;
+        for (History.Entry entry : History.get(context).recent(now - 3720000L, now)) {
+            if ("QA controlled fixture".equals(entry.source()) && "fallback_alert".equals(entry.eventType())
+                    && entry.incidentId() != null && entry.incidentId().startsWith("qa-visual-incident")) {
+                existing = entry.incidentId();
+                break;
+            }
+        }
+        String fixtureId = existing == null ? "qa-visual-incident-" + now : existing;
+        if (existing == null) History.get(context).restoreFullV3(java.util.List.of(
                 new History.Entry(now - 120000, "Controlled 5G to 4G fallback", now - 60000,
-                        "", "fallback_alert", "5G", "4G", null, "QA controlled fixture", "qa-visual-incident",
+                        "", "fallback_alert", "5G", "4G", null, "QA controlled fixture", fixtureId,
                         0L, -108, -14, 4, "LTE", 1),
                 new History.Entry(now - 60000, "Controlled recovery to 5G", null,
-                        "", "recovery_alert", "4G", "5G", null, "QA controlled fixture", "qa-visual-incident",
+                        "", "recovery_alert", "4G", "5G", null, "QA controlled fixture", fixtureId,
                         0L, -84, -9, 18, "NR-SS", 1)),
                 java.util.List.of(new ActivityData.Interval(now - 3600000, now - 120000, "5G", 0),
                         new ActivityData.Interval(now - 120000, now - 60000, "4G", 0),
                         new ActivityData.Interval(now - 60000, now, "5G", 0)),
                 java.util.List.of(), java.util.List.of(), java.util.List.of(),
                 java.util.List.of(
-                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 300000, "5G NR", "NR-SS", -86, -9, 17, 4, 0L, null),
-                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 240000, "5G NR", "NR-SS", -91, -10, 14, 4, 0L, null),
-                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 180000, "5G NR", "NR-SS", -96, -12, 11, 3, 0L, null),
-                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 60000, "5G NR", "NR-SS", -84, -9, 18, 4, 0L, null)),
-                null, true);
+                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 300000, "NR", "NR_SS", -86, -9, 17, 4, 0L, null),
+                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 240000, "NR", "NR_SS", -91, -10, 14, 4, 0L, null),
+                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 180000, "NR", "NR_SS", -96, -12, 11, 3, 0L, null),
+                        new com.guard5g.analytics.SignalAnalytics.Sample(now - 60000, "NR", "NR_SS", -84, -9, 18, 4, 0L, null)),
+                null, false);
         capture("qa_dark_home", a -> {});
         capture("qa_dark_overview", a -> route(a, 1, 0));
-        capture("qa_dark_usage_permission_off", a -> route(a, 1, 1));
+        capture(Usage.allowed(context) ? "qa_dark_usage_granted" : "qa_dark_usage_permission_off", a -> route(a, 1, 1));
         capture("qa_dark_incidents", a -> route(a, 1, 2));
-        capture("qa_dark_speed_history_empty", a -> route(a, 1, 3));
+        capture("qa_dark_incident_details", a -> {
+            set(a, "selectedIncident", "id:" + fixtureId);
+            route(a, 1, 2);
+        });
+        for (int detail = 1; detail <= 4; detail++) {
+            int selected = detail;
+            capture("qa_dark_observation_detail_" + selected, a -> {
+                set(a, "activityDetail", selected);
+                route(a, 1, 0);
+            });
+        }
+        capture("qa_dark_speed_history", a -> route(a, 1, 3));
         capture("qa_dark_settings", a -> route(a, 2, 0));
         String[] categories = {"Monitoring and permissions", "Alerts and sounds", "Alert profiles",
                 "Quiet hours and pauses", "Data and budgets", "Appearance and accessibility",
@@ -164,8 +257,10 @@ public final class VisualAuditCaptureTest {
         capture("qa_dark_restore_guide", a -> NetworkModeGuide.showRestoreGuide(a, () -> {}));
         AppUsageRepository.AppEntry app = new AppUsageRepository.AppEntry(99999, "Controlled application with a long name",
                 "example.controlled.fixture", false, false, 1, 80000000, 20000000, 5000000, 1000000, 70000000, 36000000);
-        capture("qa_dark_app_details", a -> call(a, "showAppUsageDetails",
-                new Class<?>[]{AppUsageRepository.AppEntry.class, boolean.class}, app, true));
+        capture(Usage.allowed(context) ? "qa_dark_app_details_fixture" : "qa_dark_app_details_revoked",
+                a -> call(a, "openAppDetail", new Class<?>[]{AppUsageRepository.AppEntry.class,
+                        boolean.class, boolean.class, boolean.class, long.class, long.class},
+                        app, true, true, true, now - 3600000, now));
         capture("qa_dark_app_budget", a -> call(a, "editAppBudget",
                 new Class<?>[]{AppUsageRepository.AppEntry.class, com.guard5g.budget.AppBudgetStore.AppBudget.class}, app, null));
         capture("qa_dark_budget_warning_exceeded", a -> {
@@ -180,11 +275,14 @@ public final class VisualAuditCaptureTest {
                     java.util.List.of(new Usage.DayReading(now - 3600000, now, 80000000L, 20000000L)));
             com.guard5g.ui.UiComponents.dialogBuilder(a).setTitle("Controlled single-day usage").setView(body).setPositiveButton("Close", null).show();
         });
-        android.app.LocaleManager localeManager = context.getSystemService(android.app.LocaleManager.class);
-        if (android.os.Build.VERSION.SDK_INT >= 33 && localeManager != null) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            var localeManager = context.getSystemService(android.app.LocaleManager.class);
             for (String language : new String[]{"ta", "hi"}) {
                 localeManager.setApplicationLocales(LocaleList.forLanguageTags(language));
-                for (int section = 0; section < 3; section++) {
+                capture("qa_" + language + "_home", a -> {});
+                capture("qa_" + language + "_plan", a -> call(a, "openPlan"));
+                capture("qa_" + language + "_tools", a -> call(a, "showAllToolsHub"));
+                for (int section = 0; section < 4; section++) {
                     int selected = section;
                     capture("qa_" + language + "_activity_" + section, a -> route(a, 1, selected));
                 }
@@ -199,5 +297,24 @@ public final class VisualAuditCaptureTest {
         capture("qa_light_budget", a -> call(a, "budget"));
         capture("qa_light_live_signal", a -> call(a, "showLiveSignal"));
         prefs.edit().putInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_DARK).commit();
+    }
+
+    @Test public void compareRecordedLoopbackValues() throws Exception {
+        // Reconstruct the displayed values from the two local HTTPS journeys. Never write speed history.
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        assertTrue(GuardService.settings(context).edit().putInt(GuardPrefs.KEY_THEME_MODE, GuardPrefs.THEME_DARK).commit());
+        var latest = new History.SpeedTestEntry(2, java.time.Instant.parse("2026-12-13T16:15:22Z").toEpochMilli(),
+                "LibreSpeed-compatible HTTPS", "LoopbackQA", "https://127.0.0.1:58443/", "Wi-Fi", "",
+                "Data saver", 19.4, 29.9, 280.9, 14.6, 20000000, 8000);
+        var previous = new History.SpeedTestEntry(1, java.time.Instant.parse("2026-12-13T16:10:15Z").toEpochMilli(),
+                "LibreSpeed-compatible HTTPS", "LoopbackQA", "https://127.0.0.1:58443/", "Wi-Fi", "",
+                "Data saver", 17.6, 29.1, 373.9, 46.6, 20000000, 9000);
+        capture("qa_replayed_speed_comparison", a -> NetworkDialogs.showSpeedComparisonDialog(
+                a, palette(a), java.util.List.of(latest, previous)));
+        // The capture scenario closes before returning. Check the captured foreground hierarchy.
+        var file = new File(new File(context.getExternalFilesDir(null), batch), "qa_replayed_speed_comparison.json");
+        String contents = new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+        for (String token : java.util.List.of("Same server", "19.4 Mbps", "17.6 Mbps", "14.6 ms", "46.6 ms",
+                "+1.8 Mbps", "+0.8 Mbps")) assertTrue(token, contents.contains(token));
     }
 }

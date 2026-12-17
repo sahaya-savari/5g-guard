@@ -30,6 +30,12 @@ public final class PeriodComparisonAnalytics {
 
     private PeriodComparisonAnalytics() { }
 
+    /** Match elapsed time even when the preceding month or DST day was shorter. */
+    public static long matchedDuration(long previousStart, long currentStart, long now) {
+        if (previousStart >= currentStart || currentStart >= now) return 0;
+        return Math.min(currentStart - previousStart, now - currentStart);
+    }
+
     public static Comparison compare(PeriodSnapshot current, PeriodSnapshot previous) {
         double fiveGDiff = current.fiveGSharePercent() - previous.fiveGSharePercent();
         double covDiff = current.coveragePercent() - previous.coveragePercent();

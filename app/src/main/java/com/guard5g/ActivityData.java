@@ -103,6 +103,25 @@ public final class ActivityData {
         return entry.suppression() != null ? entry.suppression() : "Monitoring pause";
     }
 
+    static boolean matchesIncident(java.util.List<History.Entry> events, int filter, String query) {
+        return matchesIncident(events, filter, query, java.util.function.UnaryOperator.identity());
+    }
+
+    static boolean matchesIncident(java.util.List<History.Entry> events, int filter, String query,
+                                   java.util.function.UnaryOperator<String> display) {
+        String needle = query.trim().toLowerCase(java.util.Locale.ROOT);
+        for (var event : events) {
+            if (!matchesFilter(event, filter)) continue;
+            if (needle.isEmpty()) return true;
+            for (Object value : new Object[]{event.title(), event.suppression(), display.apply(event.title()),
+                    event.suppression() == null ? null : display.apply(event.suppression()), event.oldState(),
+                    event.newState(), event.subscription(), event.source(), event.incidentId(), event.eventType()}) {
+                if (value != null && value.toString().toLowerCase(java.util.Locale.ROOT).contains(needle)) return true;
+            }
+        }
+        return false;
+    }
+
     static boolean matchesFilter(History.Entry entry, int filter) {
         if (entry == null || filter == 0) return true;
         String type = entry.eventType();

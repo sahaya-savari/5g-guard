@@ -3,7 +3,6 @@
     <string name="cat_help_summary">Why each feature exists, glossary &amp; fixes</string>
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_empty">No matching settings or help topics found.</string>
-    <string name="help_search_hint">Filter help topics (e.g. backup, 5G, battery)…</string>
     <string name="help_tab_why">Why features exist</string>
     <string name="help_tab_glossary">Glossary</string>
     <string name="help_tab_troubleshoot">Troubleshoot</string>
@@ -81,7 +80,7 @@
     <string name="empty_signal_title">No signal history samples yet</string>
     <string name="empty_signal_body">Enable Signal history in Monitoring settings and start monitoring on mobile data to plot RSRP, RSRQ, and SINR trends.</string>
     <string name="empty_incidents_title">No incidents in this view</string>
-    <string name="empty_incidents_body">Zero incidents can mean stable 5G coverage, no sustained fallback yet, or unobserved time. Check Monitoring coverage above.</string>
+    <string name="empty_incidents_body">No sustained fallback was recorded. Check Overview for gaps in monitoring.</string>
     <string name="empty_speed_title">No speed tests saved yet</string>
     <string name="empty_speed_body">Speed tests only run when you start them manually. Try Data saver mode (up to 20 MB) on Wi-Fi or mobile data.</string>
     <string name="empty_plan_title">No mobile plan configured</string>
@@ -94,6 +93,5 @@
     <string name="live_traffic_reset">%1$s\nCounters unavailable or reset during sleep/network change.</string>
     <string name="live_traffic_summary">Active transport: %1$s\nCurrent: %2$s\nPeak: %3$s\nSession avg (%4$d s): %5$s</string>
     <string name="plan_type_label">Plan type: %1$s</string>
-    <string name="help_topic_state">%1$s %2$s</string>
     <string name="signal_tap_sample">%1$s - %2$s: %3$d%4$s</string>
 </resources>

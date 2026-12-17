@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.guard5g.backup.BackupController;
 import com.guard5g.backup.BackupManager;
 import com.guard5g.preferences.GuardPrefs;
+import com.guard5g.budget.MobilePlanStore;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
@@ -198,6 +199,354 @@ public final class MainActivityInstrumentationTest {
                     render.invoke(activity);
                 } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
             });
+        }
+    }
+
+    private static android.widget.TextView findLabel(android.view.View view, String text) {
+        if (view.getVisibility() != android.view.View.VISIBLE) return null;
+        if (view instanceof android.widget.TextView label
+                && (text.contentEquals(label.getText()) || (label.getHint() != null && text.contentEquals(label.getHint())))) return label;
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                var match = findLabel(group.getChildAt(i), text);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private static android.widget.TextView requireLabel(MainActivity activity, int id) {
+        String expected = activity.getString(id);
+        var label = findLabel(activity.getWindow().getDecorView(), expected);
+        org.junit.Assert.assertNotNull(expected, label);
+        return label;
+    }
+
+    private static void clickLabel(MainActivity activity, int id) {
+        android.view.View view = requireLabel(activity, id);
+        while (!view.isClickable() && view.getParent() instanceof android.view.View parent) view = parent;
+        assertTrue(view.performClick());
+    }
+
+    @Test public void calculatorValidatesAndRecomputesRemainingTime() {
+        var context = ApplicationProvider.<Context>getApplicationContext();
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        final androidx.appcompat.app.AlertDialog[] shown = {null};
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                var colors = com.guard5g.ui.ThemePalette.resolve(activity, GuardPrefs.THEME_DARK, false);
+                shown[0] = com.guard5g.ui.DialogHelper.showDataCalculator(activity, colors.ink, colors.ink, 20);
+            });
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scenario.onActivity(activity -> {
+                var dialog = shown[0];
+                var root = dialog.getWindow().getDecorView();
+                var rateLabel = findLabel(root, activity.getString(R.string.calc_bitrate_hint));
+                var amountLabel = findLabel(root, activity.getString(R.string.calc_budget_hint));
+                android.widget.EditText rate = root.findViewById(rateLabel.getLabelFor());
+                android.widget.EditText amount = root.findViewById(amountLabel.getLabelFor());
+                var calculate = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+                assertNotNull(findLabel(root, activity.getString(R.string.streaming_estimate, 2.25)));
+                amount.setText("9");
+                assertNotNull(findLabel(root, activity.getString(R.string.calculate_to_update)));
+                assertTrue(calculate.performClick());
+                assertNotNull(findLabel(root, activity.getString(R.string.streaming_estimate_with_remaining, 2.25, 4.0)));
+                rate.setText("0");
+                calculate.performClick();
+                assertNotNull(rate.getError());
+                assertNotNull(findLabel(root, activity.getString(R.string.enter_valid_estimate)));
+                rate.setText("10");
+                amount.setText("1000001");
+                calculate.performClick();
+                assertNotNull(amount.getError());
+                amount.setText("0");
+                calculate.performClick();
+                assertNotNull(findLabel(root, activity.getString(R.string.streaming_estimate_with_remaining, 4.5, 0.0)));
+                amount.setText("");
+                calculate.performClick();
+                assertNotNull(findLabel(root, activity.getString(R.string.streaming_estimate, 4.5)));
+                dialog.dismiss();
+            });
+        }
+    }
+
+    @Test public void searchFieldRoutesReturnsAndClearsAfterRecreation() {
+        GuardPrefs.markOnboardingDone(GuardService.settings(ApplicationProvider.getApplicationContext()));
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(a -> {
+                clickLabel(a, R.string.nav_settings);
+                var field = (android.widget.EditText) requireLabel(a, R.string.settings_search_hint);
+                field.setText("backup");
+                assertEquals("backup", field.getText().toString());
+                clickLabel(a, R.string.polish_021);
+                requireLabel(a, R.string.polish_021);
+                requireLabel(a, R.string.polish_050);
+                a.onBackPressed();
+                var returned = (android.widget.EditText) requireLabel(a, R.string.settings_search_hint);
+                assertEquals("backup", returned.getText().toString());
+                returned.setText("zzzz");
+                requireLabel(a, R.string.settings_search_empty);
+            });
+            scenario.recreate();
+            scenario.onActivity(a -> {
+                var field = (android.widget.EditText) requireLabel(a, R.string.settings_search_hint);
+                assertEquals("zzzz", field.getText().toString());
+                requireLabel(a, R.string.settings_search_empty);
+                clickLabel(a, R.string.action_clear_search);
+                assertEquals("", field.getText().toString());
+                requireLabel(a, R.string.polish_015);
+                field.setText("　 ");
+                requireLabel(a, R.string.polish_015);
+                field.setText("backup");
+                a.onBackPressed();
+                assertEquals("", requireLabel(a, R.string.settings_search_hint).getText().toString());
+                requireLabel(a, R.string.polish_015);
+            });
+        }
+    }
+
+    private static android.widget.EditText planField(MainActivity a, int id) {
+        var caption = requireLabel(a, id);
+        var field = (android.widget.EditText) a.findViewById(caption.getLabelFor());
+        assertNotNull(field);
+        return field;
+    }
+
+    @Test public void planEditorSavesAndReopensAllSixTypes() {
+        Context context = ApplicationProvider.getApplicationContext();
+        org.junit.Assume.assumeTrue("QA emulator only", "com.guard5g.qa".equals(context.getPackageName())
+                && android.os.Build.HARDWARE.startsWith("ranchu"));
+        var prefs = GuardService.settings(context);
+        var before = prefs.getAll();
+        int[] names = {R.string.ux_plan_none, R.string.ux_plan_5g, R.string.ux_plan_day,
+                R.string.ux_plan_month, R.string.ux_plan_cycle, R.string.ux_plan_free};
+        GuardPrefs.markOnboardingDone(prefs);
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(a -> clickLabel(a, R.string.ux_tools));
+            for (var type : MobilePlanStore.PlanType.values()) {
+                var old = MobilePlanStore.load(prefs);
+                boolean daily = type == MobilePlanStore.PlanType.FIXED_DAILY || type == MobilePlanStore.PlanType.UNLIMITED_5G_DAILY;
+                boolean cycle = type == MobilePlanStore.PlanType.FIXED_MONTHLY || type == MobilePlanStore.PlanType.CUSTOM_CYCLE;
+                scenario.onActivity(a -> {
+                    clickLabel(a, R.string.plan_title);
+                    if (old.type() != MobilePlanStore.PlanType.NONE) {
+                        var select = findLabel(a.getWindow().getDecorView(), a.getString(R.string.plan_type_label,
+                                a.getString(names[old.type().ordinal()])));
+                        assertNotNull(select);
+                        assertTrue(select.performClick());
+                    }
+                    clickLabel(a, names[type.ordinal()]);
+                    for (int field : new int[]{R.string.ux_plan_daily, R.string.ux_plan_total, R.string.ux_plan_validity}) {
+                        boolean visible = field == R.string.ux_plan_daily ? daily :
+                                field == R.string.ux_plan_total ? cycle : type != MobilePlanStore.PlanType.NONE;
+                        assertEquals(visible, findLabel(a.getWindow().getDecorView(), a.getString(field)) != null);
+                    }
+                    if (daily || cycle) {
+                        var amount = planField(a, daily ? R.string.ux_plan_daily : R.string.ux_plan_total);
+                        for (String invalid : new String[]{"", "-2", "0", "0.0001", "10000000000000000"}) {
+                            amount.setText(invalid);
+                            clickLabel(a, R.string.ux_plan_review);
+                            assertNotNull(amount.getError());
+                            assertEquals(old, MobilePlanStore.load(prefs));
+                        }
+                        amount.setText(daily ? "2.125" : "50.5");
+                    }
+                    if (type != MobilePlanStore.PlanType.NONE) {
+                        clickLabel(a, R.string.plan_advanced_toggle);
+                        planField(a, R.string.ux_plan_name).setText("QA " + type.id);
+                        if (cycle) planField(a, R.string.ux_plan_reset).setText("31");
+                        if (daily || cycle) planField(a, R.string.ux_plan_warn).setText("99");
+                    }
+                });
+                scenario.recreate();
+                scenario.onActivity(a -> {
+                    if (type != MobilePlanStore.PlanType.NONE)
+                        assertEquals("QA " + type.id, planField(a, R.string.ux_plan_name).getText().toString());
+                    clickLabel(a, R.string.ux_plan_review);
+                    requireLabel(a, R.string.polish_055);
+                    assertEquals(old, MobilePlanStore.load(prefs));
+                    clickLabel(a, R.string.ux_plan_edit);
+                    clickLabel(a, R.string.ux_plan_review);
+                    clickLabel(a, R.string.polish_055);
+                    requireLabel(a, R.string.all_tools_everyday);
+                    var saved = MobilePlanStore.load(prefs);
+                    assertEquals(type, saved.type());
+                    assertEquals(daily ? 2125 : old.dailyAllowanceMb(), saved.dailyAllowanceMb());
+                    assertEquals(cycle ? 50500 : old.cycleAllowanceMb(), saved.cycleAllowanceMb());
+                    assertEquals(old.subscriptionId(), saved.subscriptionId());
+                    assertEquals(old.startEpochDay(), saved.startEpochDay());
+                    if (daily || cycle) assertEquals(99, saved.warnPercent());
+                    if (cycle) assertEquals(31, saved.resetDay());
+                    clickLabel(a, R.string.plan_title);
+                    assertNotNull(findLabel(a.getWindow().getDecorView(),
+                            a.getString(R.string.plan_type_label, a.getString(names[type.ordinal()]))));
+                    if (daily || cycle) {
+                        var amount = planField(a, daily ? R.string.ux_plan_daily : R.string.ux_plan_total);
+                        assertEquals(daily ? "2.125" : "50.5", amount.getText().toString());
+                        amount.setText("123");
+                    }
+                    clickLabel(a, R.string.action_cancel);
+                    assertEquals(saved, MobilePlanStore.load(prefs));
+                });
+            }
+        } finally {
+            var edit = prefs.edit();
+            for (String key : List.of(GuardPrefs.KEY_PLAN_TYPE, GuardPrefs.KEY_PLAN_NAME,
+                    GuardPrefs.KEY_BUDGET_DAILY_MB, GuardPrefs.KEY_BUDGET_MONTHLY_MB, GuardPrefs.KEY_PLAN_VALIDITY_DAYS,
+                    GuardPrefs.KEY_PLAN_START_EPOCH_DAY, GuardPrefs.KEY_RESET_DAY, GuardPrefs.KEY_PLAN_RESET_HOUR,
+                    GuardPrefs.KEY_PLAN_WARN_PERCENT, GuardPrefs.KEY_PLAN_SUBSCRIPTION_ID, GuardPrefs.KEY_PLAN_NOTES,
+                    GuardPrefs.KEY_ONBOARDING_DONE)) {
+                Object value = before.get(key);
+                if (value == null) edit.remove(key);
+                else if (value instanceof String str) edit.putString(key, str);
+                else if (value instanceof Long l) edit.putLong(key, l);
+                else if (value instanceof Integer n) edit.putInt(key, n);
+                else if (value instanceof Boolean b) edit.putBoolean(key, b);
+            }
+            edit.apply();
+        }
+    }
+
+    @Test public void offlineHelpTopicsSearchLinkAndReturn() {
+        Context context = ApplicationProvider.getApplicationContext();
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(a -> {
+                clickLabel(a, R.string.ux_help);
+                var unique = new java.util.HashSet<String>();
+                for (var topic : com.guard5g.ui.HelpTopicRegistry.all()) {
+                    clickLabel(a, switch (topic.category()) {
+                        case FEATURE_WHY -> R.string.help_tab_why;
+                        case GLOSSARY -> R.string.help_tab_glossary;
+                        case TROUBLESHOOTING -> R.string.help_tab_troubleshoot;
+                    });
+                    assertTrue(unique.add(a.getString(topic.bodyRes())));
+                    clickLabel(a, topic.titleRes());
+                    requireLabel(a, topic.bodyRes());
+                    clickLabel(a, topic.titleRes());
+                    org.junit.Assert.assertNull(findLabel(a.getWindow().getDecorView(), a.getString(topic.bodyRes())));
+                }
+                assertEquals(17, unique.size());
+                var search = (android.widget.EditText) requireLabel(a, R.string.ux_help_search);
+                search.setText("zzzz");
+                requireLabel(a, R.string.ux_help_empty);
+                search.setText("　BACKUP　");
+                clickLabel(a, R.string.help_why_backup_title);
+                requireLabel(a, R.string.help_why_backup_body);
+                clickLabel(a, R.string.polish_021);
+                requireLabel(a, R.string.ux_back);
+                clickLabel(a, R.string.ux_back);
+                assertEquals("　BACKUP　", requireLabel(a, R.string.ux_help_search).getText().toString());
+                requireLabel(a, R.string.help_why_backup_body);
+            });
+            scenario.recreate();
+            scenario.onActivity(a -> {
+                requireLabel(a, R.string.help_why_backup_body);
+                assertEquals("　BACKUP　", requireLabel(a, R.string.ux_help_search).getText().toString());
+                clickLabel(a, R.string.ux_back);
+                requireLabel(a, R.string.ux_tools);
+            });
+        }
+    }
+
+    @Test public void localizedDestinationsAndReturns() {
+        Context context = ApplicationProvider.getApplicationContext();
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 33
+                && context.getPackageName().endsWith(".qa")
+                && android.os.Build.HARDWARE.startsWith("ranchu"));
+        var locales = context.getSystemService(android.app.LocaleManager.class);
+        var original = locales.getApplicationLocales();
+        var prefs = GuardService.settings(context);
+        boolean first = GuardPrefs.shouldShowOnboarding(prefs);
+        GuardPrefs.markOnboardingDone(prefs);
+        try {
+            for (String language : new String[]{"en", "ta", "hi"}) {
+                locales.setApplicationLocales(android.os.LocaleList.forLanguageTags(language));
+                try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+                    scenario.onActivity(a -> {
+                        assertEquals(language, a.getResources().getConfiguration().getLocales().get(0).getLanguage());
+                        requireLabel(a, R.string.nav_home);
+                        requireLabel(a, R.string.nav_activity);
+                        clickLabel(a, R.string.ux_tools);
+                        clickLabel(a, R.string.plan_title);
+                        for (int id : new int[]{R.string.ux_plan_none, R.string.ux_plan_5g, R.string.ux_plan_day,
+                                R.string.ux_plan_month, R.string.ux_plan_cycle, R.string.ux_plan_free}) requireLabel(a, id);
+                        a.onBackPressed();
+                        requireLabel(a, R.string.all_tools_advanced);
+                        clickLabel(a, R.string.tool_speed_title);
+                        requireLabel(a, R.string.ux_speed_history);
+                        a.onBackPressed();
+                        requireLabel(a, R.string.all_tools_everyday);
+                        a.onBackPressed();
+                        clickLabel(a, R.string.nav_settings);
+                        for (int[] pair : new int[][]{
+                                {R.string.polish_015, R.string.ux_setting_signal},
+                                {R.string.polish_016, R.string.ux_setting_recover},
+                                {R.string.polish_017, R.string.ux_profile_custom},
+                                {R.string.polish_018, R.string.ux_setting_quiet},
+                                {R.string.polish_019, R.string.ux_setting_budgets},
+                                {R.string.polish_020, R.string.ux_setting_dynamic},
+                                {R.string.polish_021, R.string.ux_setting_restore},
+                                {R.string.cat_help_explanations, R.string.ux_help_search}}) {
+                            clickLabel(a, pair[0]);
+                            requireLabel(a, pair[1]);
+                            a.onBackPressed();
+                            requireLabel(a, R.string.settings_search_hint);
+                        }
+                        clickLabel(a, R.string.nav_home);
+                        requireLabel(a, R.string.ux_tools);
+                    });
+                }
+            }
+        } finally {
+            locales.setApplicationLocales(original);
+            if (first) prefs.edit().remove(GuardPrefs.KEY_ONBOARDING_DONE).commit();
+        }
+    }
+
+    @Test public void fullAndSettingsBackupRoundTripThroughPrivateUris() throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        org.junit.Assume.assumeTrue("Controlled QA emulator only",
+                context.getPackageName().equals("com.guard5g.qa") && android.os.Build.HARDWARE.startsWith("ranchu"));
+        var prefs = GuardService.settings(context);
+        var prior = prefs.getAll();
+        var db = History.get(context);
+        String marker = "QA backup fixture";
+        var fixture = new History.Entry(System.currentTimeMillis(), marker, null, null,
+                "user_action", null, null, null, "QA", null);
+        db.restoreFullV3(List.of(fixture), List.of(), List.of(), List.of(), List.of(), List.of(), null, false);
+        try {
+            assertTrue(prefs.edit().putInt("dropSeconds", 15).commit());
+            var snapshot = BackupController.captureSnapshot(context, "1.0.1");
+            var full = android.net.Uri.fromFile(java.io.File.createTempFile("full-", ".txt", context.getCacheDir()));
+            var settings = android.net.Uri.fromFile(java.io.File.createTempFile("settings-", ".txt", context.getCacheDir()));
+            assertEquals("Backup saved", BackupController.exportToUri(context, "1.0.1", full, false));
+            assertEquals("Settings backup saved", BackupController.exportToUri(context, "1.0.1", settings, true));
+            var all = BackupController.readAndValidateUri(context, full);
+            var limited = BackupController.readAndValidateUri(context, settings);
+            assertEquals(BackupManager.CURRENT_SCHEMA, all.schemaVersion());
+            assertEquals(snapshot.events().size(), all.events().size());
+            assertTrue(all.events().stream().anyMatch(row -> marker.equals(row.title())));
+            assertEquals(snapshot.observations().size(), all.observations().size());
+            assertEquals(snapshot.speedTests().size(), all.speedTests().size());
+            assertEquals(snapshot.signalSamples().size(), all.signalSamples().size());
+            assertEquals("15", all.preferences().get("I:dropSeconds"));
+            assertEquals("15", limited.preferences().get("I:dropSeconds"));
+            assertEquals(snapshot.appBudgetsRaw(), limited.appBudgetsRaw());
+            assertTrue(BackupManager.preview(limited).settingsOnly());
+            assertTrue(limited.simLabels().isEmpty());
+            assertTrue(limited.events().isEmpty() && limited.observations().isEmpty() && limited.gaps().isEmpty()
+                    && limited.signalSamples().isEmpty() && limited.speedTests().isEmpty());
+            assertEquals(snapshot.events().size(), db.allEventsForBackup().size());
+        } finally {
+            var reset = prefs.edit();
+            for (String key : List.of("dropSeconds", GuardPrefs.KEY_LAST_BACKUP_AT)) {
+                Object value = prior.get(key);
+                if (value instanceof Integer i) reset.putInt(key, i);
+                else if (value instanceof Long l) reset.putLong(key, l);
+                else reset.remove(key);
+            }
+            assertTrue(reset.commit());
         }
     }
 }

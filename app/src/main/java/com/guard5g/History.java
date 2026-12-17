@@ -373,7 +373,11 @@ public final class History extends SQLiteOpenHelper {
     }
 
     public synchronized ActivityData.Summary summary(long from, long until, Integer subscriptionFilter) {
-        List<ActivityData.Interval> intervals = observations(from, until, subscriptionFilter);
+        return summarizeWindow(from, until, subscriptionFilter, observations(from, until, subscriptionFilter));
+    }
+
+    synchronized ActivityData.Summary summarizeWindow(long from, long until, Integer subscriptionFilter,
+                                                       List<ActivityData.Interval> intervals) {
         SQLiteDatabase db = getReadableDatabase();
         List<ActivityData.Gap> gaps = new ArrayList<>();
         if (subscriptionFilter == null) {
@@ -393,15 +397,29 @@ public final class History extends SQLiteOpenHelper {
         return ActivityData.summarize(intervals, gaps, from, until);
     }
     public synchronized List<Entry> recent() {
+        return recent(Long.MIN_VALUE, Long.MAX_VALUE);
+    }
+
+    public synchronized List<Entry> recent(long fromInclusive, long untilExclusive) {
+        return readWindow(fromInclusive, untilExclusive, "200");
+    }
+
+    // The UI pagination cap must not truncate counts in the selected time window.
+    synchronized List<Entry> analyticsEvents(long fromInclusive, long untilExclusive) {
+        return readWindow(fromInclusive, untilExclusive, null);
+    }
+
+    private List<Entry> readWindow(long fromInclusive, long untilExclusive, String limit) {
         List<Entry> items = new ArrayList<>();
-        String selection = retentionMs == Long.MAX_VALUE ? null : "time >= ?";
-        String[] args = retentionMs == Long.MAX_VALUE ? null
-                : new String[]{Long.toString(System.currentTimeMillis() - retentionMs)};
+        long cutoff = retentionMs == Long.MAX_VALUE ? fromInclusive
+                : Math.max(fromInclusive, System.currentTimeMillis() - retentionMs);
+        String selection = "time >= ? AND time < ?";
+        String[] args = {Long.toString(cutoff), Long.toString(untilExclusive)};
         try (Cursor rows = getReadableDatabase().query("events",
                 new String[]{"time", "title", "end_time", "suppression", "event_type", "old_state", "new_state",
                         "subscription_id", "source", "incident_id", "clock_offset",
                         "sig_rsrp", "sig_rsrq", "sig_sinr", "sig_source", "net_validated"},
-                selection, args, null, null, "time DESC, id DESC", "200")) {
+                selection, args, null, null, "time DESC, id DESC", limit)) {
             while (rows.moveToNext()) items.add(new Entry(rows.getLong(0), rows.getString(1),
                     rows.isNull(2) ? null : rows.getLong(2), rows.getString(3), rows.getString(4),
                     rows.getString(5), rows.getString(6), rows.isNull(7) ? null : rows.getInt(7),
@@ -654,12 +672,22 @@ public final class History extends SQLiteOpenHelper {
     }
 
     public synchronized List<SpeedTestEntry> speedTests() {
+        return readSpeedTests(null);
+    }
+
+    public synchronized SpeedTestEntry speedTest(long id) {
+        var records = readSpeedTests(id);
+        return records.isEmpty() ? null : records.get(0);
+    }
+
+    private List<SpeedTestEntry> readSpeedTests(Long id) {
         List<SpeedTestEntry> list = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().query("speed_tests",
                 new String[]{"id", "time", "provider", "server_name", "server_url", "connection_type",
                         "carrier", "mode", "download_mbps", "upload_mbps", "latency_ms", "jitter_ms",
                         "bytes_transferred", "duration_ms", "notes"},
-                null, null, null, null, "time DESC, id DESC", "100")) {
+                id == null ? null : "id = ?", id == null ? null : new String[]{Long.toString(id)},
+                null, null, "time DESC, id DESC", "100")) {
             while (rows.moveToNext()) {
                 list.add(new SpeedTestEntry(
                         rows.getLong(0), rows.getLong(1), rows.getString(2), rows.getString(3),
