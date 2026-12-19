@@ -12,6 +12,8 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.guard5g.preferences.GuardPrefs;
+import com.guard5g.monitoring.AdaptiveRecommendations.Recommendation;
+import com.guard5g.monitoring.AdaptiveRecommendations.Suggestion;
 import com.guard5g.ui.AboutAndHelp;
 import com.guard5g.ui.NetworkModeGuide;
 import com.guard5g.ui.ThemePalette;
@@ -126,6 +128,99 @@ public final class VisualAuditCaptureTest {
     }
     private void settings(MainActivity a, String category) {
         set(a, "tab", 2); set(a, "settingsCategory", category); call(a, "render");
+    }
+
+    private androidx.appcompat.app.AlertDialog liveDialog(MainActivity a) {
+        try {
+            var field = MainActivity.class.getDeclaredField("liveTrafficDialog");
+            field.setAccessible(true);
+            return (androidx.appcompat.app.AlertDialog) field.get(a);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+
+    @Test public void localizedNetworkTasks() throws Exception {
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        var locales = context.getSystemService(android.app.LocaleManager.class);
+        String language = InstrumentationRegistry.getArguments().getString("networkLocale", "en");
+        boolean night = "ta".equals(language);
+        GuardService.settings(context).edit()
+                .putInt(GuardPrefs.KEY_THEME_MODE, night ? GuardPrefs.THEME_DARK : GuardPrefs.THEME_LIGHT)
+                .putBoolean(GuardPrefs.KEY_DYNAMIC_COLOR, "hi".equals(language)).commit();
+        locales.setApplicationLocales(LocaleList.forLanguageTags(language));
+        capture(language + "_home", a -> {
+            assertEquals(language, a.getResources().getConfiguration().getLocales().get(0).getLanguage());
+            for (int id : new int[]{R.string.tool_speed_title, R.string.polish_041, R.string.polish_001, R.string.ux_tools})
+                assertNotNull(MainActivityInstrumentationTest.findLabel(a.getWindow().getDecorView(), a.getString(id)));
+        });
+        capture(language + "_connection_details", a -> {
+            MainActivityInstrumentationTest.clickLabel(a, R.string.ux_tools);
+            MainActivityInstrumentationTest.clickLabel(a, R.string.ux_internet);
+        });
+        capture(language + "_live_signal_rsrq", a -> {
+            MainActivityInstrumentationTest.clickLabel(a, R.string.ux_tools);
+            MainActivityInstrumentationTest.clickLabel(a, R.string.polish_039);
+            var root = liveDialog(a).getWindow().getDecorView();
+            var metric = MainActivityInstrumentationTest.findLabel(root, "RSRQ");
+            assertTrue(metric.performClick());
+            assertTrue(metric.isSelected());
+            assertFalse(MainActivityInstrumentationTest.findLabel(root, "RSRP").isSelected());
+        });
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            for (int id : new int[]{R.string.polish_039, R.string.polish_038}) {
+                scenario.onActivity(a -> {
+                    MainActivityInstrumentationTest.clickLabel(a, R.string.ux_tools);
+                    MainActivityInstrumentationTest.clickLabel(a, id);
+                    var done = liveDialog(a).getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
+                    assertEquals(a.getString(R.string.polish_052), done.getText().toString());
+                    assertTrue(done.performClick());
+                });
+                instrumentation.waitForIdleSync();
+                scenario.onActivity(a -> {
+                    assertFalse(liveDialog(a).isShowing());
+                    MainActivityInstrumentationTest.clickLabel(a, R.string.ux_back);
+                    assertNotNull(MainActivityInstrumentationTest.findLabel(a.getWindow().getDecorView(), a.getString(R.string.ux_tools)));
+                });
+            }
+        }
+    }
+
+    private ViewGroup bindSuggestions(MainActivity activity, Suggestion... items) {
+        call(activity, "showHomeSuggestion", new Class<?>[]{java.util.List.class}, java.util.Arrays.asList(items));
+        try {
+            var field = MainActivity.class.getDeclaredField("homeRecSlot");
+            field.setAccessible(true);
+            return (ViewGroup) ((ViewGroup) field.get(activity)).getChildAt(0);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+
+    @Test public void dismissThenRenewHomeSuggestion() {
+        var first = new Suggestion(new Recommendation("qa_first", "", "", "alerts_timing"), 10L);
+        var second = new Suggestion(new Recommendation("qa_second", "", "", "monitoring_battery"), 20L);
+        var prefs = GuardService.settings(context);
+        assertFalse(prefs.contains(first.key()) || prefs.contains(second.key()));
+        prefs.edit().putBoolean(GuardPrefs.KEY_ONBOARDING_DONE, true).commit();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(a -> {
+                ViewGroup row = bindSuggestions(a, first, second);
+                ViewGroup slot = (ViewGroup) row.getParent();
+                assertEquals(a.getString(R.string.ux_dips), ((TextView) row.getChildAt(0)).getText().toString());
+                assertTrue(row.getChildAt(1).performClick());
+                assertEquals(10L, prefs.getLong(first.key(), -1));
+                ViewGroup next = (ViewGroup) slot.getChildAt(0);
+                assertEquals(a.getString(R.string.ux_gaps), ((TextView) next.getChildAt(0)).getText().toString());
+            });
+            scenario.recreate();
+            scenario.onActivity(a -> {
+                ViewGroup next = bindSuggestions(a, first, second);
+                assertEquals(a.getString(R.string.ux_gaps), ((TextView) next.getChildAt(0)).getText().toString());
+                assertTrue(next.getChildAt(1).performClick());
+                assertNull(bindSuggestions(a, first, second));
+                ViewGroup renewed = bindSuggestions(a, first, new Suggestion(second.recommendation(), 30L));
+                assertEquals(a.getString(R.string.ux_gaps), ((TextView) renewed.getChildAt(0)).getText().toString());
+            });
+        } finally {
+            prefs.edit().remove(first.key()).remove(second.key()).commit();
+        }
     }
 
     @Test public void captureRemainingFittingStates() throws Exception {

@@ -1,6 +1,7 @@
 package com.guard5g.monitoring;
 
 import com.guard5g.analytics.StabilityAnalytics;
+import com.guard5g.History;
 import com.guard5g.budget.MobilePlanStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,6 +11,33 @@ public final class AdaptiveRecommendations {
     public record Recommendation(String id, String title, String reason, String actionTarget) { }
 
     private AdaptiveRecommendations() { }
+
+    public record Suggestion(Recommendation recommendation, long identity) {
+        public String key() { return "ack." + recommendation.id(); }
+    }
+
+    /** Only an event relevant to a suggestion can renew its dismissal identity. */
+    public static List<Suggestion> identify(List<Recommendation> recommendations,
+                                            List<History.Entry> events, long startDay) {
+        if (recommendations.isEmpty()) return List.of();
+        long lastGap = 0, lastDrop = 0;
+        for (var event : events) {
+            if (MonitoringReliability.cause(event) == MonitoringReliability.Cause.UNKNOWN)
+                lastGap = Math.max(lastGap, event.time());
+            if ("fallback_alert".equals(event.eventType()))
+                lastDrop = Math.max(lastDrop, event.time());
+        }
+        List<Suggestion> result = new ArrayList<>();
+        for (var recommendation : recommendations) {
+            long identity = switch (recommendation.actionTarget()) {
+                case "monitoring_battery" -> lastGap;
+                case "alerts_timing" -> lastDrop;
+                default -> startDay;
+            };
+            result.add(new Suggestion(recommendation, identity));
+        }
+        return result;
+    }
 
     public static List<Recommendation> evaluate(StabilityAnalytics.Report stability,
                                                 MonitoringReliability.Summary reliability,

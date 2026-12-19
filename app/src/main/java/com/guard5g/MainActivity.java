@@ -695,6 +695,7 @@ public final class MainActivity extends AppCompatActivity {
                 var recs = prefs.getBoolean("showAdaptiveTips", true)
                         ? AdaptiveRecommendations.evaluate(stability, reliability, plan, prefs.getInt(GuardPrefs.KEY_DROP_SECONDS, 5))
                         : java.util.List.<AdaptiveRecommendations.Recommendation>of();
+                var suggestions = AdaptiveRecommendations.identify(recs, events, plan.startEpochDay());
                 String share = stability.observedMobileMs() == 0 ? getString(R.string.ux_empty)
                         : getString(R.string.ux_share, Math.round(stability.mobileFiveGSharePercent()));
                 String text = share + "\n" + getString(R.string.ux_coverage,
@@ -711,35 +712,7 @@ public final class MainActivity extends AppCompatActivity {
                         setTextIfChanged(homeTodaySummary, text);
                         setTextIfChanged(homeData, total < 0 ? data : data + " · " + checked);
                     }
-                    if (revision == generation && !isDestroyed() && homeRecSlot != null) {
-                        homeRecSlot.removeAllViews();
-                        if (!recs.isEmpty()) {
-                            var rec = recs.get(0);
-                            String eventType = "monitoring_battery".equals(rec.actionTarget()) ? "monitoring_gap" : "fallback_alert";
-                            long latest = events.stream().filter(e -> eventType.equals(e.eventType()))
-                                    .mapToLong(History.Entry::time).max().orElse(0L);
-                            String key = "ack." + rec.id();
-                            long identity = "plan_setup".equals(rec.actionTarget()) ? plan.startEpochDay() : latest;
-                            if (prefs.getLong(key, Long.MIN_VALUE) != identity) {
-                                LinearLayout actions = new LinearLayout(this);
-                                int title = switch (rec.actionTarget()) {
-                                    case "alerts_timing" -> R.string.ux_dips;
-                                    case "monitoring_battery" -> R.string.ux_gaps;
-                                    default -> R.string.ux_limit;
-                                };
-                                actions.addView(textAction(title, () -> {
-                                    if ("alerts_timing".equals(rec.actionTarget())) executeHelpAction(HelpTopicRegistry.Action.ALERTS);
-                                    else if ("monitoring_battery".equals(rec.actionTarget())) showDiagnostics();
-                                    else executeHelpAction(HelpTopicRegistry.Action.MOBILE_PLAN);
-                                }), new LinearLayout.LayoutParams(0,-2,1));
-                                actions.addView(textAction(R.string.action_dismiss, () -> {
-                                    prefs.edit().putLong(key, identity).apply();
-                                    homeRecSlot.removeAllViews();
-                                }));
-                                homeRecSlot.addView(actions);
-                            }
-                        }
-                    }
+                    showHomeSuggestion(suggestions);
                 });
             } catch (RuntimeException ignored) {
                 runOnUiThread(() -> {
@@ -754,6 +727,33 @@ public final class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void showHomeSuggestion(java.util.List<AdaptiveRecommendations.Suggestion> suggestions) {
+        if (homeRecSlot == null) return;
+        homeRecSlot.removeAllViews();
+        var prefs = GuardService.settings(this);
+        for (var suggestion : suggestions) {
+            if (prefs.getLong(suggestion.key(), Long.MIN_VALUE) == suggestion.identity()) continue;
+            String target = suggestion.recommendation().actionTarget();
+            int title = switch (target) {
+                case "alerts_timing" -> R.string.ux_dips;
+                case "monitoring_battery" -> R.string.ux_gaps;
+                default -> R.string.ux_limit;
+            };
+            LinearLayout actions = new LinearLayout(this);
+            actions.addView(textAction(title, () -> {
+                if ("alerts_timing".equals(target)) executeHelpAction(HelpTopicRegistry.Action.ALERTS);
+                else if ("monitoring_battery".equals(target)) showDiagnostics();
+                else executeHelpAction(HelpTopicRegistry.Action.MOBILE_PLAN);
+            }), new LinearLayout.LayoutParams(0, -2, 1));
+            actions.addView(textAction(R.string.action_dismiss, () -> {
+                prefs.edit().putLong(suggestion.key(), suggestion.identity()).apply();
+                showHomeSuggestion(suggestions);
+            }));
+            homeRecSlot.addView(actions);
+            break;
+        }
+    }
+
     private void showRecoveryGuideFromIntent() {
         Intent intent = getIntent();
         if (handlingRecoveryGuide || intent == null || !ACTION_RECOVERY_GUIDE.equals(intent.getAction())) return;
@@ -761,9 +761,9 @@ public final class MainActivity extends AppCompatActivity {
         String incident = intent.getDataString();
         setIntent(new Intent(this, MainActivity.class));
         if (!GuardService.isCurrentCheckIn(incident)) {
-            showRecoveryGuideDialog(UiComponents.dialogBuilder(this).setTitle("Fallback alert is no longer current")
-                    .setMessage("The network or monitoring state changed after this alert. Check the current status before changing network settings.")
-                    .setPositiveButton(getString(R.string.polish_052), null).create());
+            showRecoveryGuideDialog(UiComponents.dialogBuilder(this).setTitle(R.string.ux_old_alert)
+                .setMessage(R.string.ux_old_alert_body)
+                .setPositiveButton(getString(R.string.polish_052), null).create());
             return;
         }
         String linkedIncident = android.net.Uri.parse(incident).getLastPathSegment();
@@ -779,15 +779,13 @@ public final class MainActivity extends AppCompatActivity {
                 android.util.Log.w("MainActivity", "Could not record recovery guide", error);
             }
         });
-        showRecoveryGuideDialog(UiComponents.dialogBuilder(this).setTitle("Retry 5G - manual steps")
-                .setMessage("Automatic preferred-network changes are not available to an ordinary app on this phone. No network mode has been changed.\n\n"
-                        + "Manual sequence: 5G/4G/3G -> 4G/3G -> 5G/4G/3G. Check that the correct data SIM is selected and no call is active. Wait for the radio to reconnect after each change. Android may use different labels, such as Automatic or 5G preferred.\n\n"
-                        + "Do not choose NR-only. Changing modes can briefly interrupt data or calls. 5G availability and calling support depend on your phone and carrier. Monitoring continues; the app will report only observed network changes.")
+        showRecoveryGuideDialog(UiComponents.dialogBuilder(this).setTitle(R.string.ux_manual_title)
+                .setMessage(R.string.ux_manual_body)
                 .setPositiveButton(getString(R.string.polish_071), (dialog, which) -> {
                     recordIncidentAction("Recovery network settings opened", "recovery_guide", linkedIncident);
                     systemSettings(Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS);
                 })
-                .setNegativeButton("Not now", null).create());
+                .setNegativeButton(R.string.ux_later, null).create());
     }
 
     private void showRecoveryGuideDialog(AlertDialog dialog) {
@@ -846,7 +844,7 @@ public final class MainActivity extends AppCompatActivity {
         setTextIfChanged(connectionCaption, running ? getString(R.string.home_monitoring_active) : state);
         String radio = snap.radioDetail == null ? "" : snap.radioDetail;
         String headline = "No active SIM".equals(snap.carrier) ? getString(R.string.ux_nosim)
-                : NetworkSnapshot.isStale(snap.displayUpdatedElapsed, nowElapsed, 120000L) ? getString(R.string.ux_unknown)
+                : !NetworkDialogs.current(snap.displayUpdatedElapsed, nowElapsed) ? getString(R.string.ux_unknown)
                 : radio.startsWith("5G") ? getString(R.string.ux_radio)
                 : radio.startsWith("4G") ? "4G / LTE" : getString(R.string.ux_unknown);
         connectionName.setVisibility(running ? View.VISIBLE : View.GONE);
@@ -859,7 +857,7 @@ public final class MainActivity extends AppCompatActivity {
             String internetText = !transport.internetCapability()
                     ? getString(R.string.home_internet_none)
                     : getString(transport.validated() ? R.string.home_internet_via_checked : R.string.home_internet_via_unchecked,
-                    transport.activeTransport().replace("Cellular", getString(R.string.ux_mobile)));
+                    NetworkDialogs.transportLabel(this, transport.activeTransport()));
             setTextIfChanged(connectionTransport, internetText);
         }
         if (connectionSignal != null) {
@@ -925,12 +923,12 @@ public final class MainActivity extends AppCompatActivity {
             if (networkDetailsExpanded) {
                 var sigQuality = SignalQualityEvaluator.evaluate(snap, nowElapsed, 120_000L);
                 String qualTag = GuardWidgetProvider.localizedQuality(this, sigQuality.quality())
-                        + " (" + NetworkSnapshot.sourceLabel(snap.signalSource, snap.radioDetail) + ")";
+                        + " (" + NetworkDialogs.source(this, snap, nowElapsed) + ")";
                 setTextIfChanged(detailsCarrier, getString(R.string.ux_net_carrier) + " · " + (running ? snap.carrier : getString(R.string.ux_diag_off)));
-                setTextIfChanged(detailsRadio, getString(R.string.ux_net_radio) + " · " + (running ? snap.radioDetail : getString(R.string.ux_unknown)));
-                setTextIfChanged(detailsSignal, getString(R.string.ux_net_signal) + " · " + (running ? qualTag + " - " + NetworkSnapshot.formatSignal(snap.rsrpDbm, snap.rsrqDb, snap.sinrDb) : getString(R.string.ux_unknown)));
-                setTextIfChanged(detailsRoaming, getString(R.string.ux_net_roam) + " · " + (running ? (getString(snap.roaming ? R.string.ux_net_yes : R.string.ux_net_home)) : getString(R.string.ux_unknown)));
-                setTextIfChanged(detailsFreshness, getString(R.string.ux_net_fresh) + " · " + (running ? NetworkSnapshot.formatDetailedFreshness(snap, nowElapsed) : getString(R.string.ux_diag_off)));
+                setTextIfChanged(detailsRadio, getString(R.string.ux_net_radio) + " · " + (running && NetworkDialogs.current(snap.displayUpdatedElapsed, nowElapsed) ? snap.radioDetail : getString(R.string.ux_unknown)));
+                setTextIfChanged(detailsSignal, getString(R.string.ux_net_signal) + " · " + (running && NetworkDialogs.current(snap.signalUpdatedElapsed, nowElapsed) ? qualTag + " - " + NetworkDialogs.measurements(this, snap) : getString(R.string.ux_unknown)));
+                setTextIfChanged(detailsRoaming, getString(R.string.ux_net_roam) + " · " + (running && NetworkDialogs.current(snap.serviceStateUpdatedElapsed, nowElapsed) ? (getString(snap.roaming ? R.string.ux_net_yes : R.string.ux_net_home)) : getString(R.string.ux_unknown)));
+                setTextIfChanged(detailsFreshness, getString(R.string.ux_net_fresh) + " · " + (running ? NetworkDialogs.freshness(this, snap, nowElapsed) : getString(R.string.ux_diag_off)));
             }
         }
     }
@@ -954,8 +952,8 @@ public final class MainActivity extends AppCompatActivity {
                 && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
         NetworkSnapshot snap = GuardService.snapshot;
-        boolean readingsAvailable = snap.updatedElapsed > 0 || snap.updatedWall > 0;
-        boolean readingsStale = NetworkSnapshot.isStale(snap.updatedElapsed, nowElapsed, 120_000L);
+        boolean readingsAvailable = snap.displayUpdatedElapsed > 0 && snap.displayUpdatedElapsed <= nowElapsed;
+        boolean readingsStale = NetworkSnapshot.isStale(snap.displayUpdatedElapsed, nowElapsed, 120_000L);
         return MonitoringHealth.evaluate(new MonitoringHealth.Input(
                 hasTelephony, running, wasMonitoring, phonePerm, notifEnabled, channelEnabled,
                 paused, bgRestricted, mobileActive, readingsAvailable, readingsStale));
@@ -1079,7 +1077,7 @@ public final class MainActivity extends AppCompatActivity {
         Bundle setup = speedSetup;
         gap(page, 12);
         String path = NetworkIntelligence.inspect(getSystemService(android.net.ConnectivityManager.class)).activeTransport();
-        label(page, path, 20, ink, true);
+        label(page, NetworkDialogs.transportLabel(this, path), 20, ink, true);
         String url = setup.getString("url", "");
         String name = setup.getString("name", "");
         if (!url.isBlank()) label(page, name.isBlank() ? url : name + " · " + url, 15, muted, false);
@@ -2190,6 +2188,18 @@ public final class MainActivity extends AppCompatActivity {
     private String eventText(String value) {
         if (value == null) return null;
         return switch (value) {
+            case "Monitoring started" -> getString(R.string.ux_event_start);
+            case "Monitoring stopped" -> getString(R.string.ux_event_stop);
+            case "Alerts paused" -> getString(R.string.ux_event_pause);
+            case "Alerts resumed" -> getString(R.string.ux_event_resume);
+            case "Data SIM changed" -> getString(R.string.ux_event_sim);
+            case "Phone permission revoked" -> getString(R.string.ux_event_revoked);
+            case "Phone rebooted; monitoring stopped" -> getString(R.string.ux_event_reboot);
+            case "App updated; monitoring stopped" -> getString(R.string.ux_event_update);
+            case "Stay on 4G selected" -> getString(R.string.ux_event_stay);
+            case "Sustained outage detected" -> getString(R.string.ux_event_outage);
+            case "Recovery guide opened" -> getString(R.string.ux_event_guide);
+            case "Retry 5G unavailable; manual recovery offered" -> getString(R.string.ux_event_manual);
             case "Switched to 4G" -> getString(R.string.ux_event_drop);
             case "Recovered to reported 5G" -> getString(R.string.ux_event_reported);
             case "Recovered to 5G" -> getString(R.string.ux_event_recovered);
@@ -2273,8 +2283,11 @@ public final class MainActivity extends AppCompatActivity {
             item.setIconSize(dp(22));
             item.setIconPadding(dp(4));
             item.setPaddingRelative(dp(4), dp(6), dp(4), dp(6));
+            // Give the longer middle label room without reducing any touch target.
+            item.setLetterSpacing(0);
+            float weight = i == 1 ? 1.2f : 1f;
             shortcuts.addView(item, stack ? new LinearLayout.LayoutParams(-1,-2)
-                    : new LinearLayout.LayoutParams(0,-1,1));
+                    : new LinearLayout.LayoutParams(0,-1,weight));
         }
     }
 
@@ -3031,20 +3044,20 @@ public final class MainActivity extends AppCompatActivity {
         if (days.size() == 1) {
             var day = days.get(0);
             label(parent, getString(R.string.polish_031), 16, ink, true);
-            label(parent, "Mobile: " + (day.mobile() == null ? "Unavailable" : bytes(day.mobile())), 16, ink, true);
-            label(parent, "Wi-Fi: " + (day.wifi() == null ? "Unavailable" : bytes(day.wifi())), 16, ink, true);
+            label(parent, getString(R.string.ux_mobile) + " · " + (day.mobile() == null ? getString(R.string.ux_unknown) : bytes(day.mobile())), 16, ink, true);
+            label(parent, "Wi-Fi: " + (day.wifi() == null ? getString(R.string.ux_unknown) : bytes(day.wifi())), 16, ink, true);
             if (day.mobile() != null && day.wifi() != null) {
                 gap(parent, 8);
                 parent.addView(Charts.proportionalBar(this, java.util.List.of(
                         new Charts.Slice(getString(R.string.polish_010), day.mobile(), chartColor(0)),
                         new Charts.Slice("Wi-Fi", day.wifi(), chartColor(1))), hairline,
-                        "Mobile " + bytes(day.mobile()) + ", Wi-Fi " + bytes(day.wifi()), dp(18)));
+                        getString(R.string.ux_mobile) + " " + bytes(day.mobile()) + ", Wi-Fi " + bytes(day.wifi()), dp(18)));
             }
             label(parent, getString(R.string.polish_032), 13, muted, false);
             return;
         }
-        label(parent, "Daily usage \u00b7 tap a bar for details", 16, ink, true);
-        label(parent, "Mobile \u00b7 solid     Wi-Fi \u00b7 outlined     - \u00b7 unavailable", 14, muted, false);
+        label(parent, getString(R.string.ux_bars_label), 16, ink, true);
+        label(parent, getString(R.string.ux_bars_key), 14, muted, false);
         long max = 0;
         for (var day : days) { if (day.mobile() != null) max = Math.max(max, day.mobile()); if (day.wifi() != null) max = Math.max(max, day.wifi()); }
         HorizontalScrollView scroller = new HorizontalScrollView(this);
@@ -3072,19 +3085,19 @@ public final class MainActivity extends AppCompatActivity {
                     shape.setColor(i == 0 ? accent : surface); if (i == 1) shape.setStroke(dp(2), accent);
                     bar.setBackground(shape); track.addView(bar, new FrameLayout.LayoutParams(dp(14), height, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
                 }
-                track.setContentDescription(date + ", " + transport + ": " + (amount == null ? "Unavailable" : bytes(amount)) + " reported by Android");
+                track.setContentDescription(date + ", " + transport + ": " + (amount == null ? getString(R.string.ux_unknown) : bytes(amount)) + " · " + getString(R.string.ux_android_report));
                 track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
                 pair.addView(track, new LinearLayout.LayoutParams(dp(20), dp(132)));
             }
             bucket.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.minimum_touch_target)); bucket.setFocusable(true); bucket.setClickable(true);
-            String amountsText = "Mobile: " + (day.mobile() == null ? "Unavailable" : bytes(day.mobile())) + "\nWi-Fi: " + (day.wifi() == null ? "Unavailable" : bytes(day.wifi()));
-            bucket.setContentDescription(date + ", " + amountsText + " reported by Android");
-            bucket.setOnClickListener(v -> UiComponents.dialogBuilder(this).setTitle(date).setMessage(amountsText + "\nReported by Android").setPositiveButton(getString(R.string.polish_052), null).show());
+            String amountsText = getString(R.string.ux_mobile) + " · " + (day.mobile() == null ? getString(R.string.ux_unknown) : bytes(day.mobile())) + "\nWi-Fi: " + (day.wifi() == null ? getString(R.string.ux_unknown) : bytes(day.wifi()));
+            bucket.setContentDescription(date + ", " + amountsText + " · " + getString(R.string.ux_android_report));
+            bucket.setOnClickListener(v -> UiComponents.dialogBuilder(this).setTitle(date).setMessage(amountsText + "\n" + getString(R.string.ux_android_report)).setPositiveButton(getString(R.string.polish_052), null).show());
             bucket.addView(pair);
             TextView dateLabel = label(bucket, new java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(new Date(day.from())), 12, muted, false); dateLabel.setGravity(Gravity.CENTER); dateLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             plot.addView(bucket, new LinearLayout.LayoutParams(dp(56), -2));
-            label(details, date + " \u00b7 Mobile: " + (day.mobile() == null ? "Unavailable" : bytes(day.mobile())) + " \u00b7 Wi-Fi: " + (day.wifi() == null ? "Unavailable" : bytes(day.wifi())), 14, ink, false);
+            label(details, date + " · " + getString(R.string.ux_mobile) + " · " + (day.mobile() == null ? getString(R.string.ux_unknown) : bytes(day.mobile())) + " \u00b7 Wi-Fi: " + (day.wifi() == null ? getString(R.string.ux_unknown) : bytes(day.wifi())), 14, ink, false);
         }
         scroller.addView(plot); parent.addView(scroller, new LinearLayout.LayoutParams(-1, -2));
         Button toggle = button(parent, getString(R.string.polish_025), false, () -> {});
@@ -3254,7 +3267,7 @@ public final class MainActivity extends AppCompatActivity {
             manager.requestPinAppWidget(provider, null, null);
         } else {
             UiComponents.dialogBuilder(this).setTitle(getString(R.string.ux_flow_widget))
-                    .setMessage("Long-press an empty space on your home screen, open Widgets, and add 5G Guard.")
+                    .setMessage(R.string.ux_widget_guide)
                     .setPositiveButton(getString(R.string.polish_052), null).show();
         }
     }
@@ -3595,11 +3608,8 @@ public final class MainActivity extends AppCompatActivity {
             var st = History.get(this).storageStats(this);
             runOnUiThread(() -> UiComponents.dialogBuilder(this)
                     .setTitle(getString(R.string.ux_setting_storage_title))
-                    .setMessage("Database size: " + Formatters.formatDecimalBytes(st.dbBytes())
-                            + "\nEvents: " + st.eventCount()
-                            + "\nObservation intervals: " + st.observationCount()
-                            + "\nSignal samples: " + st.signalSampleCount()
-                            + "\nSpeed tests: " + st.speedTestCount())
+                    .setMessage(getString(R.string.ux_storage_info, Formatters.formatDecimalBytes(st.dbBytes()),
+                                    st.eventCount(), st.observationCount(), st.signalSampleCount(), st.speedTestCount()))
                     .setPositiveButton(R.string.polish_053, null)
                     .show());
         }));
@@ -4004,7 +4014,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void openSource() {
         UiComponents.dialogBuilder(this).setTitle(getString(R.string.ux_flow_oss))
-                .setMessage("5G Guard project code uses the MIT License. Repository access depends on the host and your account.")
+                .setMessage(R.string.ux_license_info)
                 .setPositiveButton("MIT license", (d, w) -> document("MIT License", "license.txt"))
                 .setNeutralButton("GitHub", (d, w) -> openLink("https://github.com/sahaya-savari/5g-guard"))
                 .setNegativeButton("GitLab", (d, w) -> openLink("https://gitlab.com/sahaya-savari/5g-guard")).show();

@@ -31,23 +31,23 @@ public final class GuardWidgetProvider extends AppWidgetProvider {
         boolean running = GuardService.running;
         boolean paused = running && GuardService.pauseUntil(context) > now;
         NetworkSnapshot snap = GuardService.snapshot;
-        boolean stale = running && NetworkSnapshot.isStale(snap.updatedElapsed, nowElapsed, 120_000L);
+        boolean stale = running && !NetworkDialogs.current(snap.displayUpdatedElapsed, nowElapsed);
 
         String headline;
         String detail;
         String actionLabel;
         Intent actionIntent;
-        String freshness = snap.updatedElapsed > 0
-                ? NetworkSnapshot.formatElapsedFreshness(snap.updatedElapsed, nowElapsed)
-                : NetworkSnapshot.formatFreshness(snap.updatedWall, now);
+        String freshness = NetworkDialogs.age(context, snap.displayUpdatedElapsed, nowElapsed);
         var prefs = GuardPrefs.get(context);
-        int todayKey = java.time.LocalDate.now().getDayOfMonth() + java.time.LocalDate.now().getMonthValue() * 100;
-        int fallbacksToday = prefs.getInt("widgetTodayKey", -1) == todayKey ? prefs.getInt("widgetTodayFallbacks", 0) : 0;
+        var date = java.time.LocalDate.now();
+        int todayKey = date.getDayOfMonth() + date.getMonthValue() * 100;
+        int fallbacksToday = prefs.getInt("widgetTodayKey", -1) == todayKey
+                && prefs.getInt("widgetTodayYear", date.getYear()) == date.getYear() ? prefs.getInt("widgetTodayFallbacks", 0) : 0;
         var sigAssess = SignalQualityEvaluator.evaluate(snap, nowElapsed, 120_000L);
         String sigPart = sigAssess.quality() != SignalQualityEvaluator.Quality.UNAVAILABLE
                 && sigAssess.quality() != SignalQualityEvaluator.Quality.STALE
                 ? " - " + localizedQuality(context, sigAssess.quality()) : "";
-        String fbPart = fallbacksToday > 0 ? " - " + fallbacksToday + "d" : "";
+        String fbPart = fallbacksToday > 0 ? " - " + context.getString(R.string.ux_widget_drops, fallbacksToday) : "";
         if (!running) {
             headline = context.getString(R.string.widget_default_status);
             detail = context.getString(R.string.widget_default_detail);

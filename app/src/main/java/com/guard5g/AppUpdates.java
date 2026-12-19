@@ -115,7 +115,7 @@ public final class AppUpdates {
             String url,
             long bytes,
             String digest) {
-        if (tag == null || !tag.matches("v?[0-9]+\\.[0-9]+\\.[0-9]+") || draft || prerelease) return null;
+        if (versionParts(tag, true) == null || draft || prerelease) return null;
         if (!ASSET.equals(name) || !"uploaded".equals(state)) return null;
         if (url == null || digest == null) return null;
         if (url.equals(REPO + "/releases/download/" + tag + "/" + ASSET)
@@ -125,19 +125,39 @@ public final class AppUpdates {
         return null;
     }
 
-    public static boolean newer(String release, String installed) {
-        if (!release.matches("v?[0-9]+\\.[0-9]+\\.[0-9]+") ||
-                !installed.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) return false;
-        String[] remote = release.replaceFirst("^v", "").split("\\.");
-        String[] local = installed.split("\\.");
-        if (remote.length != 3 || local.length != 3) return false;
+    private static int[] versionParts(String value, boolean allowTag) {
+        if (value == null) return null;
+        if (allowTag && value.startsWith("v")) value = value.substring(1);
+        if (!value.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) return null;
+        String[] parts = value.split("\\.");
         try {
-            for (int i = 0; i < 3; i++) {
-                int difference = Integer.compare(Integer.parseInt(remote[i]), Integer.parseInt(local[i]));
-                if (difference != 0) return difference > 0;
-            }
-        } catch (NumberFormatException invalid) { return false; }
+            return new int[]{Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2])};
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+
+    public static boolean newer(String release, String installed) {
+        int[] remote = versionParts(release, true);
+        int[] local = versionParts(installed, false);
+        if (remote == null || local == null) return false;
+        for (int i = 0; i < remote.length; i++) {
+            if (remote[i] != local[i]) return remote[i] > local[i];
+        }
         return false;
+    }
+
+    static URL downloadRedirect(URL base, String location) throws IOException {
+        if (location == null || location.isBlank()) throw new IOException("Missing download location.");
+        URL target = new URL(base, location);
+        if (!"https".equals(target.getProtocol()) || target.getUserInfo() != null
+                || (target.getPort() != -1 && target.getPort() != 443)
+                || !("github.com".equals(target.getHost())
+                || "release-assets.githubusercontent.com".equals(target.getHost())
+                || "objects.githubusercontent.com".equals(target.getHost()))) {
+            throw new IOException("Unexpected download location.");
+        }
+        return target;
     }
 
     public static File staged(Context context) { return new File(context.getCacheDir(), ASSET); }
@@ -148,6 +168,9 @@ public final class AppUpdates {
 
     public static File download(Context context, Release release, Cancellation cancellation) throws Exception {
         cancellation.check();
+        if (release == null || validateReleaseAsset(release.tag(), false, false, ASSET, "uploaded",
+                release.url(), release.bytes(), "sha256:" + release.digest()) == null)
+            throw new IOException("Invalid update metadata.");
         File partial = File.createTempFile("guard-update-", ".apk", context.getCacheDir());
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -156,10 +179,7 @@ public final class AppUpdates {
                 int responseCode = request.getResponseCode();
                 for (int hop = 0; responseCode / 100 == 3 && hop < 3; hop++) {
                     cancellation.check();
-                    URL target = new URL(request.getURL(), request.getHeaderField("Location"));
-                    if (!"https".equals(target.getProtocol()) ||
-                            !("github.com".equals(target.getHost()) || "release-assets.githubusercontent.com".equals(target.getHost()) ||
-                                    "objects.githubusercontent.com".equals(target.getHost()))) throw new IOException("Unexpected download host.");
+                    URL target = downloadRedirect(request.getURL(), request.getHeaderField("Location"));
                     cancellation.disconnect(request);
                     request = cancellation.connect(target.toString());
                     responseCode = request.getResponseCode();

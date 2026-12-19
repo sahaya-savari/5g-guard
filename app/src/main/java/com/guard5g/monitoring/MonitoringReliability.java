@@ -21,6 +21,21 @@ public final class MonitoringReliability {
 
     private MonitoringReliability() { }
 
+    enum Cause { USER, RESTART, PERMISSION, CLOCK, UNKNOWN, NONE }
+
+    static Cause cause(History.Entry e) {
+        String type = e.eventType();
+        String source = e.source();
+        if ("clock_adjustment".equals(type)) return Cause.CLOCK;
+        if (!"monitoring_gap".equals(type) && !"monitoring".equals(type)) return Cause.NONE;
+        if ("permission_revoked".equals(source)) return Cause.PERMISSION;
+        if ("boot_receiver".equals(source)) return Cause.RESTART;
+        String title = e.title() == null ? "" : e.title();
+        if (title.contains("reboot") || title.contains("updated")) return Cause.RESTART;
+        if ("Monitoring stopped".equals(title)) return Cause.USER;
+        return "monitoring_gap".equals(type) ? Cause.UNKNOWN : Cause.NONE;
+    }
+
     public static Summary summarize(ActivityData.Summary activity, List<History.Entry> entries, long windowMs) {
         long obs = activity == null ? 0L : activity.observed();
         long gaps = activity == null ? 0L : activity.gaps();
@@ -30,18 +45,15 @@ public final class MonitoringReliability {
         if (entries != null) {
             for (History.Entry e : entries) {
                 if (e.time() > latestWall) latestWall = e.time();
-                String t = e.eventType();
-                String src = e.source();
-                String title = e.title() == null ? "" : e.title();
-                if ("monitoring_gap".equals(t) || "clock_adjustment".equals(t)
-                        || ("monitoring".equals(t) && title.contains("stopped"))) {
-                    total++;
-                    if (title.contains("stopped") && !"boot_receiver".equals(src)) userStops++;
-                    else if ("boot_receiver".equals(src) || title.contains("reboot") || title.contains("updated")) rebootUpdates++;
-                    else if ("permission_revoked".equals(src)) permRevoked++;
-                    else if ("clock_adjustment".equals(t)) clockAdj++;
-                    else unknown++;
+                switch (cause(e)) {
+                    case USER -> userStops++;
+                    case RESTART -> rebootUpdates++;
+                    case PERMISSION -> permRevoked++;
+                    case CLOCK -> clockAdj++;
+                    case UNKNOWN -> unknown++;
+                    case NONE -> { continue; }
                 }
+                total++;
             }
         }
         return new Summary(obs, gaps, cov, latestWall, total, userStops, rebootUpdates, permRevoked, clockAdj, unknown);

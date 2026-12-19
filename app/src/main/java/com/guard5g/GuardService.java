@@ -411,10 +411,13 @@ public final class GuardService extends Service {
                     fallbackEstimator.start(TrafficStats.getMobileRxBytes(), TrafficStats.getMobileTxBytes());
                 }
                 String linkedIncident = incidentId;
-                int todayDay = java.time.LocalDate.now().getDayOfMonth() + java.time.LocalDate.now().getMonthValue() * 100;
-                int prevCount = prefs.getInt("widgetTodayKey", -1) == todayDay ? prefs.getInt("widgetTodayFallbacks", 0) : 0;
+                var today = java.time.LocalDate.now();
+                int todayDay = today.getDayOfMonth() + today.getMonthValue() * 100;
+                int prevCount = prefs.getInt("widgetTodayKey", -1) == todayDay
+                        && prefs.getInt("widgetTodayYear", today.getYear()) == today.getYear() ? prefs.getInt("widgetTodayFallbacks", 0) : 0;
                 if (event.equals("Switched to 4G")) {
-                    prefs.edit().putInt("widgetTodayKey", todayDay).putInt("widgetTodayFallbacks", prevCount + 1).apply();
+                    prefs.edit().putInt("widgetTodayKey", todayDay).putInt("widgetTodayYear", today.getYear())
+                            .putInt("widgetTodayFallbacks", prevCount + 1).apply();
                 }
                 persist(history -> incidentRow = history.addWithContext(start, "Switched to 4G", reason,
                         "fallback_alert", "5G", "4G", subscription, "telephony_policy", linkedIncident,

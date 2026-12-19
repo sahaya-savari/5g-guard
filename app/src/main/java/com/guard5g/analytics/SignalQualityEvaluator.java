@@ -16,7 +16,7 @@ public final class SignalQualityEvaluator {
     private SignalQualityEvaluator() { }
 
     public static Assessment evaluate(NetworkSnapshot snap, long nowElapsed, long staleThresholdMs) {
-        if (snap == null || !snap.monitoring) {
+        if (snap == null || !snap.monitoring || snap.signalUpdatedElapsed <= 0 || snap.signalUpdatedElapsed > nowElapsed) {
             return new Assessment(Quality.UNAVAILABLE, "Unavailable", false,
                     "Start monitoring to inspect Android-reported cellular signal callbacks.");
         }

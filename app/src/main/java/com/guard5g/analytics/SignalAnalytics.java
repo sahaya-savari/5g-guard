@@ -42,6 +42,44 @@ public final class SignalAnalytics {
             int gapCount
     ) { }
 
+    /** A repaint or a metric selection is not a new callback. */
+    public static final class LiveSeries {
+        private final List<Sample> samples = new java.util.ArrayList<>();
+        private long callbackElapsed;
+
+        public List<Sample> samples() {
+            return java.util.Collections.unmodifiableList(samples);
+        }
+
+        public void reset() {
+            samples.clear();
+            callbackElapsed = 0;
+        }
+
+        public boolean accept(NetworkSnapshot snap, long nowElapsed, long nowWall) {
+            long elapsed = snap.signalUpdatedElapsed;
+            String tech = NetworkSnapshot.techGroup(snap.signalSource);
+            boolean valid = snap.monitoring && elapsed > 0 && elapsed <= nowElapsed
+                    && nowElapsed - elapsed <= 120_000L && !"Unavailable".equals(tech);
+            if (!samples.isEmpty()) {
+                Sample last = samples.get(samples.size() - 1);
+                if (!valid || snap.subscriptionId != last.subscriptionId()
+                        || !last.source().equals(snap.signalSource.name())) {
+                    reset();
+                    if (!valid) return true;
+                }
+            }
+            if (!valid || elapsed <= callbackElapsed) return false;
+            long wall = nowWall - (nowElapsed - elapsed);
+            if (!samples.isEmpty() && wall <= samples.get(samples.size() - 1).time()) samples.clear();
+            samples.add(new Sample(wall, tech, snap.signalSource.name(), snap.rsrpDbm, snap.rsrqDb,
+                    snap.sinrDb, snap.signalLevel, 0L, snap.subscriptionId));
+            callbackElapsed = elapsed;
+            if (samples.size() > 30) samples.remove(0);
+            return true;
+        }
+    }
+
     private SignalAnalytics() { }
 
     public static List<Sample> filterByTech(List<Sample> samples, String techGroup) {

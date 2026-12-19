@@ -63,4 +63,25 @@ public class AppUpdatesTest {
         assertEquals("a".repeat(64), ok.digest());
         assertEquals(2048, ok.bytes());
     }
+
+    @Test public void validatesEveryComponentBeforeComparingVersions() {
+        assertFalse(AppUpdates.newer("2.0.999999999999999", "1.0.0"));
+        assertFalse(AppUpdates.newer("2.0.1", "1.999999999999999.0"));
+        assertFalse(AppUpdates.newer(null, "1.0.0"));
+        assertFalse(AppUpdates.newer("v2.0.0", null));
+    }
+
+    @Test public void redirectsStayOnExpectedHttpsOrigins() throws Exception {
+        var base = new java.net.URL(AppUpdates.REPO);
+        assertEquals("github.com", AppUpdates.downloadRedirect(base, "/asset").getHost());
+        String signed = "https://release-assets.githubusercontent.com/item?sig=example";
+        assertEquals(signed, AppUpdates.downloadRedirect(base, signed).toString());
+        for (String invalid : new String[]{null, " ", "http://github.com", "//github.com.invalid",
+                "https://name@github.com/file", "https://github.com:8443/file"}) {
+            try {
+                AppUpdates.downloadRedirect(base, invalid);
+                fail("Unexpected redirect allowed");
+            } catch (java.io.IOException expected) { }
+        }
+    }
 }

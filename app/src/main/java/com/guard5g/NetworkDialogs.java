@@ -33,6 +33,61 @@ import java.util.Locale;
 final class NetworkDialogs {
     private NetworkDialogs() { }
 
+    static boolean current(long timestamp, long now) {
+        return timestamp > 0 && timestamp <= now && now - timestamp <= 120_000L;
+    }
+
+    static String age(Context context, long timestamp, long now) {
+        if (timestamp <= 0 || timestamp > now) return context.getString(R.string.ux_unknown);
+        long seconds = (now - timestamp) / 1000;
+        if (seconds < 5) return context.getString(R.string.ux_just_now);
+        return seconds < 60 ? context.getString(R.string.ux_seconds_ago, seconds)
+                : context.getString(R.string.ux_minutes_ago, seconds / 60);
+    }
+
+    static String source(Context context, NetworkSnapshot snap, long now) {
+        if (!current(snap.signalUpdatedElapsed, now) || snap.signalSource == NetworkSnapshot.MeasurementSource.UNAVAILABLE)
+            return context.getString(R.string.ux_unknown);
+        if (snap.signalSource == NetworkSnapshot.MeasurementSource.LTE
+                && current(snap.displayUpdatedElapsed, now) && snap.radioDetail != null
+                && snap.radioDetail.contains("NSA")) return context.getString(R.string.ux_anchor);
+        return NetworkSnapshot.sourceLabel(snap.signalSource, null);
+    }
+
+    static String measurements(Context context, NetworkSnapshot snap) {
+        return snap.rsrpDbm == NetworkSnapshot.UNAVAILABLE && snap.rsrqDb == NetworkSnapshot.UNAVAILABLE
+                && snap.sinrDb == NetworkSnapshot.UNAVAILABLE ? context.getString(R.string.ux_unknown)
+                : NetworkSnapshot.formatSignal(snap.rsrpDbm, snap.rsrqDb, snap.sinrDb);
+    }
+
+    static String freshness(Context context, NetworkSnapshot snap, long now) {
+        return context.getString(R.string.ux_reading_age, age(context, snap.displayUpdatedElapsed, now),
+                age(context, snap.signalUpdatedElapsed, now), age(context, snap.serviceStateUpdatedElapsed, now));
+    }
+
+    static String transportLabel(Context context, String path) {
+        boolean vpn = path.endsWith(" (via VPN)");
+        String base = vpn ? path.substring(0, path.length() - " (via VPN)".length()) : path;
+        String label = switch (base) {
+            case "Offline" -> context.getString(R.string.ux_route_none);
+            case "Other network" -> context.getString(R.string.ux_route_other);
+            case "Cellular" -> context.getString(R.string.ux_mobile);
+            default -> base;
+        };
+        return vpn ? context.getString(R.string.ux_route_vpn, label) : label;
+    }
+
+    static String privateDnsLabel(Context context, String value) {
+        if ("Active (opportunistic)".equals(value)) return context.getString(R.string.ux_dns_opportunistic);
+        if (value.startsWith("Active (") && value.endsWith(")") && value.length() > 9)
+            return context.getString(R.string.ux_dns_host, value.substring(8, value.length() - 1));
+        return context.getString(switch (value) {
+            case "Off" -> R.string.ux_dns_off;
+            case "Automatic / default" -> R.string.ux_dns_auto;
+            default -> R.string.ux_unknown;
+        });
+    }
+
     static void showConnectionInfo(Context context, ThemePalette palette) {
         ConnectivityManager cm = context.getSystemService(ConnectivityManager.class);
         NetworkIntelligence.TransportState t = NetworkIntelligence.inspect(cm);
@@ -44,7 +99,7 @@ final class NetworkDialogs {
         String no = context.getString(R.string.ux_net_no);
         String unknown = context.getString(R.string.ux_unknown);
         String body = context.getString(R.string.ux_net_route) + " · "
-                + t.activeTransport().replace("Cellular", context.getString(R.string.ux_mobile))
+                + transportLabel(context, t.activeTransport())
                 + "\n" + context.getString(R.string.ux_net_cap) + " · " + (t.internetCapability() ? yes : no)
                 + "\n" + context.getString(R.string.ux_net_validated) + " · " + (t.validated() ? yes : no)
                 + (t.captivePortal() ? "\n" + context.getString(R.string.ux_net_portal) : "")
@@ -52,13 +107,13 @@ final class NetworkDialogs {
                 + "\nVPN · " + (t.vpnDetected() ? yes : no)
                 + "\nIPv4 · " + (t.ipv4Available() ? yes : no) + "    IPv6 · " + (t.ipv6Available() ? yes : no)
                 + "\n" + context.getString(R.string.ux_net_dns) + " · " + (t.dnsAvailable() ? yes : no)
-                + " (" + t.privateDnsStatus() + ")\n\n"
+                + "\n" + context.getString(R.string.ux_dns_private) + " · " + privateDnsLabel(context, t.privateDnsStatus()) + "\n\n"
                 + context.getString(running ? R.string.ux_diag_on : R.string.ux_diag_off)
                 + "\n" + context.getString(R.string.ux_net_carrier) + " · " + (running ? snap.carrier : unknown)
-                + "\n" + context.getString(R.string.ux_net_radio) + " · " + (running ? snap.radioDetail : unknown)
-                + "\n" + context.getString(R.string.ux_net_roam) + " · " + (running ? (snap.roaming ? yes : no) : unknown)
+                + "\n" + context.getString(R.string.ux_net_radio) + " · " + (running && current(snap.displayUpdatedElapsed, nowElapsed) ? snap.radioDetail : unknown)
+                + "\n" + context.getString(R.string.ux_net_roam) + " · " + (running && current(snap.serviceStateUpdatedElapsed, nowElapsed) ? (snap.roaming ? yes : no) : unknown)
                 + "\n" + context.getString(R.string.ux_net_fresh) + " · "
-                + (running ? NetworkSnapshot.formatDetailedFreshness(snap, nowElapsed) : unknown)
+                + (running ? freshness(context, snap, nowElapsed) : unknown)
                 + "\n\n" + context.getString(R.string.ux_net_explain);
         UiComponents.dialogBuilder(context, palette)
                 .setTitle(R.string.ux_internet)
@@ -127,7 +182,7 @@ final class NetworkDialogs {
                     stopLiveRef(handlerRef, updateRef);
                     openGlossary.run();
                 })
-                .setNegativeButton(R.string.notif_action_stop, (dlg, w) -> stopLiveRef(handlerRef, updateRef))
+                .setNegativeButton(R.string.polish_052, (dlg, w) -> stopLiveRef(handlerRef, updateRef))
                 .create();
         dialogRef[0] = dialog;
         dialog.setOnDismissListener(ignored -> {
@@ -136,11 +191,13 @@ final class NetworkDialogs {
         });
         dialog.show();
 
-        final List<SignalAnalytics.Sample> buffer = new ArrayList<>();
+        final var series = new SignalAnalytics.LiveSeries();
+        final SignalAnalytics.Metric[] drawn = {null};
         final int[] minMax = {Integer.MAX_VALUE, Integer.MIN_VALUE};
         Runnable styleButtons = () -> {
             for (int i = 0; i < 3; i++) {
                 boolean active = mVals[i] == selectedMetric[0];
+                mBtns[i].setSelected(active);
                 mBtns[i].setTextColor(active ? palette.onAccent : palette.ink);
                 mBtns[i].setBackground(UiComponents.surface(activity, active ? palette.accent : palette.paper));
             }
@@ -152,19 +209,17 @@ final class NetworkDialogs {
             long nowElapsed = SystemClock.elapsedRealtime();
             long nowWall = System.currentTimeMillis();
             NetworkSnapshot snap = GuardService.snapshot;
-            if (!GuardService.running) {
+            if (!GuardService.running || !snap.monitoring) {
+                series.reset();
+                drawn[0] = null;
                 summaryView.setText(R.string.live_signal_stopped);
                 noteView.setText(R.string.live_signal_idle_note);
                 chartSlot.removeAllViews();
                 return;
             }
             var assess = SignalQualityEvaluator.evaluate(snap, nowElapsed, 120_000L);
-            String tech = NetworkSnapshot.techGroup(snap.signalSource);
-            if (!"Unavailable".equals(tech)) {
-                buffer.add(new SignalAnalytics.Sample(nowWall, tech, snap.signalSource.name(),
-                        snap.rsrpDbm, snap.rsrqDb, snap.sinrDb, snap.signalLevel, 0L, snap.subscriptionId));
-                if (buffer.size() > 30) buffer.remove(0);
-            }
+            boolean changed = series.accept(snap, nowElapsed, nowWall);
+            var buffer = series.samples();
             minMax[0] = Integer.MAX_VALUE;
             minMax[1] = Integer.MIN_VALUE;
             for (var s : buffer) {
@@ -179,18 +234,25 @@ final class NetworkDialogs {
                         + " " + minMax[0] + " – " + minMax[1]
                     : "";
             String body = activity.getString(R.string.ux_net_carrier) + " · " + snap.carrier + "\n"
-                    + activity.getString(R.string.ux_net_radio) + " · " + snap.radioDetail
-                    + " (" + NetworkSnapshot.sourceLabel(snap.signalSource, snap.radioDetail) + ")\n"
+                    + activity.getString(R.string.ux_net_radio) + " · " + (current(snap.displayUpdatedElapsed, nowElapsed) ? snap.radioDetail : activity.getString(R.string.ux_unknown))
+                    + " (" + source(activity, snap, nowElapsed) + ")\n"
                     + activity.getString(R.string.ux_net_quality) + " · " + GuardWidgetProvider.localizedQuality(activity, assess.quality())
                     + (assess.metricsDisagree() ? " (" + activity.getString(R.string.ux_net_diff) + ")" : "") + "\n"
-                    + NetworkSnapshot.formatSignal(snap.rsrpDbm, snap.rsrqDb, snap.sinrDb)
+                    + (current(snap.signalUpdatedElapsed, nowElapsed) ? measurements(activity, snap) : activity.getString(R.string.ux_unknown))
                     + rangeText + "\n"
-                    + activity.getString(R.string.ux_net_fresh) + " · " + NetworkSnapshot.formatFreshness(snap.updatedWall, nowWall);
-            summaryView.setText(body);
-            noteView.setText(activity.getString(R.string.live_signal_fg_note, assess.detailNote()));
+                    + activity.getString(R.string.ux_net_fresh) + " · " + age(activity, snap.signalUpdatedElapsed, nowElapsed);
+            if (!android.text.TextUtils.equals(summaryView.getText(), body)) summaryView.setText(body);
+            int hint = switch (assess.quality()) {
+                case STALE, UNAVAILABLE -> R.string.ux_signal_wait;
+                default -> R.string.ux_signal_estimate;
+            };
+            String note = activity.getString(R.string.live_signal_fg_note, activity.getString(hint));
+            if (!android.text.TextUtils.equals(noteView.getText(), note)) noteView.setText(note);
 
+            if (!changed && drawn[0] == selectedMetric[0]) return;
+            drawn[0] = selectedMetric[0];
             chartSlot.removeAllViews();
-            List<SignalAnalytics.Sample> sameTech = SignalAnalytics.filterByTech(buffer, tech);
+            List<SignalAnalytics.Sample> sameTech = buffer;
             long fromT = sameTech.isEmpty() ? nowWall - 30_000L : sameTech.get(0).time();
             long endT = Math.max(fromT + 1000L, nowWall);
             var segs = SignalAnalytics.splitSegments(sameTech, selectedMetric[0], 10_000L, 30);
@@ -269,7 +331,7 @@ final class NetworkDialogs {
         AlertDialog dialog = UiComponents.dialogBuilder(activity, palette)
                 .setTitle(activity.getString(R.string.polish_038))
                 .setView(scroll)
-                .setNegativeButton(R.string.notif_action_stop, (dlg, w) -> stopLiveRef(handlerRef, updateRef))
+                .setNegativeButton(R.string.polish_052, (dlg, w) -> stopLiveRef(handlerRef, updateRef))
                 .create();
         dialogRef[0] = dialog;
         dialog.setOnDismissListener(ignored -> {

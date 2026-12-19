@@ -202,7 +202,7 @@ public final class MainActivityInstrumentationTest {
         }
     }
 
-    private static android.widget.TextView findLabel(android.view.View view, String text) {
+    static android.widget.TextView findLabel(android.view.View view, String text) {
         if (view.getVisibility() != android.view.View.VISIBLE) return null;
         if (view instanceof android.widget.TextView label
                 && (text.contentEquals(label.getText()) || (label.getHint() != null && text.contentEquals(label.getHint())))) return label;
@@ -404,6 +404,32 @@ public final class MainActivityInstrumentationTest {
                 else if (value instanceof Boolean b) edit.putBoolean(key, b);
             }
             edit.apply();
+        }
+    }
+
+    @Test public void internalHelpLinksReturnToExpandedAnswers() {
+        Context context = ApplicationProvider.getApplicationContext();
+        GuardPrefs.markOnboardingDone(GuardService.settings(context));
+        int[][] links = {
+            {R.string.help_why_monitoring_title, R.string.polish_015, R.string.ux_guide},
+            {R.string.help_why_usage_title, R.string.polish_019, R.string.plan_title},
+            {R.string.help_why_speed_title, R.string.speedtest_title, R.string.ux_speed_mode},
+            {R.string.help_why_signal_title, R.string.ux_signals, R.string.ux_signals}
+        };
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(a -> {
+                clickLabel(a, R.string.ux_help);
+                for (int[] link : links) {
+                    clickLabel(a, link[0]);
+                    clickLabel(a, link[1]);
+                    requireLabel(a, link[2]);
+                    org.junit.Assert.assertNull(findLabel(a.getWindow().getDecorView(), a.getString(R.string.ux_help_search)));
+                    clickLabel(a, R.string.ux_back);
+                    requireLabel(a, R.string.ux_help_search);
+                    requireLabel(a, link[1]);
+                    clickLabel(a, link[0]);
+                }
+            });
         }
     }
 
