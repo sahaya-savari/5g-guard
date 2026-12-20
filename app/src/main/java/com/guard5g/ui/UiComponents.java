@@ -52,21 +52,37 @@ public final class UiComponents {
     }
 
     public static Typeface typeface(boolean emphasized, boolean heading) {
-        int weight = emphasized ? (heading ? 600 : 500) : 400;
-        return Typeface.create(FontHolder.BASE, weight, false);
+        if (emphasized) {
+            return heading ? FontHolder.BOLD : FontHolder.MEDIUM;
+        }
+        return FontHolder.REGULAR;
     }
 
     // OEM sans-serif aliases can resolve to the user's unusually light display font.
-    // Use the platform Roboto file with Android's system fallback for Tamil/Hindi.
+    // Load real Roboto Regular/Medium/Bold files directly with system fallback for Tamil/Hindi.
     private static final class FontHolder {
-        static final Typeface BASE = load();
-        private static Typeface load() {
+        static final Typeface REGULAR = load("/system/fonts/Roboto-Regular.ttf", Typeface.NORMAL, 400);
+        static final Typeface MEDIUM = load("/system/fonts/Roboto-Medium.ttf", Typeface.BOLD, 500);
+        static final Typeface BOLD = load("/system/fonts/Roboto-Bold.ttf", Typeface.BOLD, 600);
+        private static Typeface load(String path, int fallbackStyle, int fallbackWeight) {
             try {
-                Font font = new Font.Builder(new java.io.File("/system/fonts/Roboto-Regular.ttf")).build();
+                java.io.File file = new java.io.File(path);
+                if (!file.isFile()) {
+                    file = new java.io.File("/system/fonts/Roboto-Regular.ttf");
+                    if (!file.isFile()) {
+                        return Typeface.create(Typeface.create("sans-serif", fallbackStyle), fallbackWeight, false);
+                    }
+                    Font font = new Font.Builder(file).build();
+                    android.graphics.fonts.FontFamily family = new android.graphics.fonts.FontFamily.Builder(font).build();
+                    return Typeface.create(
+                            new Typeface.CustomFallbackBuilder(family).setSystemFallback("sans-serif").build(),
+                            fallbackWeight, false);
+                }
+                Font font = new Font.Builder(file).build();
                 android.graphics.fonts.FontFamily family = new android.graphics.fonts.FontFamily.Builder(font).build();
                 return new Typeface.CustomFallbackBuilder(family).setSystemFallback("sans-serif").build();
             } catch (java.io.IOException | RuntimeException error) {
-                return Typeface.create("sans-serif", Typeface.NORMAL);
+                return Typeface.create("sans-serif", fallbackStyle);
             }
         }
     }
@@ -239,6 +255,64 @@ public final class UiComponents {
         shape.setColor(palette.primaryContainer);
         shape.setCornerRadius(context.getResources().getDimension(R.dimen.control_radius));
         return shape;
+    }
+
+    public static GradientDrawable cardDrawable(Context context, int fillColor, int strokeColor, float radiusDp) {
+        float d = context.getResources().getDisplayMetrics().density;
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fillColor);
+        shape.setCornerRadius(radiusDp * d);
+        if (strokeColor != 0) shape.setStroke(Math.max(1, Math.round(d)), strokeColor);
+        return shape;
+    }
+
+    public static LinearLayout pillSearchContainer(Context context, EditText input, ThemePalette palette) {
+        float d = context.getResources().getDisplayMetrics().density;
+        int minTouch = Math.round(52 * d);
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(minTouch);
+        row.setPaddingRelative(Math.round(14 * d), 0, Math.round(6 * d), 0);
+        row.setBackground(cardDrawable(context, palette.surfaceContainer, palette.hairline, 26f));
+
+        android.widget.ImageView icon = new android.widget.ImageView(context);
+        icon.setImageResource(android.R.drawable.ic_menu_search);
+        icon.setImageTintList(ColorStateList.valueOf(palette.muted));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Math.round(20 * d), Math.round(20 * d));
+        ilp.setMarginEnd(Math.round(8 * d));
+        row.addView(icon, ilp);
+
+        input.setBackground(null);
+        input.setTextColor(palette.ink);
+        input.setHintTextColor(palette.muted);
+        input.setTypeface(typeface(false, false));
+        input.setTextSize(15);
+        input.setMinHeight(minTouch);
+        input.setPadding(0, Math.round(8 * d), Math.round(4 * d), Math.round(8 * d));
+        input.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        row.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
+        return row;
+    }
+
+    public static LinearLayout loadingCard(Context context, ThemePalette palette, String message) {
+        float d = context.getResources().getDisplayMetrics().density;
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        card.setPadding(Math.round(16 * d), Math.round(16 * d), Math.round(16 * d), Math.round(16 * d));
+        card.setBackground(cardDrawable(context, palette.surface, palette.hairline, 16f));
+
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleSmall);
+        bar.setIndeterminateTintList(ColorStateList.valueOf(palette.accent));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Math.round(20 * d), Math.round(20 * d));
+        blp.setMarginEnd(Math.round(12 * d));
+        card.addView(bar, blp);
+
+        TextView label = text(context, message, 14, palette.muted, false);
+        card.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+        return card;
     }
 
     public static boolean useNavigationRail(int screenWidthDp) {

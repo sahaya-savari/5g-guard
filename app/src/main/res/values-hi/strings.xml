@@ -12,6 +12,7 @@
 
     <string name="nav_home">होम</string>
     <string name="nav_activity">गतिविधि</string>
+    <string name="nav_tools">टूल</string>
     <string name="nav_settings">सेटिंग्स</string>
     <string name="action_start_monitoring">निगरानी शुरू करें</string>
     <string name="action_pause_alerts">अलर्ट रोकें</string>

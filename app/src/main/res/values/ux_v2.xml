@@ -28,6 +28,7 @@
     <string name="ux_observed">Observed %1$s · Missing %2$s</string>
     <string name="ux_other">Other cellular</string>
     <string name="ux_hour_rate">Fallbacks per observed hour</string>
+    <string name="ux_hour_rate_tab">Fallback rate</string>
     <string name="ux_exposure">Observed time by hour</string>
     <string name="ux_hour_info">%1$02d:00 · %2$s monitored · Fallbacks: %3$d</string>
     <string name="ux_export">Export activity CSV</string>
@@ -92,7 +93,7 @@
     <string name="ux_usage_note">Android estimates may be delayed or combine SIMs. Carrier totals can differ.</string>
     <string name="ux_usage_off">Usage Access is off. Monitoring is still available.</string>
     <string name="ux_usage_why">Why Usage Access?</string>
-    <string name="ux_usage_search">Search apps or packages</string>
+    <string name="ux_usage_search">Search apps</string>
     <string name="ux_usage_partial">Partial · %1$s</string>
     <string name="ux_usage_split">Mobile %1$s · Wi-Fi %2$s</string>
     <string name="ux_usage_show">Show system apps</string>

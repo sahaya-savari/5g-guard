@@ -131,7 +131,7 @@ public final class MainActivity extends AppCompatActivity {
         });
     }
 
-    private String route() { return showingSetup ? "setup" : showingAbout ? "about" : speedResultId >= 0 ? "speed:" + speedResultId : speedSetup != null ? "speedTest" : appDetail != null ? "appDetail" : planDraft != null ? (planDraft.getBoolean("review") ? "planReview" : "plan") : selectedIncident != null ? "incident:" + selectedIncident : showingTools ? "tools" : activityDetail != 0 ? "detail:" + activityDetail : tab == 1 ? "activity:" + activitySection + ":" + allActivity : tab == 2 ? "settings:" + settingsCategory : "home"; }
+    private String route() { return showingSetup ? "setup" : showingAbout ? "about" : speedResultId >= 0 ? "speed:" + speedResultId : speedSetup != null ? "speedTest" : appDetail != null ? "appDetail" : planDraft != null ? (planDraft.getBoolean("review") ? "planReview" : "plan") : selectedIncident != null ? "incident:" + selectedIncident : showingTools || tab == 3 ? "tools" : activityDetail != 0 ? "detail:" + activityDetail : tab == 1 ? "activity:" + activitySection + ":" + allActivity : tab == 2 ? "settings:" + settingsCategory : "home"; }
     private void navigate(Runnable change) {
         if (currentScroll != null) scrollPositions.put(currentRoute, currentScroll.getScrollY());
         change.run(); updateAboutBack(); render();
@@ -496,19 +496,21 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (showingTools) {
             shell.addView(mainHost, new LinearLayout.LayoutParams(-1, -1));
-            toolsDirectory();
+            toolsDirectory(false);
             return;
         }
         if (tab == 0) home();
         else if (tab == 1) activity();
+        else if (tab == 3) toolsDirectory(true);
         else settings();
 
         if (activityDetail != 0) {
             shell.addView(mainHost, new LinearLayout.LayoutParams(-1, -1));
             return;
         }
-        String[] names = {getString(R.string.nav_home), getString(R.string.nav_activity), getString(R.string.nav_settings)};
-        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_activity, R.drawable.ic_nav_settings};
+        String[] names = {getString(R.string.nav_home), getString(R.string.nav_activity), getString(R.string.nav_tools), getString(R.string.nav_settings)};
+        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_activity, R.drawable.ic_nav_tools, R.drawable.ic_nav_settings};
+        int[] tabIds = {0, 1, 3, 2};
         NavigationBarView navBar = useRail ? new NavigationRailView(this) : new BottomNavigationView(this);
         navBar.setBackgroundColor(palette.surfaceContainer);
         navBar.setElevation(0f);
@@ -524,13 +526,13 @@ public final class MainActivity extends AppCompatActivity {
         navBar.setItemTextColor(navTextColors);
         android.view.Menu menu = navBar.getMenu();
         for (int index = 0; index < names.length; index++) {
-            android.view.MenuItem mi = menu.add(0, index + 1, index, names[index]);
+            android.view.MenuItem mi = menu.add(0, tabIds[index] + 1, index, names[index]);
             mi.setIcon(icons[index]);
         }
         navBar.setSelectedItemId(tab + 1);
         navBar.setOnItemSelectedListener(item -> {
             int destination = item.getItemId() - 1;
-            if (destination >= 0 && destination < 3 && tab != destination) {
+            if (destination >= 0 && destination < 4 && tab != destination) {
                 navigate(() -> { origins.clear(); tab = destination; });
             }
             return true;
@@ -586,26 +588,29 @@ public final class MainActivity extends AppCompatActivity {
         arrangeSections(page, main, today);
         LinearLayout card = column();
         main.addView(card);
-        card.setBackground(background(surface));
-        card.setPadding(dp(12),0,dp(12),dp(8));
+        card.setBackground(UiComponents.cardDrawable(this, surface, hairline, 22f));
+        card.setPadding(dp(16), dp(14), dp(16), dp(16));
         LinearLayout state = new LinearLayout(this);
         state.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(state);
-        connectionCaption = UiComponents.text(this, "", 14, accent, true);
+        connectionCaption = UiComponents.text(this, "", 13, accent, true);
         state.addView(connectionCaption, new LinearLayout.LayoutParams(0,-2,1));
         networkDetailsToggle = textAction(R.string.ux_details, () -> {
             networkDetailsExpanded = !networkDetailsExpanded;
             updateHome();
         });
         state.addView(networkDetailsToggle);
-        connectionName = label(card, "", compact ? 20 : 24, ink, true);
+        connectionName = label(card, "", compact ? 22 : 26, ink, true);
         connectionSignal = label(card, "", 14, ink, false);
         connectionTransport = label(card, "", 14, muted, false);
         connectionStatus = label(card, "", 14, muted, false);
         monitorIntro = column();
         card.addView(monitorIntro);
+        gap(monitorIntro, 4);
         label(monitorIntro, getString(R.string.home_monitor_intro), 14, muted, false);
+        gap(card, 12);
         homeControls = new LinearLayout(this);
+        homeControls.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(homeControls);
         monitorButton = action("", true, () -> {
             if (!GuardService.running) requestStart();
@@ -624,18 +629,28 @@ public final class MainActivity extends AppCompatActivity {
         main.addView(homeRecSlot);
 
         if (showToday) {
+            gap(today, 12);
+            LinearLayout todayCard = column();
+            todayCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 20f));
+            todayCard.setPadding(dp(16), dp(12), dp(16), dp(12));
+            today.addView(todayCard);
             LinearLayout heading = new LinearLayout(this);
             heading.setGravity(Gravity.CENTER_VERTICAL);
-            today.addView(heading);
+            todayCard.addView(heading);
             heading.addView(UiComponents.text(this, getString(R.string.polish_004), 18, ink, true),
                     new LinearLayout.LayoutParams(0,-2,1));
             heading.addView(textAction(R.string.nav_activity, () -> openLinked(() -> {
                 tab = 1; activityPeriod = 0; activitySection = 0; allActivity = false;
             })));
-            homeTodaySummary = label(today, "", 15, ink, false);
+            homeTodaySummary = label(todayCard, "", 15, ink, false);
+            gap(todayCard, 6);
+            divider(todayCard);
             homeData = textAction(R.string.polish_001, this::openTodayUsage);
             homeData.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            today.addView(homeData, new LinearLayout.LayoutParams(-1,-2));
+            homeData.setTextColor(ink);
+            homeData.setTextSize(14);
+            homeData.setPaddingRelative(0, dp(8), 0, dp(4));
+            todayCard.addView(homeData, new LinearLayout.LayoutParams(-1,-2));
         }
         if (showBudget) {
             budgetSummary = label(today, "", 14, muted, false);
@@ -644,10 +659,13 @@ public final class MainActivity extends AppCompatActivity {
             budgetSummary.setFocusable(true);
             budgetSummary.setOnClickListener(v -> openTodayUsage());
         }
+        gap(today, 12);
         LinearLayout toolsHeading = column();
         today.addView(toolsHeading);
         buildTools(toolsHeading);
-        today.addView(textAction(R.string.ux_tools, this::showAllToolsHub), new LinearLayout.LayoutParams(-1,-2));
+        gap(today, 10);
+        Button allToolsBtn = action(getString(R.string.ux_tools), false, this::showAllToolsHub);
+        today.addView(allToolsBtn, new LinearLayout.LayoutParams(-1,-2));
         loadHomeTodaySummary();
         LinearLayout detailsCard = card;
         networkDetailsPanel = column();
@@ -1544,11 +1562,7 @@ public final class MainActivity extends AppCompatActivity {
     private void activity() {
         final int detail = activityDetail;
         if (detail != 0) {
-            LinearLayout bar = new LinearLayout(this);
-            bar.setGravity(Gravity.CENTER_VERTICAL);
-            page.addView(bar);
-            bar.addView(textAction(R.string.ux_back, this::navigateBack));
-            label(bar, getString(DETAIL_TITLES[detail]), 20, ink, true).setAccessibilityHeading(true);
+            secondaryHeading(DETAIL_TITLES[detail]);
         } else {
         label(page, allActivity ? getString(R.string.ux_flow_events) : getString(R.string.activity_title), 28, ink, true).setAccessibilityHeading(true);
         gap(page, 12);
@@ -1672,10 +1686,17 @@ public final class MainActivity extends AppCompatActivity {
                                 for (var slice : slices) label(observations, slice.label() + " · " + duration(slice.value()), 14, muted, false);
                             }
                         }
+                        gap(destinations, 12);
+                        LinearLayout destCard = column();
+                        destCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        destCard.setPadding(dp(12), dp(6), dp(12), dp(6));
+                        destinations.addView(destCard, new LinearLayout.LayoutParams(-1, -2));
                         for (int i = 1; i < DETAIL_TITLES.length; i++) {
                             final int destination = i;
-                            settingsRow(destinations, getString(DETAIL_TITLES[i]), () -> openLinked(() -> activityDetail = destination));
+                            settingsRow(destCard, getString(DETAIL_TITLES[i]), () -> openLinked(() -> activityDetail = destination));
+                            if (i < DETAIL_TITLES.length - 1) divider(destCard);
                         }
+                        gap(destinations, 10);
                         if (!knownSims.isEmpty()) {
                             String simBtnLabel = activitySimFilter == null ? getString(R.string.activity_sim_all) : getString(R.string.activity_sim_named, "ID " + activitySimFilter);
                             for (var s : knownSims) if (activitySimFilter != null && s.subscriptionId() == activitySimFilter) simBtnLabel = getString(R.string.activity_sim_named, s.label());
@@ -1695,74 +1716,131 @@ public final class MainActivity extends AppCompatActivity {
                         }
                         destinations.addView(textAction(R.string.ux_export, this::previewExport));
                     } else if (detail == 1) {
-                        label(body, getString(R.string.ux_observed, duration(result.observed()),
-                                duration(Math.max(0, span - result.observed()))), 16, ink, true);
-                        gap(body, 12);
-                        label(body, getString(R.string.ux_interrupt, reliability.totalInterruptions()), 18, ink, true);
-                        label(body, getString(R.string.ux_interrupt_details, reliability.userStops(),
+                        LinearLayout obsCard = column();
+                        obsCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        obsCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+                        body.addView(obsCard, new LinearLayout.LayoutParams(-1, -2));
+                        label(obsCard, getString(R.string.ux_observed, duration(result.observed()),
+                                duration(Math.max(0, span - result.observed()))), 15, ink, true);
+
+                        gap(body, 10);
+                        LinearLayout intCard = column();
+                        intCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        intCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+                        body.addView(intCard, new LinearLayout.LayoutParams(-1, -2));
+                        label(intCard, getString(R.string.ux_interrupt, reliability.totalInterruptions()), 18, ink, true);
+                        gap(intCard, 4);
+                        label(intCard, getString(R.string.ux_interrupt_details, reliability.userStops(),
                                 reliability.rebootsOrUpdates(), reliability.permissionRevocations(),
                                 reliability.clockAdjustments(), reliability.unknownInterruptions()), 14, muted, false);
-                        gap(body, 16);
+
+                        gap(body, 10);
+                        LinearLayout rateCard = column();
+                        rateCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        rateCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+                        body.addView(rateCard, new LinearLayout.LayoutParams(-1, -2));
                         if (analytics.observedMobileMs() == 0) {
-                            label(body, getString(R.string.ux_empty), 16, muted, false);
+                            label(rateCard, getString(R.string.ux_empty), 15, muted, false);
                         } else {
-                            label(body, getString(R.string.ux_coverage, Math.round(analytics.coveragePercent()),
+                            label(rateCard, getString(R.string.ux_coverage, Math.round(analytics.coveragePercent()),
                                     analytics.fallbackCount()), 16, ink, true);
-                            label(body, getString(R.string.ux_hour_rate) + " · " + String.format(java.util.Locale.getDefault(),
-                                    "%.2f", analytics.fallbacksPerObservedHour()), 15, ink, false);
-                            label(body, getString(R.string.ux_longest, duration(analytics.longestStable5gMs())), 15, ink, false);
+                            gap(rateCard, 6);
+                            label(rateCard, getString(R.string.ux_hour_rate) + " · " + String.format(java.util.Locale.getDefault(),
+                                    "%.2f", analytics.fallbacksPerObservedHour()), 14, muted, false);
+                            gap(rateCard, 4);
+                            label(rateCard, getString(R.string.ux_longest, duration(analytics.longestStable5gMs())), 14, muted, false);
                             if (analytics.fallbackCount() > 0) {
-                                label(body, getString(R.string.ux_fallback_avg, duration(analytics.averageFallbackMs())), 15, ink, false);
-                                label(body, getString(R.string.ux_unresolved, analytics.unresolvedCount()), 15, ink, false);
-                                if (analytics.mostUnstableHour() >= 0)
-                                    label(body, getString(R.string.ux_peak, String.format(java.util.Locale.getDefault(),
-                                            "%02d:00–%02d:59", analytics.mostUnstableHour(), analytics.mostUnstableHour())), 15, ink, false);
+                                gap(rateCard, 4);
+                                label(rateCard, getString(R.string.ux_fallback_avg, duration(analytics.averageFallbackMs())), 14, muted, false);
+                                gap(rateCard, 4);
+                                label(rateCard, getString(R.string.ux_unresolved, analytics.unresolvedCount()), 14, muted, false);
+                                if (analytics.mostUnstableHour() >= 0) {
+                                    gap(rateCard, 4);
+                                    label(rateCard, getString(R.string.ux_peak, String.format(java.util.Locale.getDefault(),
+                                            "%02d:00–%02d:59", analytics.mostUnstableHour(), analytics.mostUnstableHour())), 14, muted, false);
+                                }
                             }
                         }
                     } else if (detail == 2) {
                         var dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
-                        label(body, getString(R.string.ux_cmp_now), 16, ink, true);
-                        label(body, getString(R.string.ux_range, dates.format(new Date(from)), dates.format(new Date(now))), 14, muted, false);
-                        label(body, getString(R.string.ux_cmp_previous), 16, ink, true);
-                        label(body, getString(R.string.ux_range, dates.format(new Date(prevFrom)), dates.format(new Date(prevUntil))), 14, muted, false);
+                        LinearLayout periodsCard = column();
+                        periodsCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        periodsCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+                        body.addView(periodsCard, new LinearLayout.LayoutParams(-1, -2));
+                        label(periodsCard, getString(R.string.ux_cmp_now), 15, ink, true);
+                        gap(periodsCard, 2);
+                        label(periodsCard, getString(R.string.ux_range, dates.format(new Date(from)), dates.format(new Date(now))), 13, muted, false);
+                        gap(periodsCard, 10);
+                        divider(periodsCard);
+                        gap(periodsCard, 10);
+                        label(periodsCard, getString(R.string.ux_cmp_previous), 15, ink, true);
+                        gap(periodsCard, 2);
+                        label(periodsCard, getString(R.string.ux_range, dates.format(new Date(prevFrom)), dates.format(new Date(prevUntil))), 13, muted, false);
+
                         gap(body, 12);
+                        LinearLayout deltasCard = column();
+                        deltasCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        deltasCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+                        body.addView(deltasCard, new LinearLayout.LayoutParams(-1, -2));
                         boolean cellular = analytics.observedMobileMs() > 0 && prevAnalytics.observedMobileMs() > 0;
                         if (cellular) {
-                            label(body, getString(R.string.ux_cmp_share, getString(R.string.ux_cmp_diff,
-                                    comparison.fiveGShareDiffPp())), 16, ink, true);
-                            label(body, getString(R.string.ux_cmp_count, comparison.fallbackCountDiff()), 15, ink, false);
+                            label(deltasCard, getString(R.string.ux_cmp_share, getString(R.string.ux_cmp_diff,
+                                    comparison.fiveGShareDiffPp())), 15, ink, true);
+                            gap(deltasCard, 6);
+                            label(deltasCard, getString(R.string.ux_cmp_count, comparison.fallbackCountDiff()), 14, ink, false);
                         } else {
-                            label(body, getString(R.string.ux_cmp_share, getString(R.string.ux_unknown)), 16, ink, true);
+                            label(deltasCard, getString(R.string.ux_cmp_share, getString(R.string.ux_unknown)), 15, ink, true);
                         }
-                        label(body, getString(R.string.ux_cmp_coverage, getString(R.string.ux_cmp_diff,
-                                comparison.coverageDiffPp())), 15, ink, false);
-                        if (comparison.mobilePercentChange() != null)
-                            label(body, getString(R.string.ux_cmp_mobile, comparison.mobilePercentChange()), 15, ink, false);
-                        if (comparison.unequalCoverage())
-                            label(body, getString(comparison.insufficientData() ? R.string.ux_cmp_low : R.string.ux_cmp_unequal), 14, muted, false);
-                        gap(body, 12);
+                        gap(deltasCard, 6);
+                        label(deltasCard, getString(R.string.ux_cmp_coverage, getString(R.string.ux_cmp_diff,
+                                comparison.coverageDiffPp())), 14, ink, false);
+                        if (comparison.mobilePercentChange() != null) {
+                            gap(deltasCard, 6);
+                            label(deltasCard, getString(R.string.ux_cmp_mobile, comparison.mobilePercentChange()), 14, ink, false);
+                        }
+                        if (comparison.unequalCoverage()) {
+                            gap(deltasCard, 10);
+                            divider(deltasCard);
+                            gap(deltasCard, 8);
+                            label(deltasCard, getString(comparison.insufficientData() ? R.string.ux_cmp_low : R.string.ux_cmp_unequal), 13, muted, false);
+                        }
                     } else if (detail == 3) {
                         var dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
                         String range = getString(R.string.ux_range, dates.format(new Date(from)), dates.format(new Date(now)));
-                        label(body, range, 14, ink, true);
+                        LinearLayout stripCard = column();
+                        stripCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        stripCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+                        body.addView(stripCard, new LinearLayout.LayoutParams(-1, -2));
+                        label(stripCard, range, 14, ink, true);
+                        gap(stripCard, 2);
                         String coverage = getString(R.string.ux_observed, duration(result.observed()),
                                 duration(Math.max(0, span - result.observed())));
-                        label(body, coverage, 14, muted, false);
-                        body.addView(Charts.timelineStrip(this, intervals, from, now,
-                                currentPalette.dark, hairline, range + " · " + coverage, dp(24)));
-                        label(body, getString(R.string.ux_missing_key), 14, muted, false);
-                        addDurationChart(body, result.durations());
-                        sectionChoices(body, new String[]{getString(R.string.ux_hour_rate), getString(R.string.ux_exposure)},
+                        label(stripCard, coverage, 13, muted, false);
+                        gap(stripCard, 10);
+                        stripCard.addView(Charts.timelineStrip(this, intervals, from, now,
+                                currentPalette.dark, chartColor(0), hairline, range + " · " + coverage, dp(22)));
+                        gap(stripCard, 6);
+                        label(stripCard, getString(R.string.ux_missing_key), 13, muted, false);
+                        addDurationChart(stripCard, result.durations());
+
+                        gap(body, 12);
+                        sectionChoices(body, new String[]{getString(R.string.ux_hour_rate_tab), getString(R.string.ux_exposure)},
                                 heatmapCoverageMode ? 1 : 0, i -> { heatmapCoverageMode = i == 1; render(); });
-                        label(body, getString(heatmapCoverageMode ? R.string.ux_exposure_key : R.string.ux_rate_key), 14, muted, false);
-                        if (heatmapCoverageMode) label(body, getString(R.string.ux_hours_format), 14, ink, true);
+                        gap(body, 6);
+                        label(body, getString(heatmapCoverageMode ? R.string.ux_exposure_key : R.string.ux_rate_key), 13, muted, false);
+                        if (heatmapCoverageMode) label(body, getString(R.string.ux_hours_format), 13, ink, true);
+                        gap(body, 8);
+                        LinearLayout gridCard = column();
+                        gridCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        gridCard.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        body.addView(gridCard, new LinearLayout.LayoutParams(-1, -2));
                         float cellWidth = (heatmapCoverageMode ? 102 : 82) * getResources().getConfiguration().fontScale;
-                        int columns = Math.max(1, Math.min(4, (int) ((getResources().getConfiguration().screenWidthDp - 48) / cellWidth)));
+                        int columns = Math.max(1, Math.min(4, (int) ((getResources().getConfiguration().screenWidthDp - 64) / cellWidth)));
                         LinearLayout row = null;
                         for (int h = 0; h < 24; h++) {
                             if (h % columns == 0) {
                                 row = equalHeightRow();
-                                body.addView(row);
+                                gridCard.addView(row);
                             }
                             long ms = exposure[h];
                             double rate = ms == 0 ? 0 : hourly[h] * 3600000.0 / ms;
@@ -1772,8 +1850,8 @@ public final class MainActivity extends AppCompatActivity {
                                     : String.format(java.util.Locale.getDefault(), "%.1f", rate);
                             String description = getString(R.string.ux_hour_info, h, duration(ms), hourly[h]);
                             TextView cell = UiComponents.text(this, String.format(java.util.Locale.getDefault(),
-                                    "%02d:00%n%s", h, value), 14, ink, false);
-                            cell.setMinHeight(dp(56));
+                                    "%02d:00%n%s", h, value), 13, ink, false);
+                            cell.setMinHeight(dp(52));
                             cell.setGravity(Gravity.CENTER);
                             cell.setContentDescription(description + " · " + value);
                             cell.setFocusable(true);
@@ -1784,7 +1862,7 @@ public final class MainActivity extends AppCompatActivity {
                                 cell.setTextColor(high ? onAccent : currentPalette.onPrimaryContainer);
                             }
                             var lp = new LinearLayout.LayoutParams(0, -2, 1);
-                            lp.setMargins(dp(2),dp(2),dp(2),dp(2));
+                            lp.setMargins(dp(2), dp(2), dp(2), dp(2));
                             row.addView(cell, lp);
                         }
                     } else {
@@ -1866,15 +1944,16 @@ public final class MainActivity extends AppCompatActivity {
         LinearLayout card = column();
         page.addView(card);
         label(card, getString(R.string.ux_speed_history), 20, ink, true).setAccessibilityHeading(true);
-        gap(card, 8);
+        gap(card, 10);
         button(card, getString(R.string.speed_run_btn), true, this::showSpeedTest);
-        gap(card, 8);
+        gap(card, 10);
         int filter = speedFilterIdx;
         sectionChoices(card, new String[]{getString(R.string.ux_speed_all), getString(R.string.ux_mobile), "Wi-Fi"},
                 filter, idx -> { speedFilterIdx = idx; render(); });
         LinearLayout body = column();
         card.addView(body);
-        label(body, getString(R.string.ux_speed_loading), 14, muted, false);
+        gap(body, 12);
+        body.addView(UiComponents.loadingCard(this, currentPalette, getString(R.string.ux_speed_loading)));
         int revision = generation;
         runIo(() -> {
             try {
@@ -1891,10 +1970,14 @@ public final class MainActivity extends AppCompatActivity {
                     if (revision != generation || isDestroyed()) return;
                     body.removeAllViews();
                     if (tests.isEmpty()) {
-                        gap(body, 8);
-                        label(body, getString(R.string.empty_speed_title), 16, ink, true);
-                        gap(body, 4);
-                        label(body, getString(R.string.empty_speed_body), 13, muted, false);
+                        gap(body, 12);
+                        LinearLayout emptyCard = column();
+                        emptyCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        emptyCard.setPadding(dp(18), dp(18), dp(18), dp(18));
+                        label(emptyCard, getString(R.string.empty_speed_title), 16, ink, true);
+                        gap(emptyCard, 6);
+                        label(emptyCard, getString(R.string.empty_speed_body), 14, muted, false);
+                        body.addView(emptyCard);
                         return;
                     }
                     if (tests.size() >= 2) {
@@ -1975,8 +2058,8 @@ public final class MainActivity extends AppCompatActivity {
         track.setGravity(Gravity.CENTER_VERTICAL);
         track.setPadding(dp(4), dp(4), dp(4), dp(4));
         GradientDrawable trackBg = new GradientDrawable();
-        trackBg.setColor(surface);
-        trackBg.setCornerRadius(getResources().getDimension(R.dimen.control_radius));
+        trackBg.setColor(currentPalette.surfaceContainer);
+        trackBg.setCornerRadius(dp(14));
         trackBg.setStroke(dp(1), hairline);
         track.setBackground(trackBg);
 
@@ -1995,30 +2078,27 @@ public final class MainActivity extends AppCompatActivity {
             choice.setGravity(Gravity.CENTER);
             choice.setMinWidth(0);
             choice.setMinimumWidth(dp(48));
-            choice.setMinHeight(minHeight);
-            choice.setMinimumHeight(minHeight);
-            choice.setPadding(dp(6), dp(8), dp(6), dp(8));
-            choice.setTextColor(active ? onAccent : ink);
+            choice.setMinHeight(Math.max(dp(42), minHeight - dp(4)));
+            choice.setMinimumHeight(Math.max(dp(42), minHeight - dp(4)));
+            choice.setPadding(dp(12), dp(8), dp(12), dp(8));
+            choice.setTextColor(active ? currentPalette.onPrimaryContainer : muted);
             choice.setTypeface(UiComponents.typeface(active, false));
             choice.setSelected(active);
             choice.setContentDescription(active ? getString(R.string.a11y_selected, labels[i]) : labels[i]);
             GradientDrawable segmentBg = new GradientDrawable();
-            segmentBg.setColor(active ? accent : Color.TRANSPARENT);
-            segmentBg.setCornerRadius(dp(9));
+            segmentBg.setColor(active ? currentPalette.primaryContainer : Color.TRANSPARENT);
+            segmentBg.setCornerRadius(dp(10));
             choice.setBackground(new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(hairline), segmentBg, null));
             choice.setStateListAnimator(null);
             choice.setOnClickListener(ignored -> { if (selection != index) selected.accept(index); });
             if (active) selectedView = choice;
-            // Let Android measure shaped glyphs. Extra space is distributed only when labels fit.
             track.addView(choice, new LinearLayout.LayoutParams(-2, -1, 1f));
         }
         HorizontalScrollView scroller = new HorizontalScrollView(this);
-        scroller.setHorizontalScrollBarEnabled(true);
-        scroller.setScrollbarFadingEnabled(false);
-        scroller.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_INSET);
+        scroller.setHorizontalScrollBarEnabled(false);
         scroller.setHorizontalFadingEdgeEnabled(true);
-        scroller.setFadingEdgeLength(dp(12));
+        scroller.setFadingEdgeLength(dp(20));
         scroller.setFillViewport(true);
         scroller.addView(track, new FrameLayout.LayoutParams(-2, -2));
         parent.addView(scroller, new LinearLayout.LayoutParams(-1, -2));
@@ -2070,16 +2150,13 @@ public final class MainActivity extends AppCompatActivity {
         gap(history, 6);
         EditText search = new EditText(this);
         int incidentSearchId = View.generateViewId();
-        label(history, getString(R.string.ux_event_search), 14, muted, false)
-                .setLabelFor(incidentSearchId);
         search.setId(incidentSearchId);
+        search.setHint(R.string.ux_event_search);
         search.setText(incidentSearch);
-        search.setTextColor(ink);
-        search.setHintTextColor(muted);
         search.setSingleLine(true);
-        search.setMinHeight(dp(48));
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-        history.addView(search);
+        history.addView(UiComponents.pillSearchContainer(this, search, currentPalette));
+        gap(history, 8);
         LinearLayout results = column();
         Runnable apply = () -> {
             getWindow().getDecorView().getWindowInsetsController().hide(WindowInsets.Type.ime());
@@ -2265,6 +2342,7 @@ public final class MainActivity extends AppCompatActivity {
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));
         button.setText(title);
         button.setTextColor(accent);
+        button.setTypeface(UiComponents.typeface(true, false));
         button.setAllCaps(false);
         button.setMinHeight(dp(48));
         button.setMinimumWidth(dp(48));
@@ -2278,26 +2356,56 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void buildTools(LinearLayout host) {
-        LinearLayout shortcuts = new LinearLayout(this);
         boolean stack = getResources().getConfiguration().fontScale >= 1.5f;
-        shortcuts.setOrientation(stack ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        host.addView(shortcuts);
-        int[] titles = {R.string.tool_speed_title, R.string.polish_041, R.string.polish_001};
-        int[] icons = {R.drawable.ic_tool_speed, R.drawable.ic_tool_check, R.drawable.ic_tool_usage};
-        Runnable[] destinations = {this::showSpeedTest, this::showConnectionCheck, this::openTodayUsage};
-        for (int i = 0; i < titles.length; i++) {
-            MaterialButton item = (MaterialButton) textAction(titles[i], destinations[i]);
-            item.setIconResource(icons[i]);
-            item.setIconTint(android.content.res.ColorStateList.valueOf(accent));
-            item.setIconGravity(stack ? MaterialButton.ICON_GRAVITY_TEXT_START : MaterialButton.ICON_GRAVITY_TEXT_TOP);
-            item.setIconSize(dp(22));
-            item.setIconPadding(dp(4));
-            item.setPaddingRelative(dp(4), dp(6), dp(4), dp(6));
-            // Give the longer middle label room without reducing any touch target.
-            item.setLetterSpacing(0);
-            float weight = i == 1 ? 1.2f : 1f;
-            shortcuts.addView(item, stack ? new LinearLayout.LayoutParams(-1,-2)
-                    : new LinearLayout.LayoutParams(0,-1,weight));
+        int[] titles = {
+                R.string.tool_speed_title, R.string.polish_041, R.string.polish_001,
+                R.string.ux_signals, R.string.plan_title, R.string.polish_043
+        };
+        int[] icons = {
+                R.drawable.ic_tool_speed, R.drawable.ic_tool_check, R.drawable.ic_tool_usage,
+                R.drawable.ic_signal, R.drawable.ic_set_data, R.drawable.ic_nav_activity
+        };
+        Runnable[] destinations = {
+                this::showSpeedTest, this::showConnectionCheck, this::openTodayUsage,
+                () -> executeHelpAction(HelpTopicRegistry.Action.SIGNAL_HISTORY),
+                this::openPlan, this::showDataCalculator
+        };
+        int perRow = stack ? 1 : 3;
+        for (int rowStart = 0; rowStart < titles.length; rowStart += perRow) {
+            LinearLayout row = stack ? column() : equalHeightRow();
+            row.setOrientation(stack ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            for (int c = 0; c < perRow && (rowStart + c) < titles.length; c++) {
+                final int index = rowStart + c;
+                LinearLayout tile = column();
+                tile.setBackground(UiComponents.cardDrawable(this, surface, hairline, 16f));
+                tile.setGravity(stack ? Gravity.CENTER_VERTICAL : Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                tile.setOrientation(stack ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+                tile.setPadding(dp(10), dp(14), dp(10), dp(12));
+                tile.setMinimumHeight(dp(stack ? 56 : 92));
+                tile.setClickable(true);
+                tile.setFocusable(true);
+                tile.setOnClickListener(v -> destinations[index].run());
+                android.widget.ImageView icon = new android.widget.ImageView(this);
+                icon.setImageResource(icons[index]);
+                icon.setImageTintList(android.content.res.ColorStateList.valueOf(accent));
+                icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(24), dp(24));
+                if (stack) ilp.setMarginEnd(dp(12));
+                else ilp.bottomMargin = dp(8);
+                tile.addView(icon, ilp);
+                TextView tv = UiComponents.text(this, getString(titles[index]), 13, ink, true);
+                tv.setGravity(stack ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
+                tv.setMaxLines(2);
+                tile.addView(tv, new LinearLayout.LayoutParams(stack ? 0 : -1, -2, stack ? 1f : 0f));
+                LinearLayout.LayoutParams lp = stack
+                        ? new LinearLayout.LayoutParams(-1, -2)
+                        : new LinearLayout.LayoutParams(0, -1, (index == 1) ? 1.15f : 1f);
+                if (!stack && c < perRow - 1) lp.setMarginEnd(dp(8));
+                if (stack && index < titles.length - 1) lp.bottomMargin = dp(8);
+                row.addView(tile, lp);
+            }
+            if (rowStart > 0 && !stack) gap(host, 8);
+            host.addView(row);
         }
     }
 
@@ -2348,11 +2456,9 @@ public final class MainActivity extends AppCompatActivity {
         for (int i = 0; i < labels.length; i++) labels[i] = getString(PLAN_TYPES[i]);
         if (review) label(page, labels[type.ordinal()], 20, ink, true);
         else {
-            button(page, getString(R.string.plan_type_label, labels[type.ordinal()]), false, () -> {
-                draft.putBoolean("choosing", !draft.getBoolean("choosing"));
-                render();
-            });
             if (draft.getBoolean("choosing")) {
+                label(page, getString(R.string.plan_type_label, labels[type.ordinal()]), 14, muted, true);
+                gap(page, 8);
                 for (var choice : MobilePlanStore.PlanType.values()) {
                     var option = button(page, labels[choice.ordinal()], choice == type, () -> {
                         draft.putString("type", choice.id);
@@ -2364,6 +2470,10 @@ public final class MainActivity extends AppCompatActivity {
                 page.addView(textAction(R.string.action_cancel, this::exitPlan));
                 return;
             }
+            button(page, getString(R.string.plan_type_label, labels[type.ordinal()]), false, () -> {
+                draft.putBoolean("choosing", true);
+                render();
+            });
         }
         if (type == MobilePlanStore.PlanType.UNLIMITED_5G_DAILY)
             label(page, getString(R.string.ux_plan_est), 14, muted, false);
@@ -2487,47 +2597,77 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void showAllToolsHub() {
-        openLinked(() -> showingTools = true);
+        openLinked(() -> tab = 3);
     }
 
     private void secondaryHeading(int title) {
         LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         page.addView(bar);
-        bar.addView(textAction(R.string.ux_back, this::navigateBack));
-        label(bar, getString(title), 20, ink, true).setAccessibilityHeading(true);
-    }
-
-    private void toolsDirectory() {
-        secondaryHeading(R.string.ux_tools);
+        android.widget.ImageButton back = new android.widget.ImageButton(this);
+        back.setImageResource(R.drawable.ic_chevron);
+        back.setRotation(180f);
+        back.setImageTintList(android.content.res.ColorStateList.valueOf(ink));
+        back.setBackground(UiComponents.cardDrawable(this, currentPalette.surfaceContainer, hairline, 999f));
+        back.setContentDescription(getString(R.string.ux_back));
+        back.setOnClickListener(v -> navigateBack());
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        blp.setMarginEnd(dp(12));
+        bar.addView(back, blp);
+        TextView heading = UiComponents.text(this, getString(title), 22, ink, true);
+        heading.setAccessibilityHeading(true);
+        bar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
         gap(page, 12);
-        label(page, getString(R.string.all_tools_everyday), 16, accent, true).setAccessibilityHeading(true);
-        tool(R.drawable.ic_tool_speed, R.string.tool_speed_title, this::showSpeedTest);
-        tool(R.drawable.ic_tool_check, R.string.polish_041, this::showConnectionCheck);
-        tool(R.drawable.ic_tool_usage, R.string.polish_012, this::openTodayUsage);
-        tool(R.drawable.ic_set_data, R.string.plan_title, () -> executeHelpAction(HelpTopicRegistry.Action.MOBILE_PLAN));
-        tool(R.drawable.ic_set_data, R.string.polish_043, this::showDataCalculator);
-        tool(R.drawable.ic_set_about, R.string.streaming_guide_title, this::showStreamingGuide);
-        tool(R.drawable.ic_set_about, R.string.cat_help_explanations, () -> executeHelpAction(HelpTopicRegistry.Action.HELP_CENTER));
-        gap(page, 16);
-        label(page, getString(R.string.all_tools_advanced), 16, accent, true).setAccessibilityHeading(true);
-        tool(R.drawable.ic_tool_network, R.string.ux_internet, () -> NetworkDialogs.showConnectionInfo(this, currentPalette));
-        tool(R.drawable.ic_tool_signal, R.string.polish_039, this::showLiveSignal);
-        tool(R.drawable.ic_signal, R.string.ux_signals, () -> executeHelpAction(HelpTopicRegistry.Action.SIGNAL_HISTORY));
-        tool(R.drawable.ic_nav_activity, R.string.polish_038, this::showLiveTraffic);
-        tool(R.drawable.ic_set_monitoring, R.string.ux_reliability, () -> openLinked(() -> {
-            tab = 1; activitySection = 0; activityDetail = 1; allActivity = false;
-        }));
-        tool(R.drawable.ic_tool_usage, R.string.activity_title, () -> openLinked(() -> {
-            tab = 1; activitySection = 0; allActivity = false;
-        }));
-        tool(R.drawable.ic_nav_settings, R.string.ux_network_guide, this::networkMode);
-        tool(R.drawable.ic_tool_check, R.string.polish_040, this::showDiagnostics);
-        tool(R.drawable.ic_set_privacy, R.string.ux_backup, () -> executeHelpAction(HelpTopicRegistry.Action.BACKUP_PRIVACY));
     }
 
-    private void tool(int icon, int title, Runnable callback) {
-        settingsRow(page, getString(title), null, callback, icon);
+    private void toolsDirectory(boolean asRootTab) {
+        if (asRootTab) {
+            label(page, getString(R.string.nav_tools), 28, ink, true).setAccessibilityHeading(true);
+            gap(page, 14);
+        } else {
+            secondaryHeading(R.string.ux_tools);
+            gap(page, 12);
+        }
+        label(page, getString(R.string.all_tools_everyday), 14, accent, true).setAccessibilityHeading(true);
+        gap(page, 8);
+        LinearLayout everydayCard = column();
+        everydayCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+        everydayCard.setPadding(dp(12), dp(6), dp(12), dp(6));
+        page.addView(everydayCard, new LinearLayout.LayoutParams(-1, -2));
+        tool(everydayCard, R.drawable.ic_tool_speed, R.string.tool_speed_title, this::showSpeedTest, true);
+        tool(everydayCard, R.drawable.ic_tool_check, R.string.polish_041, this::showConnectionCheck, true);
+        tool(everydayCard, R.drawable.ic_tool_usage, R.string.polish_012, this::openTodayUsage, true);
+        tool(everydayCard, R.drawable.ic_set_data, R.string.plan_title, () -> executeHelpAction(HelpTopicRegistry.Action.MOBILE_PLAN), true);
+        tool(everydayCard, R.drawable.ic_set_data, R.string.polish_043, this::showDataCalculator, true);
+        tool(everydayCard, R.drawable.ic_set_about, R.string.streaming_guide_title, this::showStreamingGuide, true);
+        tool(everydayCard, R.drawable.ic_set_about, R.string.cat_help_explanations, () -> executeHelpAction(HelpTopicRegistry.Action.HELP_CENTER), false);
+
+        gap(page, 18);
+        label(page, getString(R.string.all_tools_advanced), 14, accent, true).setAccessibilityHeading(true);
+        gap(page, 8);
+        LinearLayout advancedCard = column();
+        advancedCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+        advancedCard.setPadding(dp(12), dp(6), dp(12), dp(6));
+        page.addView(advancedCard, new LinearLayout.LayoutParams(-1, -2));
+        tool(advancedCard, R.drawable.ic_tool_network, R.string.ux_internet, () -> NetworkDialogs.showConnectionInfo(this, currentPalette), true);
+        tool(advancedCard, R.drawable.ic_tool_signal, R.string.polish_039, this::showLiveSignal, true);
+        tool(advancedCard, R.drawable.ic_signal, R.string.ux_signals, () -> executeHelpAction(HelpTopicRegistry.Action.SIGNAL_HISTORY), true);
+        tool(advancedCard, R.drawable.ic_nav_activity, R.string.polish_038, this::showLiveTraffic, true);
+        tool(advancedCard, R.drawable.ic_set_monitoring, R.string.ux_reliability, () -> openLinked(() -> {
+            tab = 1; activitySection = 0; activityDetail = 1; allActivity = false;
+        }), true);
+        tool(advancedCard, R.drawable.ic_tool_usage, R.string.activity_title, () -> openLinked(() -> {
+            tab = 1; activitySection = 0; allActivity = false;
+        }), true);
+        tool(advancedCard, R.drawable.ic_nav_settings, R.string.ux_network_guide, this::networkMode, true);
+        tool(advancedCard, R.drawable.ic_tool_check, R.string.polish_040, this::showDiagnostics, true);
+        tool(advancedCard, R.drawable.ic_set_privacy, R.string.ux_backup, () -> executeHelpAction(HelpTopicRegistry.Action.BACKUP_PRIVACY), false);
+    }
+
+    private void tool(LinearLayout group, int icon, int title, Runnable callback, boolean withDivider) {
+        settingsRow(group, getString(title), null, callback, icon);
+        if (withDivider) divider(group);
     }
 
     private void showConnectionToolsMenu() {
@@ -2557,16 +2697,35 @@ public final class MainActivity extends AppCompatActivity {
             settingsRow(usage, getString(R.string.plan_title), this::openPlan);
             return;
         }
-        sectionChoices(usage, new String[]{getString(R.string.polish_009), getString(R.string.polish_010), "Wi-Fi"}, usageTransport.ordinal(),
-                idx -> { usageTransport = AppUsageRepository.TransportFilter.values()[idx]; usageLimit = 5; render(); });
-        gap(usage, 8);
         String[] dateLabels = {getString(R.string.polish_004), getString(R.string.polish_005), getString(R.string.polish_006), getString(R.string.polish_007), getString(R.string.polish_008)};
-        sectionChoices(usage, dateLabels, usageDateFilter, idx -> {
-            if (idx == 4) { pickCustomUsageRange(); return; }
-            usageDateFilter = idx; usageLimit = 5;
-            render();
+        LinearLayout topFilterRow = new LinearLayout(this);
+        topFilterRow.setOrientation(LinearLayout.HORIZONTAL);
+        topFilterRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout transportHost = column();
+        sectionChoices(transportHost, new String[]{getString(R.string.polish_009), getString(R.string.polish_010), "Wi-Fi"}, usageTransport.ordinal(),
+                idx -> { usageTransport = AppUsageRepository.TransportFilter.values()[idx]; usageLimit = 5; render(); });
+        topFilterRow.addView(transportHost, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button rangeChip = action(dateLabels[usageDateFilter] + " ▾", false, () -> {
+            UiComponents.dialogBuilder(this, currentPalette)
+                    .setTitle(getString(R.string.polish_004))
+                    .setSingleChoiceItems(dateLabels, usageDateFilter, (d, idx) -> {
+                        d.dismiss();
+                        if (idx == 4) { pickCustomUsageRange(); return; }
+                        usageDateFilter = idx; usageLimit = 5;
+                        render();
+                    })
+                    .setNegativeButton(getString(R.string.polish_053), null)
+                    .show();
         });
-        LinearLayout body = column(); usage.addView(body); label(body, getString(R.string.ux_usage_loading), 14, muted, false);
+        rangeChip.setTextSize(13);
+        rangeChip.setPadding(dp(12), dp(8), dp(12), dp(8));
+        rangeChip.setMinHeight(dp(48));
+        LinearLayout.LayoutParams rclp = new LinearLayout.LayoutParams(-2, -2);
+        rclp.setMarginStart(dp(8));
+        topFilterRow.addView(rangeChip, rclp);
+        usage.addView(topFilterRow);
+        LinearLayout body = column(); usage.addView(body); gap(body, 12);
+        body.addView(UiComponents.loadingCard(this, currentPalette, getString(R.string.ux_usage_loading)));
         int revision = generation;
         var range = resolveUsageRange();
         long from = range[0], until = range[1];
@@ -2622,47 +2781,68 @@ public final class MainActivity extends AppCompatActivity {
                     String total = selected != null ? bytes(selected) : getString(R.string.ux_unknown);
                     if (transport == AppUsageRepository.TransportFilter.COMBINED && (totals.mobile() == null ^ totals.wifi() == null))
                         total = getString(R.string.ux_usage_partial, bytes(totals.mobile() == null ? totals.wifi() : totals.mobile()));
-                    label(body, total, 30, ink, true).setAccessibilityHeading(true);
-                    label(body, getString(R.string.ux_usage_split,
+                    LinearLayout summaryCard = column();
+                    summaryCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 20f));
+                    summaryCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+                    body.addView(summaryCard);
+                    label(summaryCard, total, 30, ink, true).setAccessibilityHeading(true);
+                    gap(summaryCard, 4);
+                    label(summaryCard, getString(R.string.ux_usage_split,
                             totals.mobile() == null ? getString(R.string.ux_unknown) : bytes(totals.mobile()),
-                            totals.wifi() == null ? getString(R.string.ux_unknown) : bytes(totals.wifi())), 15, ink, false);
-                    label(body, getString(R.string.ux_source, DateFormat.getTimeInstance(DateFormat.SHORT)
-                            .format(new Date(appQuery.queriedAtWall()))), 13, muted, false);
+                            totals.wifi() == null ? getString(R.string.ux_unknown) : bytes(totals.wifi())), 14, ink, false);
+                    long mobVal = totals.mobile() == null ? 0L : Math.max(0L, totals.mobile());
+                    long wifiVal = totals.wifi() == null ? 0L : Math.max(0L, totals.wifi());
+                    if (mobVal + wifiVal > 0L) {
+                        gap(summaryCard, 10);
+                        summaryCard.addView(Charts.proportionalBar(this, java.util.List.of(
+                                new Charts.Slice(getString(R.string.polish_010), mobVal, chartColor(0)),
+                                new Charts.Slice("Wi-Fi", wifiVal, chartColor(1))),
+                                currentPalette.surfaceContainer,
+                                getString(R.string.ux_usage_split, bytes(mobVal), bytes(wifiVal)), dp(8)));
+                    }
+                    gap(summaryCard, 6);
+                    label(summaryCard, getString(R.string.ux_source, DateFormat.getTimeInstance(DateFormat.SHORT)
+                            .format(new Date(appQuery.queriedAtWall()))), 12, muted, false);
                     gap(body, 16);
                     label(body, getString(R.string.usage_top_apps), 20, ink, true).setAccessibilityHeading(true);
                     gap(body, 8);
                     EditText searchBox = new EditText(this);
                     searchBox.setHint(R.string.ux_usage_search);
                     searchBox.setText(usageSearch);
-                    searchBox.setTextColor(ink);
-                    searchBox.setHintTextColor(muted);
                     searchBox.setSingleLine(true);
-                    searchBox.setMinHeight(dp(48));
-                    body.addView(searchBox);
-                    LinearLayout filterRow = equalHeightRow();
-                    filterRow.setOrientation(LinearLayout.HORIZONTAL);
+                    LinearLayout searchPill = UiComponents.pillSearchContainer(this, searchBox, currentPalette);
                     Button applySearch = action(getString(R.string.ux_usage_find), false, () -> {
                         usageSearch = searchBox.getText().toString(); usageLimit = 5;
                         render();
                     });
-                    filterRow.addView(applySearch, new LinearLayout.LayoutParams(0, -2, 1));
-                    filterRow.addView(new Space(this), new LinearLayout.LayoutParams(dp(8), 1));
+                    applySearch.setMinHeight(dp(40));
+                    applySearch.setTextSize(13);
+                    applySearch.setPadding(dp(12), dp(6), dp(12), dp(6));
+                    LinearLayout.LayoutParams aslp = new LinearLayout.LayoutParams(-2, -2);
+                    aslp.setMarginEnd(dp(4));
+                    searchPill.addView(applySearch, aslp);
+                    body.addView(searchPill);
+                    gap(body, 8);
+                    LinearLayout filterRow = equalHeightRow();
+                    filterRow.setOrientation(LinearLayout.HORIZONTAL);
                     String[] sortNames = {getString(R.string.polish_034), getString(R.string.polish_035), getString(R.string.ux_app_sort), getString(R.string.polish_037)};
-                    Button sortBtn = action(sortNames[usageSort.ordinal()], false, () -> {
+                    Button sortBtn = action(sortNames[usageSort.ordinal()] + " ▾", false, () -> {
                         UiComponents.dialogBuilder(this).setTitle(getString(R.string.polish_033)).setItems(sortNames, (d, w) -> {
                             usageSort = AppUsageRepository.SortOrder.values()[w];
                             render();
                         }).show();
                     });
+                    sortBtn.setTextSize(13);
                     filterRow.addView(sortBtn, new LinearLayout.LayoutParams(0, -2, 1));
-                    body.addView(filterRow);
-                    gap(body, 6);
-                    Button sysBtn = button(body, getString(usageShowSystem ? R.string.ux_usage_hide : R.string.ux_usage_show), false, () -> {
+                    filterRow.addView(new Space(this), new LinearLayout.LayoutParams(dp(8), 1));
+                    Button sysBtn = action(getString(usageShowSystem ? R.string.ux_usage_hide : R.string.ux_usage_show), usageShowSystem, () -> {
                         usageShowSystem = !usageShowSystem;
                         render();
                     });
-                    sysBtn.setMinHeight(dp(48));
-                    gap(body, 8);
+                    sysBtn.setTextSize(13);
+                    filterRow.addView(sysBtn, new LinearLayout.LayoutParams(0, -2, 1));
+                    body.addView(filterRow);
+                    gap(body, 10);
                     long measuredSum = 0L;
                     for (var app : filteredApps) measuredSum += app.totalFor(usageTransport);
                     if (!appQuery.isAvailableFor(usageTransport)) {
@@ -2680,10 +2860,14 @@ public final class MainActivity extends AppCompatActivity {
                             attributedTotal = getString(R.string.ux_usage_partial, attributedTotal);
                         label(body, getString(R.string.ux_app_attributed, attributedTotal), 14, ink, true);
                         label(body, getString(R.string.ux_usage_apps, bytes(measuredSum)), 14, muted, false);
-                        gap(body, 6);
+                        gap(body, 8);
+                        LinearLayout appsCard = column();
+                        appsCard.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+                        appsCard.setPadding(dp(14), dp(8), dp(14), dp(10));
+                        body.addView(appsCard);
                         int maxApps = Math.min(usageLimit, filteredApps.size());
                         for (int i = 0; i < maxApps; i++) {
-                            if (i > 0) divider(body);
+                            if (i > 0) { gap(appsCard, 6); divider(appsCard); }
                             var app = filteredApps.get(i);
                             long used = app.totalFor(usageTransport);
                             double sharePct = AppUsageRepository.sharePercent(used, measuredSum);
@@ -2696,7 +2880,7 @@ public final class MainActivity extends AppCompatActivity {
                                     break;
                                 }
                             }
-                            settingsRow(body, (i + 1) + ". " + appTitle(app), sub, () ->
+                            settingsRow(appsCard, (i + 1) + ". " + appTitle(app), sub, () ->
                                     openAppDetail(app, appQuery.mobileAvailable(), appQuery.wifiAvailable(),
                                             appQuery.foregroundBreakdownSupported(), from, until));
                             if (measuredSum > 0 && used > 0) {
@@ -2704,11 +2888,11 @@ public final class MainActivity extends AppCompatActivity {
                                 var barSlices = java.util.List.of(new Charts.Slice(app.label(), used, barColor));
                                 long rest = Math.max(0L, measuredSum - used);
                                 var fullSlices = rest > 0
-                                        ? java.util.List.of(new Charts.Slice(app.label(), used, barColor), new Charts.Slice("Rest", rest, hairline))
+                                        ? java.util.List.of(new Charts.Slice(app.label(), used, barColor), new Charts.Slice("Rest", rest, currentPalette.surfaceContainer))
                                         : barSlices;
-                                View bar = Charts.proportionalBar(this, fullSlices, hairline,
-                                        appTitle(app) + " " + Math.round(sharePct) + "%", dp(5));
-                                body.addView(bar);
+                                View bar = Charts.proportionalBar(this, fullSlices, currentPalette.surfaceContainer,
+                                        appTitle(app) + " " + Math.round(sharePct) + "%", dp(6));
+                                appsCard.addView(bar);
                             }
                         }
                         if (filteredApps.size() > maxApps) {
@@ -3007,7 +3191,7 @@ public final class MainActivity extends AppCompatActivity {
         String statusText = Charts.formatBudgetStatus(usedVal, limitMb);
         label(parent, title + " - " + statusText, 16, ink, false);
         if (limitMb > 0 && used != null) {
-            int semColor = percent >= 100.0 ? 0xFFAD351C : percent >= 80.0 ? 0xFFB36B00 : 0xFF2B7A78;
+            int semColor = percent >= 100.0 ? currentPalette.error : percent >= 80.0 ? currentPalette.warning : currentPalette.ok;
             ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
             bar.setProgress((int) Math.min(100, percent));
             bar.setProgressTintList(android.content.res.ColorStateList.valueOf(semColor));
@@ -3046,7 +3230,21 @@ public final class MainActivity extends AppCompatActivity {
 
     private int chartColor(int index) {
         boolean dark = currentPalette != null ? currentPalette.dark : getResources().getConfiguration().isNightModeActive();
-        return Charts.semanticColor(index, dark);
+        int safeIndex = Math.floorMod(index, 6);
+        if (safeIndex == 0 && currentPalette != null) return currentPalette.accent;
+        int color = Charts.semanticColor(safeIndex, dark);
+        // Ensure secondary series stays clearly distinct when dynamic accent is near-teal.
+        if (safeIndex == 1 && currentPalette != null && colorDistance(currentPalette.accent, color) < 95) {
+            return Charts.semanticColor(2, dark);
+        }
+        return color;
+    }
+
+    private static double colorDistance(int a, int b) {
+        int dr = android.graphics.Color.red(a) - android.graphics.Color.red(b);
+        int dg = android.graphics.Color.green(a) - android.graphics.Color.green(b);
+        int db = android.graphics.Color.blue(a) - android.graphics.Color.blue(b);
+        return Math.sqrt(dr * dr + dg * dg + db * db);
     }
 
     private void addUsageChart(LinearLayout parent, java.util.List<Usage.DayReading> days) {
@@ -3292,14 +3490,32 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void settings() {
-        label(page, settingsCategory.isEmpty() ? getString(R.string.nav_settings) : categoryLabel(settingsCategory), 28, ink, true).setAccessibilityHeading(true);
-        gap(page, 18);
+        if (settingsCategory.isEmpty()) {
+            label(page, getString(R.string.nav_settings), 28, ink, true).setAccessibilityHeading(true);
+            gap(page, 14);
+        } else {
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            android.widget.ImageButton back = new android.widget.ImageButton(this);
+            back.setImageResource(R.drawable.ic_chevron);
+            back.setRotation(180f);
+            back.setImageTintList(android.content.res.ColorStateList.valueOf(ink));
+            back.setBackground(UiComponents.cardDrawable(this, currentPalette.surfaceContainer, hairline, 999f));
+            back.setContentDescription(getString(origins.isEmpty() || origins.get(origins.size()-1).getInt("tab") == 2 && origins.get(origins.size()-1).getString("category", "").isEmpty() ? R.string.polish_050 : R.string.ux_back));
+            back.setOnClickListener(v -> navigateBack());
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(44), dp(44));
+            blp.setMarginEnd(dp(12));
+            bar.addView(back, blp);
+            TextView heading = UiComponents.text(this, categoryLabel(settingsCategory), 22, ink, true);
+            heading.setAccessibilityHeading(true);
+            bar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
+            page.addView(bar);
+            gap(page, 14);
+        }
 
         var prefs = GuardService.settings(this);
         if (settingsCategory.isEmpty()) {
-            LinearLayout searchRow = new LinearLayout(this);
-            searchRow.setOrientation(LinearLayout.HORIZONTAL);
-            searchRow.setGravity(Gravity.CENTER_VERTICAL);
             EditText searchBox = new EditText(this);
             searchBox.setHint(R.string.settings_search_hint);
             searchBox.setText(settingsSearchQuery);
@@ -3307,21 +3523,19 @@ public final class MainActivity extends AppCompatActivity {
             searchBox.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
             searchBox.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                     | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            searchBox.setTextColor(ink);
-            searchBox.setHintTextColor(muted);
             searchBox.setSingleLine(true);
-            searchBox.setMinHeight(dp(48));
-            searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout searchRow = UiComponents.pillSearchContainer(this, searchBox, currentPalette);
             Button clearBtn = action(getString(R.string.polish_057), false, () -> {
                 settingsSearchQuery = "";
                 searchBox.setText("");
             });
             clearBtn.setVisibility(settingsSearchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+            clearBtn.setMinHeight(dp(40));
             LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(-2, -2);
-            clrLp.setMarginStart(dp(8));
+            clrLp.setMarginEnd(dp(4));
             searchRow.addView(clearBtn, clrLp);
             page.addView(searchRow);
-            gap(page, 6);
+            gap(page, 10);
             LinearLayout searchHost = column();
             page.addView(searchHost);
 
@@ -3336,6 +3550,8 @@ public final class MainActivity extends AppCompatActivity {
                     getString(R.string.ux_prefs_version, getPackageInfoVersion())
             };
             LinearLayout categories = column();
+            categories.setBackground(UiComponents.cardDrawable(this, surface, hairline, 18f));
+            categories.setPadding(dp(12), dp(6), dp(12), dp(6));
             page.addView(categories);
             LinearLayout first = column();
             LinearLayout second = column();
@@ -3403,8 +3619,6 @@ public final class MainActivity extends AppCompatActivity {
             });
             return;
         }
-        button(page, getString(origins.isEmpty() || origins.get(origins.size()-1).getInt("tab") == 2 && origins.get(origins.size()-1).getString("category", "").isEmpty() ? R.string.polish_050 : R.string.ux_back), false, this::navigateBack);
-        gap(page, 12);
         if (settingsCategory.equals(CATEGORY_NAMES[0])) {
         LinearLayout monitoringCard = card();
         settingsRow(monitoringCard, getString(R.string.ux_setting_status), GuardService.status, this::showDiagnostics);
@@ -3546,8 +3760,12 @@ public final class MainActivity extends AppCompatActivity {
                     .setTitle(getString(R.string.ux_setting_theme))
                     .setSingleChoiceItems(new String[]{getString(R.string.ux_setting_system), getString(R.string.ux_setting_light), getString(R.string.ux_setting_dark)}, themeMode, (d, which) -> {
                         prefs.edit().putInt(GuardPrefs.KEY_THEME_MODE, which).apply();
+                        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                                which == GuardPrefs.THEME_LIGHT ? androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                                        : which == GuardPrefs.THEME_DARK ? androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                                        : androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
                         d.dismiss();
-                        render();
+                        recreate();
                     })
                     .setNegativeButton(getString(R.string.polish_054), null)
                     .show();
@@ -4328,10 +4546,13 @@ public final class MainActivity extends AppCompatActivity {
         control.setMinHeight(dp(48));
         int[][] states = {{android.R.attr.state_checked}, {}};
         control.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{onAccent, muted}));
-        control.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{accent, hairline}));
+        control.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{accent, currentPalette.surfaceContainer}));
         control.setOnCheckedChangeListener((view, checked) -> {
             GuardService.settings(this).edit().putBoolean(key, checked).apply();
             if (GuardService.running) send(GuardService.REFRESH, 0);
+            if (GuardPrefs.KEY_DYNAMIC_COLOR.equals(key) || GuardPrefs.KEY_REDUCED_MOTION.equals(key)) {
+                recreate();
+            }
         });
         row.setOnClickListener(ignored -> control.toggle());
         LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(-2, -2);

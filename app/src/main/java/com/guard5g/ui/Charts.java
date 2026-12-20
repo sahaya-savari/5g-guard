@@ -41,22 +41,29 @@ public final class Charts {
                 float w = getWidth();
                 float h = getHeight();
                 float r = h / 2f;
+                float gap = slices.stream().filter(s -> s.value() > 0).count() > 1
+                        ? Math.max(2f, 2f * getResources().getDisplayMetrics().density) : 0f;
                 paint.setColor(trackColor);
                 rect.set(0, 0, w, h);
                 canvas.drawRoundRect(rect, r, r, paint);
 
                 long total = 0L;
-                for (Slice s : slices) if (s.value() > 0) total += s.value();
+                int count = 0;
+                for (Slice s : slices) if (s.value() > 0) { total += s.value(); count++; }
                 if (total <= 0L) return;
 
+                float usableW = Math.max(1f, w - gap * Math.max(0, count - 1));
                 float x = 0f;
+                int idx = 0;
                 for (Slice s : slices) {
                     if (s.value() <= 0) continue;
-                    float segW = (w * s.value()) / total;
+                    float segW = Math.max(r * 0.6f, (usableW * s.value()) / total);
+                    float right = (idx == count - 1) ? w : Math.min(w, x + segW);
                     paint.setColor(s.color());
-                    rect.set(x, 0, Math.min(w, x + segW), h);
-                    canvas.drawRect(rect, paint);
-                    x += segW;
+                    rect.set(x, 0, right, h);
+                    canvas.drawRoundRect(rect, r, r, paint);
+                    x = right + gap;
+                    idx++;
                 }
             }
         };
@@ -83,19 +90,23 @@ public final class Charts {
                 oval.set(left, top, left + size - 2 * pad, top + size - 2 * pad);
 
                 arcPaint.setStyle(Paint.Style.STROKE);
+                arcPaint.setStrokeCap(Paint.Cap.ROUND);
                 arcPaint.setStrokeWidth(stroke);
                 arcPaint.setColor(trackColor);
                 canvas.drawArc(oval, 0, 360, false, arcPaint);
 
                 long total = 0L;
-                for (Slice s : slices) if (s.value() > 0) total += s.value();
+                int sliceCount = 0;
+                for (Slice s : slices) if (s.value() > 0) { total += s.value(); sliceCount++; }
                 if (total > 0L) {
+                    float gapDeg = sliceCount > 1 ? 6f : 0f;
                     float startAngle = -90f;
                     for (Slice s : slices) {
                         if (s.value() <= 0) continue;
                         float sweep = (360f * s.value()) / total;
+                        float drawSweep = sliceCount > 1 ? Math.max(2f, sweep - gapDeg) : sweep;
                         arcPaint.setColor(s.color());
-                        canvas.drawArc(oval, startAngle, sweep, false, arcPaint);
+                        canvas.drawArc(oval, startAngle + (gapDeg / 2f), drawSweep, false, arcPaint);
                         startAngle += sweep;
                     }
                 }
@@ -129,6 +140,11 @@ public final class Charts {
 
     public static View sparkline(Context context, List<Double> values, int lineColor, int gridColor,
                                  String accessibilitySummary, int heightPx) {
+        return sparkline(context, values, lineColor, gridColor, accessibilitySummary, heightPx, 0.0);
+    }
+
+    public static View sparkline(Context context, List<Double> values, int lineColor, int gridColor,
+                                 String accessibilitySummary, int heightPx, double minScaleMax) {
         View view = new View(context) {
             private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -142,7 +158,7 @@ public final class Charts {
                 canvas.drawLine(0, h - 4f, w, h - 4f, gridPaint);
 
                 if (values == null || values.size() < 2) return;
-                double max = 0.0;
+                double max = Math.max(0.0, minScaleMax);
                 for (double v : values) if (v > max) max = v;
                 if (max <= 0.0) max = 1.0;
 
@@ -410,6 +426,15 @@ public final class Charts {
                                      long from, long until,
                                      boolean dark, int gapColor,
                                      String accessibilitySummary, int heightPx) {
+        return timelineStrip(context, intervals, from, until, dark, semanticColor(0, dark), gapColor,
+                accessibilitySummary, heightPx);
+    }
+
+    public static View timelineStrip(Context context,
+                                     List<ActivityData.Interval> intervals,
+                                     long from, long until,
+                                     boolean dark, int primaryColor, int gapColor,
+                                     String accessibilitySummary, int heightPx) {
         View view = new View(context) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final RectF rect = new RectF();
@@ -430,7 +455,7 @@ public final class Charts {
                     if (end <= start) continue;
                     int idx = ActivityData.CONNECTIONS.indexOf(iv.connection());
                     if (idx < 0) idx = 5;
-                    paint.setColor(semanticColor(idx, dark));
+                    paint.setColor(idx == 0 ? primaryColor : semanticColor(idx, dark));
                     float left = (float) ((start - from) * (double) w / window);
                     float right = (float) ((end - from) * (double) w / window);
 

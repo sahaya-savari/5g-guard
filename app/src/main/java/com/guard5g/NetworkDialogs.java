@@ -405,9 +405,9 @@ final class NetworkDialogs {
                     ulSlot.removeAllViews();
                     if (dlSamples.size() >= 2) {
                         dlSlot.addView(Charts.sparkline(activity, dlSamples, palette.accent, palette.hairline,
-                                activity.getString(R.string.ux_net_download), Math.round(44 * d)));
+                                activity.getString(R.string.ux_net_download), Math.round(44 * d), 0.5));
                         ulSlot.addView(Charts.sparkline(activity, ulSamples, Charts.semanticColor(1, palette.dark), palette.hairline,
-                                activity.getString(R.string.ux_net_upload), Math.round(44 * d)));
+                                activity.getString(R.string.ux_net_upload), Math.round(44 * d), 0.5));
                     }
                 }
                 prevRx[0] = rx;

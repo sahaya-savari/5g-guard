@@ -38,17 +38,11 @@ public final class HelpCenter {
         EditText search = new EditText(context);
         search.setHint(context.getString(R.string.ux_help_search));
         search.setText(queryHolder[0]);
-        search.setTextColor(palette.ink);
-        search.setHintTextColor(palette.muted);
-        search.setBackgroundTintList(ColorStateList.valueOf(palette.accent));
-        search.setMinimumHeight(minTouch);
         search.setSingleLine(true);
-        LinearLayout searchRow = new LinearLayout(context);
-        searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        searchRow.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout searchRow = UiComponents.pillSearchContainer(context, search, palette);
         android.widget.ImageButton clear = new android.widget.ImageButton(context);
         clear.setImageResource(android.R.drawable.ic_menu_close_clear_cancel);
-        clear.setImageTintList(ColorStateList.valueOf(palette.accent));
+        clear.setImageTintList(ColorStateList.valueOf(palette.muted));
         clear.setBackgroundColor(Color.TRANSPARENT);
         clear.setContentDescription(context.getString(R.string.action_clear_search));
         clear.setOnClickListener(v -> { search.setText(""); search.requestFocus(); });
@@ -89,8 +83,8 @@ public final class HelpCenter {
             }
             for (HelpTopicRegistry.Topic topic : filtered) {
                 LinearLayout card = UiComponents.column(context);
-
-                card.setPadding(dp8, dp8, dp8, dp8);
+                card.setBackground(UiComponents.cardDrawable(context, palette.surface, palette.hairline, 16f));
+                card.setPadding(dp16, dp12, dp16, dp12);
 
                 boolean expanded = expandedIds.contains(topic.id());
                 LinearLayout header = new LinearLayout(context);
@@ -189,12 +183,12 @@ public final class HelpCenter {
                 Button btn = tabBtns[i];
                 if (btn == null) continue;
                 btn.setSelected(active);
-                btn.setTextColor(active ? palette.onAccent : palette.ink);
+                btn.setTextColor(active ? palette.onPrimaryContainer : palette.ink);
                 btn.setTypeface(UiComponents.typeface(active, false));
                 GradientDrawable bg = new GradientDrawable();
-                bg.setColor(active ? palette.accent : palette.surface);
-                bg.setStroke(Math.round(1 * d), palette.hairline);
-                bg.setCornerRadius(Math.round(10 * d));
+                bg.setColor(active ? palette.primaryContainer : palette.surface);
+                bg.setStroke(Math.round(1 * d), active ? 0 : palette.hairline);
+                bg.setCornerRadius(999f * d);
                 btn.setBackground(bg);
             }
         };
@@ -204,12 +198,12 @@ public final class HelpCenter {
             Button btn = new Button(context);
             btn.setText(tabLabels[i]);
             btn.setAllCaps(false);
-            btn.setSingleLine(false);
+            btn.setSingleLine(true);
             btn.setMinimumWidth(minTouch);
             btn.setGravity(Gravity.CENTER);
-            btn.setMinimumHeight(minTouch);
+            btn.setMinimumHeight(Math.round(44 * d));
             btn.setTextSize(13);
-            btn.setPadding(dp8, dp8, dp8, dp8);
+            btn.setPadding(dp16, dp8, dp16, dp8);
             btn.setStateListAnimator(null);
             btn.setOnClickListener(v -> {
                 sectionHolder[0] = idx;
@@ -218,14 +212,16 @@ public final class HelpCenter {
                 updateTabButtons.run();
             });
             tabBtns[i] = btn;
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2, 1f);
-            if (i < tabLabels.length - 1) blp.setMarginEnd(Math.round(6 * d));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+            if (i < tabLabels.length - 1) blp.setMarginEnd(dp8);
             tabRow.addView(btn, blp);
         }
         updateTabButtons.run();
         android.widget.HorizontalScrollView tabs = new android.widget.HorizontalScrollView(context);
-        tabs.setFillViewport(true);
-        tabs.setScrollbarFadingEnabled(false);
+        tabs.setFillViewport(false);
+        tabs.setHorizontalScrollBarEnabled(false);
+        tabs.setHorizontalFadingEdgeEnabled(true);
+        tabs.setFadingEdgeLength(Math.round(20 * d));
         tabs.addView(tabRow);
         page.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
         tabs.post(() -> tabs.scrollTo(Math.max(0, tabBtns[sectionHolder[0]].getLeft() - dp8), 0));

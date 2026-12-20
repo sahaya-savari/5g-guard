@@ -28,6 +28,7 @@
     <string name="ux_observed">பதிவு %1$s · இடைவெளி %2$s</string>
     <string name="ux_other">பிற மொபைல் வலையமைப்பு</string>
     <string name="ux_hour_rate">பதிவான மணிநேரத்திற்கான 4G மாற்றங்கள்</string>
+    <string name="ux_hour_rate_tab">மாற்ற விகிதம்</string>
     <string name="ux_exposure">மணிவாரிப் பதிவு நேரம்</string>
     <string name="ux_hour_info">%1$02d:00 · %2$s பதிவு · 4G மாற்றங்கள்: %3$d</string>
     <string name="ux_export">செயல்பாட்டை CSV ஆக ஏற்றுமதி செய்</string>
@@ -92,7 +93,7 @@
     <string name="ux_usage_note">Android மதிப்பீடு தாமதமாகலாம் அல்லது பல சிம்களைச் சேர்க்கலாம். சேவை வழங்குநர் கணக்கு மாறலாம்.</string>
     <string name="ux_usage_off">பயன்பாட்டு அணுகல் இல்லை. கண்காணிப்பு தொடரலாம்.</string>
     <string name="ux_usage_why">பயன்பாட்டு அணுகல் ஏன்?</string>
-    <string name="ux_usage_search">செயலிகள் அல்லது தொகுப்புகளைத் தேடு</string>
+    <string name="ux_usage_search">செயலிகளைத் தேடு</string>
     <string name="ux_usage_partial">பகுதி · %1$s</string>
     <string name="ux_usage_split">மொபைல் %1$s · Wi-Fi %2$s</string>
     <string name="ux_usage_show">கணினிச் செயலிகளைக் காட்டு</string>

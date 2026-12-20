@@ -28,6 +28,7 @@
     <string name="ux_observed">दर्ज %1$s · अंतराल %2$s</string>
     <string name="ux_other">अन्य मोबाइल नेटवर्क</string>
     <string name="ux_hour_rate">प्रति दर्ज घंटे 4G पर बदलाव</string>
+    <string name="ux_hour_rate_tab">4G बदलाव दर</string>
     <string name="ux_exposure">हर घंटे दर्ज समय</string>
     <string name="ux_hour_info">%1$02d:00 · %2$s निगरानी · 4G पर बदलाव: %3$d</string>
     <string name="ux_export">गतिविधि CSV निर्यात करें</string>
@@ -92,7 +93,7 @@
     <string name="ux_usage_note">Android के अनुमान देर से आ सकते हैं या कई सिम जोड़ सकते हैं। ऑपरेटर के आँकड़े अलग हो सकते हैं।</string>
     <string name="ux_usage_off">उपयोग का ऐक्सेस बंद है। निगरानी अभी भी उपलब्ध है।</string>
     <string name="ux_usage_why">उपयोग का ऐक्सेस क्यों?</string>
-    <string name="ux_usage_search">ऐप या पैकेज खोजें</string>
+    <string name="ux_usage_search">ऐप खोजें</string>
     <string name="ux_usage_partial">आंशिक · %1$s</string>
     <string name="ux_usage_split">मोबाइल %1$s · वाई-फ़ाई %2$s</string>
     <string name="ux_usage_show">सिस्टम ऐप दिखाएँ</string>

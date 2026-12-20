@@ -93,6 +93,7 @@ public final class ThemePalette {
                 primaryContainer = themed.getColor(android.R.color.system_accent1_100);
                 onPrimaryContainer = themed.getColor(android.R.color.system_accent1_900);
             }
+            hairline = Color.argb(dark ? 0x26 : 0x1A, Color.red(ink), Color.green(ink), Color.blue(ink));
         }
         return new ThemePalette(dark, paper, surface, surfaceContainer, ink, muted, accent, onAccent,
                 primaryContainer, onPrimaryContainer, hairline, ok, warning, error, errorContainer);
