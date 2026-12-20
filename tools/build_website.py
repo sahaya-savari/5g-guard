@@ -1,6 +1,7 @@
 """Validate and stage only the static 5G Guard website files."""
 
 from html.parser import HTMLParser
+from html import unescape
 from pathlib import Path
 from shutil import copyfile
 from urllib.parse import unquote, urljoin, urlsplit
@@ -31,7 +32,7 @@ SCREENSHOTS = {
     "assets/screenshots/speed-test.webp",
     "assets/screenshots/settings-dark.webp",
 }
-FILES = {*PAGES, *SCREENSHOTS, "styles.css", "clean-url.js", "sitemap.xml", "robots.txt", "404.html",
+FILES = {*PAGES, *SCREENSHOTS, "styles.css", "clean-url.js", "site.js", "sitemap.xml", "robots.txt", "404.html",
          "privacy.html", "terms.html", "assets/app-icon.png", "assets/social-preview.png", "assets/mit-license.txt"}
 
 
@@ -42,6 +43,15 @@ class Page(HTMLParser):
         self.references = []
         self.canonicals = []
         self.descriptions = []
+        self.csps = []
+        self.apple_icons = []
+        self.inline_scripts = 0
+        self.nav_links = []
+        self.footer_links = []
+        self._in_nav = False
+        self._in_footer_group = False
+        self._in_script = False
+        self._script_is_exec = False
         self.feed(source)
 
     def handle_starttag(self, tag, attributes):
@@ -52,9 +62,50 @@ class Page(HTMLParser):
             self.ids.add(element_id)
         if tag == "link" and attrs.get("rel") == "canonical":
             self.canonicals.append(attrs.get("href"))
+        if tag == "link" and attrs.get("rel") == "apple-touch-icon":
+            self.apple_icons.append(attrs.get("href"))
         if tag == "meta" and attrs.get("name") == "description":
             self.descriptions.append(attrs.get("content"))
+        if tag == "meta" and (attrs.get("http-equiv") or "").lower() == "content-security-policy":
+            self.csps.append(attrs.get("content"))
+        if tag == "nav":
+            cls = attrs.get("class", "").split()
+            if "primary-nav" in cls:
+                self._in_nav = True
+            elif "footer-group" in cls:
+                self._in_footer_group = True
+        if tag == "a" and attrs.get("href"):
+            if self._in_nav:
+                self.nav_links.append(attrs["href"])
+            elif self._in_footer_group:
+                self.footer_links.append(attrs["href"])
+        if tag == "script":
+            self._in_script = True
+            script_type = (attrs.get("type") or "").lower()
+            self._script_is_exec = (not attrs.get("src")) and script_type in ("", "text/javascript", "application/javascript", "module")
         self.references.extend(attrs[k] for k in ("href", "src") if attrs.get(k))
+
+    def handle_data(self, data):
+        if self._in_script and self._script_is_exec and data.strip():
+            self.inline_scripts += 1
+
+    def handle_endtag(self, tag):
+        if tag == "nav":
+            self._in_nav = False
+            self._in_footer_group = False
+        if tag == "script":
+            self._in_script = False
+            self._script_is_exec = False
+
+
+def normalize_link(page_name, href):
+    if urlsplit(href).scheme or href.startswith("//"):
+        return href
+    resolved = urlsplit(urljoin("https://local.test/" + page_name, href))
+    path = unquote(resolved.path.lstrip("/"))
+    if path in ("", "index.html"):
+        return "./"
+    return path.rstrip("/")
 
 
 def validate():
@@ -66,11 +117,29 @@ def validate():
     pages = {name: Page((SOURCE / name).read_text(encoding="utf-8")) for name in PAGES}
     expected_urls = {BASE + route for route in PAGES.values()}
     descriptions = set()
+    ref_nav = None
+    ref_footer = None
     for name, page in pages.items():
         if page.canonicals != [BASE + PAGES[name]]:
             raise ValueError(f"Incorrect canonical URL: {name}")
         if len(page.descriptions) != 1 or not page.descriptions[0] or page.descriptions[0] in descriptions:
             raise ValueError(f"Missing or duplicate description: {name}")
+        if len(page.csps) != 1 or not page.csps[0]:
+            raise ValueError(f"Missing Content-Security-Policy meta tag: {name}")
+        if len(page.apple_icons) != 1 or not page.apple_icons[0]:
+            raise ValueError(f"Missing apple-touch-icon link: {name}")
+        if page.inline_scripts:
+            raise ValueError(f"Unexpected inline executable script block: {name}")
+        norm_nav = [normalize_link(name, h) for h in page.nav_links]
+        norm_footer = [normalize_link(name, h) for h in page.footer_links]
+        if ref_nav is None:
+            ref_nav = norm_nav
+            ref_footer = norm_footer
+        else:
+            if norm_nav != ref_nav:
+                raise ValueError(f"Header primary-nav mismatch on {name}: {norm_nav} != {ref_nav}")
+            if norm_footer != ref_footer:
+                raise ValueError(f"Footer links mismatch on {name}: {norm_footer} != {ref_footer}")
         descriptions.add(page.descriptions[0])
         for reference in page.references:
             if urlsplit(reference).scheme or reference.startswith("//"):
@@ -89,6 +158,20 @@ def validate():
     sitemap = ET.parse(SOURCE / "sitemap.xml").getroot()
     if {node.text for node in sitemap.findall(".//{*}loc")} != expected_urls:
         raise ValueError("Sitemap URLs do not match the page canonicals")
+
+    faq_html = (SOURCE / "faq/index.html").read_text(encoding="utf-8")
+    faq_ld_match = re.search(r'<script type="application/ld\+json">(.*?)</script>', faq_html, re.S)
+    if not faq_ld_match:
+        raise ValueError("faq/index.html missing FAQPage JSON-LD structured data")
+    faq_ld = json.loads(faq_ld_match.group(1))
+    if faq_ld.get("@type") != "FAQPage":
+        raise ValueError("faq/index.html JSON-LD @type must be FAQPage")
+    strip_html = lambda s: unescape(re.sub(r"<[^>]+>", "", s)).strip()
+    html_faqs = [(strip_html(q), strip_html(a))
+                 for q, a in re.findall(r"<details><summary>(.*?)</summary><p>(.*?)</p></details>", faq_html, re.S)]
+    ld_faqs = [(item["name"], item["acceptedAnswer"]["text"]) for item in faq_ld.get("mainEntity", [])]
+    if ld_faqs != html_faqs:
+        raise ValueError(f"faq/index.html FAQPage JSON-LD does not match visible FAQ items ({len(ld_faqs)} vs {len(html_faqs)})")
 
     meta_file = ROOT / "release-metadata.json"
     if not meta_file.is_file():
@@ -158,6 +241,17 @@ def validate():
     not_found = (SOURCE / "404.html").read_text(encoding="utf-8")
     if f'<base href="{BASE}">' not in not_found:
         raise ValueError("404.html must include project-root <base> tag for nested GitHub Pages paths")
+    nf_page = Page(not_found)
+    if len(nf_page.csps) != 1 or not nf_page.csps[0]:
+        raise ValueError("Missing Content-Security-Policy meta tag: 404.html")
+    if len(nf_page.apple_icons) != 1 or not nf_page.apple_icons[0]:
+        raise ValueError("Missing apple-touch-icon link: 404.html")
+    if nf_page.inline_scripts:
+        raise ValueError("Unexpected inline executable script block: 404.html")
+    if [normalize_link("404.html", h) for h in nf_page.nav_links] != ref_nav:
+        raise ValueError("Header primary-nav mismatch on 404.html")
+    if [normalize_link("404.html", h) for h in nf_page.footer_links] != ref_footer:
+        raise ValueError("Footer links mismatch on 404.html")
     robots = (SOURCE / "robots.txt").read_text(encoding="utf-8")
     if f"Sitemap: {BASE}sitemap.xml" not in robots:
         raise ValueError("robots.txt missing expected Sitemap directive")

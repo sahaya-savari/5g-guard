@@ -1,0 +1,23 @@
+name: 5G Guard website verify
+
+on:
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'tools/build_website.py'
+      - 'tools/verify_website.py'
+      - 'release-metadata.json'
+      - '.github/workflows/website-verify.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Verify static website build, CSP, responsive layouts, and interactions
+        run: python3 tools/verify_website.py --local-only

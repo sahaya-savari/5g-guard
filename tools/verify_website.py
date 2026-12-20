@@ -209,6 +209,7 @@ def main():
             cdp = CDPClient(ws_url)
             cdp.call("Page.enable")
             cdp.call("Runtime.enable")
+            cdp.call("Log.enable")
 
             def navigate(route):
                 expected = route.rstrip("/") or "/"
@@ -285,6 +286,117 @@ def main():
             assert msg in ("SHA-256 copied to clipboard.", "APK SHA-256 copied to clipboard.",
                            "Select and copy the SHA-256 text above."), msg
             print(f"COPY_SHA256_INTERACTION: {msg}")
+
+            # Verify cert & command copy buttons have accurate data-copy-label attributes
+            copy_labels = evaluate("Array.from(document.querySelectorAll('[data-copy-target]'), b => [b.dataset.copyTarget, b.dataset.copyLabel || ''])")
+            assert len(copy_labels) >= 5, f"Expected >=5 copy buttons, got {copy_labels}"
+            assert all(label for _, label in copy_labels), f"Missing data-copy-label on copy buttons: {copy_labels}"
+            print(f"COPY_BUTTON_LABELS: OK ({len(copy_labels)} buttons)")
+
+            # Grant clipboard permissions and verify positive copy path for all buttons
+            try:
+                cdp.call("Page.bringToFront")
+                cdp.call("Browser.grantPermissions", {
+                    "origin": f"http://127.0.0.1:{port}",
+                    "permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"],
+                })
+                evaluate("document.querySelector('.verify-cmd').open = true")
+                for target_id, label in copy_labels:
+                    res = cdp.call("Runtime.evaluate", {
+                        "expression": f"document.querySelector('[data-copy-target=\"{target_id}\"]').click()",
+                        "userGesture": True,
+                        "returnByValue": True,
+                    })
+                    assert "exceptionDetails" not in res, res
+                    deadline = time.monotonic() + 3
+                    copied_msg = ""
+                    while time.monotonic() < deadline:
+                        copied_msg = evaluate("document.getElementById('copy-status').textContent")
+                        if copied_msg == f"{label} copied to clipboard.":
+                            break
+                        time.sleep(0.05)
+                    assert copied_msg == f"{label} copied to clipboard.", f"Copy failed for {target_id}: {copied_msg!r}"
+                    assert evaluate(f"document.querySelector('[data-copy-target=\"{target_id}\"]').dataset.copied") == "true"
+                    expected_text = evaluate(f"document.getElementById('{target_id}').textContent").strip()
+                    clip_text = cdp.call("Runtime.evaluate", {
+                        "expression": "navigator.clipboard.readText()",
+                        "userGesture": True,
+                        "awaitPromise": True,
+                        "returnByValue": True,
+                    })["result"].get("value")
+                    assert clip_text == expected_text, f"Clipboard mismatch for {target_id}: {clip_text!r} != {expected_text!r}"
+                print(f"COPY_CLIPBOARD_WRITE_SUCCESS: OK ({len(copy_labels)}/{len(copy_labels)} verified)")
+            except RuntimeError as err:
+                print(f"COPY_CLIPBOARD_WRITE_SUCCESS: SKIPPED ({err})")
+
+            # Homepage lightbox open + ArrowLeft wrap-around + ArrowRight + close
+            navigate("/")
+            evaluate("document.querySelector('.shot-trigger').click()")
+            assert evaluate("document.getElementById('shot-lightbox').open") is True
+            assert evaluate("document.getElementById('lightbox-count').textContent") == "1 / 6"
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "ArrowLeft", "code": "ArrowLeft", "windowsVirtualKeyCode": 37})
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "ArrowLeft", "code": "ArrowLeft", "windowsVirtualKeyCode": 37})
+            assert evaluate("document.getElementById('lightbox-count').textContent") == "6 / 6"
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "ArrowRight", "code": "ArrowRight", "windowsVirtualKeyCode": 39})
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "ArrowRight", "code": "ArrowRight", "windowsVirtualKeyCode": 39})
+            assert evaluate("document.getElementById('lightbox-count').textContent") == "1 / 6"
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "ArrowRight", "code": "ArrowRight", "windowsVirtualKeyCode": 39})
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "ArrowRight", "code": "ArrowRight", "windowsVirtualKeyCode": 39})
+            assert evaluate("document.getElementById('lightbox-count').textContent") == "2 / 6"
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "ArrowLeft", "code": "ArrowLeft", "windowsVirtualKeyCode": 37})
+            cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "ArrowLeft", "code": "ArrowLeft", "windowsVirtualKeyCode": 37})
+            assert evaluate("document.getElementById('lightbox-count').textContent") == "1 / 6"
+            evaluate("document.getElementById('lightbox-close').click()")
+            assert evaluate("document.getElementById('shot-lightbox').open") is False
+            print("LIGHTBOX_KEYBOARD_NAV: OK (incl. wrap-around)")
+
+            # Features category filter pills + aria-pressed
+            navigate("/features/")
+            total_cards = evaluate("document.querySelectorAll('.feature-card').length")
+            assert total_cards == 15, f"Expected 15 feature cards, got {total_cards}"
+            evaluate("document.querySelector('.filter-pill[data-filter=\"data\"]').click()")
+            shown_data = evaluate("document.querySelectorAll('.feature-card:not([hidden])').length")
+            assert 0 < shown_data < total_cards, f"Unexpected filtered count: {shown_data}"
+            assert evaluate("document.querySelector('.filter-pill[data-filter=\"data\"]').getAttribute('aria-pressed')") == "true"
+            assert evaluate("document.querySelector('.filter-pill[data-filter=\"all\"]').getAttribute('aria-pressed')") == "false"
+            evaluate("document.querySelector('.filter-pill[data-filter=\"all\"]').click()")
+            assert evaluate("document.querySelectorAll('.feature-card:not([hidden])').length") == total_cards
+            assert evaluate("document.querySelector('.filter-pill[data-filter=\"all\"]').getAttribute('aria-pressed')") == "true"
+            print(f"FEATURE_FILTERS: OK (data={shown_data}, all={total_cards}, aria-pressed verified)")
+
+            # FAQ live search + zero-match empty state + state restoration on clear + Expand/Collapse all
+            navigate("/faq/")
+            faq_total = evaluate("document.querySelectorAll('.faq-list details').length")
+            assert faq_total == 17, f"Expected 17 FAQ items, got {faq_total}"
+            evaluate("document.querySelectorAll('.faq-list details')[0].open = true")
+            evaluate("const faqInput = document.getElementById('faq-search'); faqInput.value = 'backup'; faqInput.dispatchEvent(new Event('input'));")
+            shown_faq = evaluate("document.querySelectorAll('.faq-list details:not([hidden])').length")
+            assert 0 < shown_faq < faq_total, f"Unexpected FAQ search count: {shown_faq}"
+            evaluate("const faqInput2 = document.getElementById('faq-search'); faqInput2.value = 'zzzznotfoundxyz'; faqInput2.dispatchEvent(new Event('input'));")
+            assert evaluate("document.getElementById('faq-empty').hidden") is False
+            assert evaluate("document.getElementById('faq-toggle-all').disabled") is True
+            assert evaluate("document.getElementById('faq-count').textContent") == f"Showing 0 of {faq_total} questions"
+            evaluate("document.getElementById('faq-clear').click()")
+            assert evaluate("document.getElementById('faq-empty').hidden") is True
+            assert evaluate("document.getElementById('faq-toggle-all').disabled") is False
+            assert evaluate("document.querySelectorAll('.faq-list details:not([hidden])').length") == faq_total
+            open_after_clear = evaluate("Array.from(document.querySelectorAll('.faq-list details'), d => d.open)")
+            assert open_after_clear[0] is True and not any(open_after_clear[1:]), f"FAQ state not restored on clear: {open_after_clear}"
+            evaluate("document.getElementById('faq-toggle-all').click()")
+            assert evaluate("Array.from(document.querySelectorAll('.faq-list details')).every(d => d.open)") is True
+            assert evaluate("document.getElementById('faq-toggle-all').textContent") == "Collapse all"
+            evaluate("document.getElementById('faq-toggle-all').click()")
+            assert evaluate("Array.from(document.querySelectorAll('.faq-list details')).every(d => !d.open)") is True
+            print(f"FAQ_SEARCH_AND_RESTORE: OK (search={shown_faq}/{faq_total}, empty+restore verified)")
+
+            # Check CSP / security log violations
+            csp_logs = [
+                e for e in cdp.events
+                if e.get("method") == "Log.entryAdded"
+                and e.get("params", {}).get("entry", {}).get("source") == "security"
+            ]
+            assert not csp_logs, f"CSP/security violations: {csp_logs}"
+            print("CSP_SECURITY_VIOLATIONS: 0")
 
             js_errors = [
                 e for e in cdp.events

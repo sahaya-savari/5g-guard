@@ -34,3 +34,8 @@ docs/architecture/
 docs/design/
 docs/release/
 docs/security/
+
+.agents/
+.codex/
+.gemini/
+.impeccable/

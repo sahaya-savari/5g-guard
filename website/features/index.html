@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3eee4">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';">
   <meta name="description" content="Explore all 5G Guard features: 5G/4G monitoring, stability analytics, app-wise data usage, budgets, speed tests, backups, widgets, and privacy.">
   <title>Features - 5G Guard</title>
   <link rel="canonical" href="https://sahaya-savari.github.io/5g-guard/features/">
@@ -16,9 +18,14 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="5G Guard - Know when 5G drops">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Features - 5G Guard">
+  <meta name="twitter:description" content="5G/4G fallback monitoring, stability analytics, app-wise usage, budgets, diagnostics, and local backups on Android 12+.">
+  <meta name="twitter:image" content="https://sahaya-savari.github.io/5g-guard/assets/social-preview.png">
   <link rel="icon" href="../assets/app-icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/app-icon.png">
   <link rel="stylesheet" href="../styles.css">
   <script src="../clean-url.js" defer></script>
+  <script src="../site.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -40,78 +47,87 @@
       <h1 id="features-title">Designed for dependable 5G monitoring.</h1>
       <p class="section-lead">Every feature supports local visibility into your cellular connection without ads, accounts, VPN tunneling, or automatic background speed tests. Capabilities clearly distinguish Android-reported state, estimates, and user-initiated actions.</p>
 
+      <div class="tool-row" aria-label="Filter features by category">
+        <div class="filter-pills" role="group" aria-label="Feature categories">
+          <button type="button" class="filter-pill" data-filter="all" aria-pressed="true">All (15)</button>
+          <button type="button" class="filter-pill" data-filter="monitoring" aria-pressed="false">Monitoring &amp; Alerts</button>
+          <button type="button" class="filter-pill" data-filter="data" aria-pressed="false">Data &amp; Speed</button>
+          <button type="button" class="filter-pill" data-filter="privacy" aria-pressed="false">Tools &amp; Privacy</button>
+        </div>
+      </div>
+
       <div class="feature-grid">
-        <article class="feature-card">
+        <article class="feature-card" data-category="monitoring">
           <h2>5G and 4G monitoring</h2>
           <p>Tracks Android-reported <code>5G SA</code>, <code>5G NSA</code>, <code>LTE</code>, and offline transitions via a foreground service (<code>GuardService</code>) with configurable fallback and recovery delays.</p>
           <span class="feature-tag">Android-reported</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="monitoring">
           <h2>Monitoring health and diagnostics</h2>
           <p>Centralized 12-state health indicator detects missing permissions, disabled notification channels, battery restrictions, or stale callbacks with shortcuts to Android Settings.</p>
           <span class="feature-tag">Local diagnostics</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="monitoring">
           <h2>Alerts and notification preferences</h2>
           <p>Sensitive, Balanced, Minimal, and Custom profiles, quiet hours, snooze, call-state suppression, and opt-in 30 s outage, roaming, and weekly summary alerts.</p>
           <span class="feature-tag">User-configured</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="monitoring">
           <h2>Network stability analytics</h2>
           <p>Observed 5G share, connection distribution charts, fallback frequency and duration, longest stable 5G session, per-SIM comparisons, coverage gaps, and fallback heatmaps.</p>
           <span class="feature-tag">Observed history</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="monitoring">
           <h2>Incident history</h2>
           <p>Expandable grouped fallback and recovery timelines with date and SIM filters, Stay on 4G status markers, and RFC 4180 CSV export.</p>
           <span class="feature-tag">On-device SQLite</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="data">
           <h2>Application data usage</h2>
           <p>Optional Android Usage Access queries <code>NetworkStatsManager</code> for combined, mobile, and Wi-Fi rankings, search, sorting, and foreground/background splits where supported.</p>
           <span class="feature-tag">Android estimate</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="data">
           <h2>Budget reminders</h2>
           <p>Daily and billing-cycle mobile data budgets plus individual app budgets with 80% warning and 100% exceeded notifications. Does not block traffic.</p>
           <span class="feature-tag">Local reminders</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="monitoring">
           <h2>Signal quality &amp; history</h2>
           <p>Foreground dialogs and bounded SQLite signal history separate <code>NR-SS</code>, <code>NR-CSI</code>, and <code>LTE</code> readings across <code>RSRP</code>, <code>RSRQ</code>, and <code>SINR</code> with gap-split charts and CSV export.</p>
           <span class="feature-tag">Device-dependent</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="data">
           <h2>Mobile plan &amp; forecasting</h2>
           <p>Optional local plan assistant tracks daily/cycle allowance, validity days, fallback share estimates, and trend forecasts using Android device counters.</p>
           <span class="feature-tag">Local estimates</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="data">
           <h2>Speed tests</h2>
           <p>On-demand LibreSpeed-compatible HTTPS testing with Data saver (20 MB), Balanced (100 MB), and Full test (300 MB) payload caps, transport filters, test notes, side-by-side comparison, and cancellation.</p>
           <span class="feature-tag">User-initiated</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="privacy">
           <h2>Network-mode guidance</h2>
           <p>Opens Android SIM settings and provides an honest manual Safe 5G Only guide with warnings about call/SMS impact and restoring automatic mode.</p>
           <span class="feature-tag">Manual only</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="privacy">
           <h2>Backup, export &amp; offline Help</h2>
           <p>Versioned schema v3 backup and restore (<code>5GGUARD-BACKUP-V1</code> Base64-escaped records, full or Settings-only export, 8 MiB limit) with pre-commit validation, durable rollback recovery, searchable Settings, and an offline Help Center in English, Tamil, and Hindi.</p>
           <span class="feature-tag">Local file picker</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="privacy">
           <h2>Widgets and Quick Settings</h2>
           <p>Pin-ready home-screen widget and Quick Settings tile to inspect current monitoring status or toggle monitoring without opening the full app.</p>
           <span class="feature-tag">Android 12+</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="privacy">
           <h2>Themes and accessibility</h2>
           <p>Light, Dark, and System themes with optional Dynamic Color, readable Roboto weights, adaptive 200% font-scale layouts, and landscape support.</p>
           <span class="feature-tag">Material 3</span>
         </article>
-        <article class="feature-card">
+        <article class="feature-card" data-category="privacy">
           <h2>Privacy and localization</h2>
           <p>Zero ads, accounts, or analytics SDKs. English, Tamil (<code>ta</code>), and Hindi (<code>hi</code>) translations cover core UI and safety warnings; some diagnostic labels remain English.</p>
           <span class="feature-tag">Privacy-first</span>
@@ -138,7 +154,7 @@
         <nav class="footer-group" aria-label="Project"><h2>Project</h2><a href="https://github.com/sahaya-savari/5g-guard">GitHub <span aria-hidden="true">&#8599;</span></a><a href="https://gitlab.com/sahaya-savari/5g-guard">GitLab <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/sahaya-savari/5g-guard/blob/main/CONTRIBUTING.md">Contribution guide <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/sahaya-savari/5g-guard/blob/main/SECURITY.md">Security reporting <span aria-hidden="true">&#8599;</span></a><a href="../project">Support &amp; sponsors</a></nav>
         <nav class="footer-group" aria-label="About and legal"><h2>About &amp; legal</h2><a href="../privacy">Privacy Policy</a><a href="../terms">Terms and Conditions</a><a href="../license">MIT License</a></nav>
       </div>
-      <div class="footer-bottom"><p>&copy; 2026 Maintainer: <a href="https://github.com/sahaya-savari">Sahaya Savari F</a></p><p class="footer-status"><span aria-hidden="true"></span>No ads - No tracking</p></div>
+      <div class="footer-bottom"><p>&copy; 2026 Maintainer: <a href="https://github.com/sahaya-savari">Sahaya Savari F</a></p><p class="footer-status"><span aria-hidden="true"></span>No ads &middot; No tracking</p></div>
     </div>
   </footer>
 </body>

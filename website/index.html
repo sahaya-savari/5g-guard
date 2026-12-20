@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f3eee4">
-  <meta name="description" content="5G Guard is a free, open-source Android 12+ network monitor with 5G-to-4G fallback alerts, stability analytics, app-wise data usage, speed tests, and local history.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';">
+  <meta name="description" content="Free, open-source Android 12+ network monitor for 5G-to-4G fallback alerts, stability analytics, app-wise data usage, speed tests, and local history.">
   <title>5G Guard - Know when 5G drops</title>
   <link rel="canonical" href="https://sahaya-savari.github.io/5g-guard/">
   <meta property="og:type" content="website">
@@ -47,7 +48,9 @@
   }
   </script>
   <link rel="icon" href="assets/app-icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="stylesheet" href="styles.css">
+  <script src="site.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -242,9 +245,24 @@
       </div>
       <div class="footer-bottom">
         <p>&copy; 2026 Maintainer: <a href="https://github.com/sahaya-savari">Sahaya Savari F</a></p>
-        <p class="footer-status"><span aria-hidden="true"></span>No ads - No tracking</p>
+        <p class="footer-status"><span aria-hidden="true"></span>No ads &middot; No tracking</p>
       </div>
     </div>
   </footer>
+  <dialog class="shot-lightbox" id="shot-lightbox" aria-labelledby="lightbox-title">
+    <div class="lightbox-head">
+      <div>
+        <h3 id="lightbox-title"></h3>
+        <p id="lightbox-desc"></p>
+      </div>
+      <button type="button" class="copy-btn" id="lightbox-close" aria-label="Close preview">Close</button>
+    </div>
+    <div id="lightbox-stage"></div>
+    <div class="lightbox-nav">
+      <button type="button" class="copy-btn" id="lightbox-prev">Previous</button>
+      <span class="search-meta" id="lightbox-count"></span>
+      <button type="button" class="copy-btn" id="lightbox-next">Next</button>
+    </div>
+  </dialog>
 </body>
 </html>
