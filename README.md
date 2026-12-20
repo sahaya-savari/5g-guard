@@ -11,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Minimum Android](https://img.shields.io/badge/Android-12%2B%20(API%2031)-3ddc84.svg)](https://github.com/sahaya-savari/5g-guard/releases)
 
-[Website](https://sahaya-savari.github.io/5g-guard/) · [Releases (v1.0.1 preparing)](https://github.com/sahaya-savari/5g-guard/releases) · [GitHub](https://github.com/sahaya-savari/5g-guard) · [GitLab Mirror](https://gitlab.com/sahaya-savari/5g-guard)
+[Website](https://sahaya-savari.github.io/5g-guard/) · [Release v1.0.1](https://github.com/sahaya-savari/5g-guard/releases/tag/v1.0.1) · [GitHub](https://github.com/sahaya-savari/5g-guard) · [GitLab Mirror](https://gitlab.com/sahaya-savari/5g-guard)
 
 </div>
 
@@ -27,14 +27,15 @@
 
 ## Download
 
-Target next release: **5G Guard v1.0.1 (`versionCode 14`)** (release candidate in local & emulator verification; prior GitHub releases and tags were removed at maintainer request for a clean reset starting at `1.0.1`). Signed binary publication is held until physical-device verification completes.
+**5G Guard v1.0.1** (Android version code 14) was released on 20 December 2026. If you use v2.0.1, download the APK manually and install it over your existing copy. Android uses the higher version code for this update. Keep your current installation to preserve history.
 
 | Artifact | Purpose | Link | Verification |
 | --- | --- | --- | --- |
-| **Signed APK (`5g-guard.apk`)** | Direct installation and compatible upgrades on Android 12+ | [GitHub Releases](https://github.com/sahaya-savari/5g-guard/releases) | Published with `SHA256SUMS.txt` on `v1.0.1` release |
-| **Signed AAB (`5g-guard.aab`)** | Store distribution bundle format | [GitHub Releases](https://github.com/sahaya-savari/5g-guard/releases) | Published with `SHA256SUMS.txt` on `v1.0.1` release |
+| **Signed APK (`5g-guard.apk`)** | Direct installation and compatible upgrades on Android 12+ | [Download APK](https://github.com/sahaya-savari/5g-guard/releases/download/v1.0.1/5g-guard.apk) | `bc0162b1680601c1120e0d80bcfbc815eef3e7a3d8c0edef017d9c7ac082e886` |
+| **Signed AAB (`5g-guard.aab`)** | Store distribution bundle format | [Download AAB](https://github.com/sahaya-savari/5g-guard/releases/download/v1.0.1/5g-guard.aab) | `51e6b5a50dbfd455c1430633f0f9b9fea0579b127bf1b76e67e948d4027d11c5` |
 | **Signing Certificate** | Expected release signer (`CN=5G Guard Release`) | [Website Download Guide](https://sahaya-savari.github.io/5g-guard/download/) | `02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae` |
 
+- [Download SHA256SUMS.txt](https://github.com/sahaya-savari/5g-guard/releases/download/v1.0.1/SHA256SUMS.txt)
 - **Official Website & Install Guide:** [sahaya-savari.github.io/5g-guard/download/](https://sahaya-savari.github.io/5g-guard/download/)
 - **GitLab Source Mirror:** [gitlab.com/sahaya-savari/5g-guard](https://gitlab.com/sahaya-savari/5g-guard)
 
@@ -135,7 +136,7 @@ See [docs/NATIVE_ANDROID.md](docs/NATIVE_ANDROID.md) for SDK environment variabl
 | [`docs/`](docs/) | Architecture, security audits, release checklists, and verification evidence |
 | [`tools/`](tools/) | Website validator, asset generator, and source-export security gate |
 | [`assets/`](assets/) | Source icon artwork and brand assets |
-| [`release-metadata.json`](release-metadata.json) | Single source of truth for `v1.0.1` release candidate / publication metadata and checksums |
+| [`release-metadata.json`](release-metadata.json) | Single source of truth for `v1.0.1` release metadata and checksums |
 
 ### Contributing, Security & License
 

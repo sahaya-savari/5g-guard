@@ -10,7 +10,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="5G Guard">
   <meta property="og:title" content="Download 5G Guard v1.0.1 for Android">
-  <meta property="og:description" content="Release candidate status, signing certificate fingerprint, and install instructions for Android 12 or later.">
+  <meta property="og:description" content="Signed APK and checksums, signing certificate fingerprint, and install instructions for Android 12 or later.">
   <meta property="og:url" content="https://sahaya-savari.github.io/5g-guard/download/">
   <meta property="og:image" content="https://sahaya-savari.github.io/5g-guard/assets/social-preview.png">
   <meta property="og:image:width" content="1200">
@@ -37,9 +37,9 @@
 
   <main id="main-content" class="shell download-page">
     <section class="download-intro" aria-labelledby="download-title">
-      <p class="eyebrow">RELEASE CANDIDATE</p>
+      <p class="eyebrow">ANDROID DOWNLOAD</p>
       <h1 id="download-title">Download 5G Guard.</h1>
-      <p class="intro">Download only from the official GitHub Releases page after publication, or build directly from source, and verify the SHA-256 checksum and signing certificate fingerprint before installing.</p>
+      <p class="intro">Choose the APK for your Android phone. The AAB is for app store distribution.</p>
     </section>
 
     <section class="download-card" aria-labelledby="android-title">
@@ -47,31 +47,33 @@
       <div>
         <h2 id="android-title">5G Guard v1.0.1 for Android</h2>
         <p>Package <code>com.guard5g</code> - Android 12+ (API 31) - Free &amp; MIT licensed</p>
-        <p class="release-status"><strong>v1.0.1 (versionCode 14) release candidate in local verification.</strong> Previous releases were removed for a clean reset. Signed binary publication on GitHub Releases is held pending final hardware acceptance.</p>
+        <p class="release-status"><strong>Updating from v2.0.1?</strong> The version name has changed, but the Android version code increased from 12 to 14. Download the APK here and install it over your existing app. Keep your current installation to preserve local history.</p>
 
         <dl class="spec-grid">
           <div class="spec-item"><dt>Version</dt><dd>1.0.1 (versionCode 14)</dd></div>
-          <div class="spec-item"><dt>Status</dt><dd>Preparing Release Candidate</dd></div>
-          <div class="spec-item"><dt>APK Size</dt><dd>Pending signed release verification</dd></div>
+          <div class="spec-item"><dt>Status</dt><dd>Released 20 December 2026</dd></div>
+          <div class="spec-item"><dt>APK Size</dt><dd>11.24 MB (11,239,756 bytes)</dd></div>
           <div class="spec-item"><dt>Minimum Android</dt><dd>Android 12 (API 31)</dd></div>
           <div class="spec-item"><dt>License</dt><dd>MIT License</dd></div>
-          <div class="spec-item"><dt>AAB Size</dt><dd>Pending signed release verification</dd></div>
+          <div class="spec-item"><dt>AAB Size</dt><dd>4.66 MB (4,664,813 bytes)</dd></div>
         </dl>
 
         <div class="actions">
-          <a class="button primary" href="https://github.com/sahaya-savari/5g-guard/releases">GitHub Releases <span aria-hidden="true">&#8599;</span></a>
-          <a class="button secondary" href="https://github.com/sahaya-savari/5g-guard">GitHub Source <span aria-hidden="true">&#8599;</span></a>
-          <a class="button secondary" href="https://gitlab.com/sahaya-savari/5g-guard">GitLab Mirror <span aria-hidden="true">&#8599;</span></a>
+          <a class="button primary" href="https://github.com/sahaya-savari/5g-guard/releases/download/v1.0.1/5g-guard.apk">Download APK</a>
+          <a class="button secondary" href="https://github.com/sahaya-savari/5g-guard/releases/download/v1.0.1/5g-guard.aab">Download AAB</a>
+          <a class="button secondary" href="https://github.com/sahaya-savari/5g-guard/releases/download/v1.0.1/SHA256SUMS.txt">SHA256SUMS.txt</a>
         </div>
 
         <div class="checksum-box">
-          <strong>Expected Signing Certificate SHA-256 (<code>CN=5G Guard Release</code>)</strong>
+          <strong>APK SHA-256</strong>
           <div class="checksum-row">
-            <code class="checksum-code" id="apk-sha256">02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae</code>
-            <button type="button" class="copy-btn" data-copy-target="apk-sha256">Copy Certificate SHA-256</button>
+            <code class="checksum-code" id="apk-sha256">bc0162b1680601c1120e0d80bcfbc815eef3e7a3d8c0edef017d9c7ac082e886</code>
+            <button type="button" class="copy-btn" data-copy-target="apk-sha256">Copy APK SHA-256</button>
           </div>
           <p class="copy-status" id="copy-status" aria-live="polite"></p>
-          <p style="margin:8px 0 0;font-size:.88rem;"><strong>Release APK &amp; AAB SHA-256:</strong> Published alongside <code>SHA256SUMS.txt</code> once <code>v1.0.1</code> passes final device verification.</p>
+          <p><strong>Signing certificate SHA-256</strong><br><code class="checksum-code">02383c4a5d4d6d4f6358f97d203e1197c0dc63af41a932c1abb5c22196789dae</code></p>
+          <p><strong>AAB SHA-256</strong><br><code class="checksum-code">51e6b5a50dbfd455c1430633f0f9b9fea0579b127bf1b76e67e948d4027d11c5</code></p>
+          <a class="text-link" href="https://github.com/sahaya-savari/5g-guard/releases/tag/v1.0.1">Read release notes</a>
         </div>
       </div>
     </section>
@@ -80,7 +82,7 @@
       <p class="eyebrow">INSTALLATION &amp; VERIFICATION</p>
       <h2 id="install-title">Install safely on your phone.</h2>
       <ol class="guide-steps three-col">
-        <li><h3>Download &amp; verify checksum</h3><p>Once published, download <code>5g-guard.apk</code> from the official GitHub Release and confirm its digest matches <code>SHA256SUMS.txt</code>.</p></li>
+        <li><h3>Download &amp; verify checksum</h3><p>Download <code>5g-guard.apk</code> from the official GitHub Release and confirm its digest matches <code>SHA256SUMS.txt</code>.</p></li>
         <li><h3>Allow browser or file app once</h3><p>Android requires per-app "Install unknown apps" permission for the browser or file manager you use. Grant it only to that trusted app.</p></li>
         <li><h3>Confirm install &amp; start monitoring</h3><p>Confirm the Android package installer prompt. Compatible updates signed with the same key preserve your existing history and budgets.</p></li>
       </ol>
