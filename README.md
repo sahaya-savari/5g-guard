@@ -76,7 +76,7 @@ On direct APK builds, **Settings > About and updates > Check for updates** check
 - **Usage & budgets:** `AppUsageRepository` queries Android's `NetworkStatsManager` per transport and UID, paired with `AppBudgetStore` for overflow-safe budget thresholds.
 - **User-initiated HTTPS tools:** Connection checks (`connectivitycheck.gstatic.com`), GitHub release checks (`AppUpdates`), and LibreSpeed HTTPS tests (`LibreSpeedHttpEngine`) execute only when explicitly triggered by the user.
 
-See [docs/architecture/V2_ARCHITECTURE.md](docs/architecture/V2_ARCHITECTURE.md) for the full module map.
+Browse the [Android source](app/src/main/java/com/guard5g/) for the app modules.
 
 ## Limitations
 
@@ -95,7 +95,7 @@ External requests occur only when you trigger them:
 - **Check for updates / Download update:** Requests to GitHub Releases API and GitHub release assets.
 - **Speed test:** Optional server list lookup from the official LibreSpeed directory (`librespeed.org/backend-servers/servers.php`) and HTTPS test traffic to the server you select or configure.
 
-These external services receive your public IP address and ordinary HTTP request metadata under their own policies. See the [Website Privacy Policy](https://sahaya-savari.github.io/5g-guard/privacy/) and [Network Privacy Audit](docs/security/NETWORK_PRIVACY_AUDIT.md).
+These external services receive your public IP address and ordinary HTTP request metadata under their own policies. See the [Website Privacy Policy](https://sahaya-savari.github.io/5g-guard/privacy/).
 
 ## Developer Information
 
@@ -125,7 +125,7 @@ These external services receive your public IP address and ordinary HTTP request
 python tools/build_website.py
 ```
 
-See [docs/NATIVE_ANDROID.md](docs/NATIVE_ANDROID.md) for SDK environment variables and [docs/release/LOCAL_RELEASE_GUIDE.md](docs/release/LOCAL_RELEASE_GUIDE.md) for the signed local release workflow.
+See the [Android build and signing guide](docs/NATIVE_ANDROID.md) for SDK setup and local release verification.
 
 ### Repository Structure
 
@@ -133,7 +133,7 @@ See [docs/NATIVE_ANDROID.md](docs/NATIVE_ANDROID.md) for SDK environment variabl
 | --- | --- |
 | [`app/`](app/) | Native Android Java 17 source, resources, unit tests, and instrumentation tests |
 | [`website/`](website/) | Static showcase, download guide, FAQ, and legal pages hosted on GitHub Pages |
-| [`docs/`](docs/) | Architecture, security audits, release checklists, and verification evidence |
+| [`docs/`](docs/) | [Android build instructions](docs/NATIVE_ANDROID.md) and [troubleshooting](docs/guides/TROUBLESHOOTING.md) |
 | [`tools/`](tools/) | Website validator, asset generator, and source-export security gate |
 | [`assets/`](assets/) | Source icon artwork and brand assets |
 | [`release-metadata.json`](release-metadata.json) | Single source of truth for `v1.0.1` release metadata and checksums |

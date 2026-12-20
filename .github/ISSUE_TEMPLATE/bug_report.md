@@ -6,7 +6,7 @@ labels: bug
 ---
 
 ## Environment
-- **5G Guard version:** (e.g., `2.0.1 (12)`)
+- **5G Guard version:** (e.g., `1.0.1 (14)`)
 - **Android version:** (e.g., `Android 15`)
 - **Device manufacturer and model:** (e.g., `OnePlus CPH2569 / Pixel 8`)
 - **Carrier (optional) and SIM setup:** Single SIM / Dual SIM
