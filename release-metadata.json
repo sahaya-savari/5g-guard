@@ -10,7 +10,7 @@
   "targetSdk": 37,
   "license": "MIT",
   "maintainer": "Sahaya Savari F",
-  "sourceCommit": "29d74af0d546a094150ff7684924525b3d9b3624",
+  "sourceCommit": "fe17f1569856fe5fa41145cd667e29703f5ab80f",
   "githubRepo": "https://github.com/sahaya-savari/5g-guard",
   "gitlabRepo": "https://gitlab.com/sahaya-savari/5g-guard",
   "websiteUrl": "https://sahaya-savari.github.io/5g-guard/",
