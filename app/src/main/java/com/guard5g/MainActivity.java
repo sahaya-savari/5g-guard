@@ -330,7 +330,7 @@ public final class MainActivity extends AppCompatActivity {
         GuardService.onStatusChanged = updates;
         render();
         updateController.cleanupStaleStagedUpdateAsync();
-        io.execute(this::recoverInterruptedRestoreIfNeeded);
+        runIo(this::recoverInterruptedRestoreIfNeeded);
         showRecoveryGuideFromIntent();
         if (!onboardingChecked) {
             onboardingChecked = true;
@@ -354,12 +354,22 @@ public final class MainActivity extends AppCompatActivity {
         cancelSpeed();
         stopLiveTraffic();
         if (updateController != null) updateController.cancel();
+        com.guard5g.ui.UiComponents.dismissTrackedDialogs(this);
         io.shutdown();
         diagnostics.shutdownNow();
         super.onDestroy();
     }
 
+    private void runIo(Runnable task) {
+        if (isDestroyed() || isFinishing() || io.isShutdown()) return;
+        try {
+            io.execute(task);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
+    }
+
     private void render() {
+        if (isDestroyed() || isFinishing() || io.isShutdown()) return;
         generation++;
         String nextRoute = route();
         int previousScroll = scrollToTools ? 0
@@ -679,7 +689,7 @@ public final class MainActivity extends AppCompatActivity {
         homeQueryPending = true;
         lastHomeQuery = SystemClock.elapsedRealtime();
         int revision = generation;
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 long from = Usage.periodStart(java.time.ZonedDateTime.now(), 0).toInstant().toEpochMilli();
                 long now = System.currentTimeMillis();
@@ -767,7 +777,7 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         String linkedIncident = android.net.Uri.parse(incident).getLastPathSegment();
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 History history = History.get(this);
                 long now = System.currentTimeMillis();
@@ -801,7 +811,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void recordIncidentAction(String title, String type, String incidentId) {
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 History.get(this).add(System.currentTimeMillis(), title, null, type,
                         null, null, null, incidentId == null ? "app" : "notification_action", incidentId);
@@ -1157,7 +1167,7 @@ public final class MainActivity extends AppCompatActivity {
             discover.setEnabled(false);
             discover.setText(R.string.ux_speed_loading);
             int revision = generation;
-            io.execute(() -> {
+            runIo(() -> {
                 try {
                     var servers = LibreSpeedDirectory.fetchPublicServers();
                     runOnUiThread(() -> {
@@ -1292,7 +1302,7 @@ public final class MainActivity extends AppCompatActivity {
         activeSpeedTest = engine;
         acceptingResult.set(true);
         render();
-        io.execute(() -> {
+        runIo(() -> {
             boolean saving = false;
             try {
                 // Limit UI work on fast connections without skipping any phase transition.
@@ -1362,7 +1372,7 @@ public final class MainActivity extends AppCompatActivity {
         LinearLayout details = column();
         page.addView(details);
         label(details, getString(R.string.ux_speed_loading), 15, muted, false);
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 var record = History.get(this).speedTest(id);
                 runOnUiThread(() -> {
@@ -1412,7 +1422,7 @@ public final class MainActivity extends AppCompatActivity {
             UiComponents.dialogBuilder(this).setTitle(R.string.ux_speed_edit).setView(note)
                     .setPositiveButton(R.string.polish_055, (dialog, which) -> {
                         String value = note.getText().toString();
-                        io.execute(() -> {
+                        runIo(() -> {
                             History.get(this).updateSpeedTestNote(t.id(), value);
                             runOnUiThread(() -> { if (!isDestroyed() && speedResultId == t.id()) render(); });
                         });
@@ -1433,7 +1443,7 @@ public final class MainActivity extends AppCompatActivity {
         });
         body.addView(textAction(R.string.ux_speed_delete, () ->
                 UiComponents.dialogBuilder(this).setTitle(R.string.ux_speed_delete).setMessage(when + " · " + t.serverName())
-                        .setPositiveButton(R.string.ux_speed_delete, (dialog, which) -> io.execute(() -> {
+                        .setPositiveButton(R.string.ux_speed_delete, (dialog, which) -> runIo(() -> {
                             History.get(this).deleteSpeedTest(t.id());
                             runOnUiThread(() -> {
                                 if (!isDestroyed() && speedResultId == t.id()) navigate(() -> speedResultId = -1);
@@ -1453,7 +1463,7 @@ public final class MainActivity extends AppCompatActivity {
         int revision = generation;
         long until = System.currentTimeMillis();
         long from = until - 24 * 60 * 60 * 1000L;
-        io.execute(() -> {
+        runIo(() -> {
             if (revision != generation) return;
             String message;
             try {
@@ -1569,7 +1579,7 @@ public final class MainActivity extends AppCompatActivity {
         int period = activityPeriod;
         Integer sim = activitySimFilter;
         int sourceIndex = signalTechIdx, metricIndex = signalMetricIdx;
-        io.execute(() -> {
+        runIo(() -> {
             if (revision != generation) return;
             try {
                 long from = selectedPeriodStart(period);
@@ -1866,7 +1876,7 @@ public final class MainActivity extends AppCompatActivity {
         card.addView(body);
         label(body, getString(R.string.ux_speed_loading), 14, muted, false);
         int revision = generation;
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 var allTests = History.get(this).speedTests();
                 var tests = new java.util.ArrayList<History.SpeedTestEntry>();
@@ -1944,7 +1954,7 @@ public final class MainActivity extends AppCompatActivity {
                     gap(body, 6);
                     button(body, getString(R.string.ux_speed_clear), false, () -> UiComponents.dialogBuilder(this)
                             .setTitle(R.string.ux_speed_clear_all)
-                            .setPositiveButton(getString(R.string.polish_057), (d, w) -> io.execute(() -> {
+                            .setPositiveButton(getString(R.string.polish_057), (d, w) -> runIo(() -> {
                                 History.get(this).clearSpeedTests();
                                 runOnUiThread(this::render);
                             }))
@@ -2105,7 +2115,7 @@ public final class MainActivity extends AppCompatActivity {
         long from = selectedPeriodStart(activityPeriod);
         long until = System.currentTimeMillis() + 1;
         label(results, getString(R.string.ux_event_loading), 14, muted, false);
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 var groups = IncidentGroup.group(History.get(this).recent(from, until));
                 runOnUiThread(() -> {
@@ -2565,7 +2575,7 @@ public final class MainActivity extends AppCompatActivity {
         var sort = usageSort;
         boolean showSystem = usageShowSystem;
         String query = usageSearch;
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 if (revision != generation) return;
                 var days = Usage.daysInRange(this, from, until, () -> revision == generation);
@@ -3147,7 +3157,7 @@ public final class MainActivity extends AppCompatActivity {
         }
         AlertDialog dialog = UiComponents.dialogBuilder(this).setTitle(resetDay == 0 ? getString(R.string.polish_004) : getString(R.string.polish_007))
                 .setMessage(getString(R.string.ux_flow_reading)).setPositiveButton(getString(R.string.polish_052), null).show();
-        io.execute(() -> {
+        runIo(() -> {
             var reading = Usage.read(this, resetDay, true);
             GuardService.settings(this).edit().putLong("lastUsageRefresh", System.currentTimeMillis()).apply();
             var prefs = GuardService.settings(this);
@@ -3567,7 +3577,7 @@ public final class MainActivity extends AppCompatActivity {
                     .setSingleChoiceItems(dayNames, sel, (d, w) -> {
                         int chosen = dayOptions[w];
                         prefs.edit().putInt(GuardPrefs.KEY_RETENTION_DAYS, chosen).apply();
-                        io.execute(() -> {
+                        runIo(() -> {
                             History h = History.get(this);
                             h.setRetentionDays(chosen);
                             h.pruneNow(System.currentTimeMillis());
@@ -3604,7 +3614,7 @@ public final class MainActivity extends AppCompatActivity {
                     .setType("*/*"), BACKUP_IMPORT);
         });
         divider(historyCard);
-        settingsRow(historyCard, getString(R.string.ux_setting_storage), getString(R.string.ux_setting_storage_detail), () -> io.execute(() -> {
+        settingsRow(historyCard, getString(R.string.ux_setting_storage), getString(R.string.ux_setting_storage_detail), () -> runIo(() -> {
             var st = History.get(this).storageStats(this);
             runOnUiThread(() -> UiComponents.dialogBuilder(this)
                     .setTitle(getString(R.string.ux_setting_storage_title))
@@ -3624,14 +3634,14 @@ public final class MainActivity extends AppCompatActivity {
         settingsRow(historyCard, getString(R.string.ux_setting_cleanup), getString(R.string.ux_setting_cleanup_detail), () -> UiComponents.dialogBuilder(this)
                 .setTitle(getString(R.string.ux_setting_clear_title))
                 .setMessage(getString(R.string.ux_setting_clear_note))
-                .setPositiveButton(getString(R.string.ux_setting_clear_all), (dialog, which) -> io.execute(() -> {
+                .setPositiveButton(getString(R.string.ux_setting_clear_all), (dialog, which) -> runIo(() -> {
                 String message;
                     try { History.get(this).clear(); message = getString(R.string.ux_setting_cleared); }
                     catch (RuntimeException error) { message = getString(R.string.ux_setting_clear_error); }
                     String result = message;
                     runOnUiThread(() -> { Toast.makeText(this, result, Toast.LENGTH_SHORT).show(); render(); });
                 }))
-                .setNeutralButton(getString(R.string.ux_setting_clear_samples), (dialog, which) -> io.execute(() -> {
+                .setNeutralButton(getString(R.string.ux_setting_clear_samples), (dialog, which) -> runIo(() -> {
                 String message;
                     try { History.get(this).clearSignalSamplesOnly(); message = getString(R.string.ux_setting_samples_done); }
                     catch (RuntimeException error) { message = getString(R.string.ux_setting_samples_error); }
@@ -4091,8 +4101,8 @@ public final class MainActivity extends AppCompatActivity {
                             preview.preferenceCount(), preview.eventCount(), preview.observationCount(), preview.gapCount(),
                             preview.signalSampleCount(), preview.speedTestCount(), preview.simLabelCount())
                             + "\n\n" + getString(R.string.ux_flow_restore_warning))
-                    .setPositiveButton(getString(R.string.ux_flow_merge), (d, w) -> io.execute(() -> applyBackup(data, false)))
-                    .setNeutralButton(getString(R.string.ux_flow_replace), (d, w) -> io.execute(() -> applyBackup(data, true)))
+                    .setPositiveButton(getString(R.string.ux_flow_merge), (d, w) -> runIo(() -> applyBackup(data, false)))
+                    .setNeutralButton(getString(R.string.ux_flow_replace), (d, w) -> runIo(() -> applyBackup(data, true)))
                     .setNegativeButton(getString(R.string.polish_054), null)
                     .show());
         } catch (Exception error) {
@@ -4202,7 +4212,7 @@ public final class MainActivity extends AppCompatActivity {
             android.net.Uri destination = data.getData();
             String csvPayload = pendingAppUsageCsv == null ? "" : pendingAppUsageCsv;
             pendingAppUsageCsv = null;
-            io.execute(() -> {
+            runIo(() -> {
             String message;
                 try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
                      var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
@@ -4218,19 +4228,19 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (request == BACKUP_EXPORT) {
             android.net.Uri destination = data.getData();
-            io.execute(() -> writeBackupToUri(destination, false));
+            runIo(() -> writeBackupToUri(destination, false));
             return;
         }
         if (request == BACKUP_EXPORT_SETTINGS) {
             android.net.Uri destination = data.getData();
-            io.execute(() -> writeBackupToUri(destination, true));
+            runIo(() -> writeBackupToUri(destination, true));
             return;
         }
         if (request == EXPORT_SIGNAL_CSV) {
             android.net.Uri destination = data.getData();
             String csvPayload = pendingSignalCsv == null ? "" : pendingSignalCsv;
             pendingSignalCsv = null;
-            io.execute(() -> {
+            runIo(() -> {
             String message;
                 try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
                      var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
@@ -4246,14 +4256,14 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (request == BACKUP_IMPORT) {
             android.net.Uri source = data.getData();
-            io.execute(() -> previewBackupFromUri(source));
+            runIo(() -> previewBackupFromUri(source));
             return;
         }
         if (request == EXPORT_SPEED_TESTS) {
             android.net.Uri destination = data.getData();
             String csvPayload = pendingSpeedTestCsv == null ? "" : pendingSpeedTestCsv;
             pendingSpeedTestCsv = null;
-            io.execute(() -> {
+            runIo(() -> {
             String message;
                 try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
                      var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
@@ -4269,7 +4279,7 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (request != EXPORT_HISTORY) return;
         android.net.Uri destination = data.getData();
-        io.execute(() -> {
+        runIo(() -> {
             String message;
             try (var output = java.util.Objects.requireNonNull(getContentResolver().openOutputStream(destination, "wt"));
                  var writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {

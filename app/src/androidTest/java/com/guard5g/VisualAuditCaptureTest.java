@@ -233,10 +233,12 @@ public final class VisualAuditCaptureTest {
         Thread.sleep(8000);
         capture("qa_dark_delay_selector", a -> call(a, "pickDelay", new Class<?>[]{String.class, String.class, int.class}, "dropSeconds", "Drop delay", 5));
         capture("qa_dark_quiet_time_picker", a -> call(a, "pickQuietTime", new Class<?>[]{String.class, int.class}, "quietStart", 1320));
+        prefs.edit().putString(GuardPrefs.KEY_PLAN_TYPE, com.guard5g.budget.MobilePlanStore.PlanType.NONE.id).commit();
         capture("qa_dark_plan_chooser", a -> call(a, "openPlan"));
         int[] planTypes = {R.string.ux_plan_none, R.string.ux_plan_5g, R.string.ux_plan_day,
                 R.string.ux_plan_month, R.string.ux_plan_cycle, R.string.ux_plan_free};
         for (var type : com.guard5g.budget.MobilePlanStore.PlanType.values()) {
+            prefs.edit().putString(GuardPrefs.KEY_PLAN_TYPE, com.guard5g.budget.MobilePlanStore.PlanType.NONE.id).commit();
             capture("qa_dark_plan_editor_" + type.id, a -> {
                 MainActivityInstrumentationTest.clickLabel(a, R.string.ux_tools);
                 MainActivityInstrumentationTest.clickLabel(a, R.string.plan_title);

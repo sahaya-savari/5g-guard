@@ -2,7 +2,10 @@ package com.guard5g.ui;
 
 import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
+import java.util.WeakHashMap;
 import android.graphics.Typeface;
 import android.graphics.fonts.Font;
 import android.view.View;
@@ -18,7 +21,29 @@ import com.guard5g.R;
 
 /** Native, scalable building blocks shared by all app destinations. */
 public final class UiComponents {
+    // Window attachment and Activity destruction both run on the main thread.
+    private static final WeakHashMap<Activity, WeakHashMap<AlertDialog, Boolean>> TRACKED_DIALOGS =
+            new WeakHashMap<>();
+
     private UiComponents() { }
+
+    private static Activity activityOwner(Context context) {
+        while (context instanceof ContextWrapper wrapper) {
+            if (context instanceof Activity activity) return activity;
+            Context base = wrapper.getBaseContext();
+            if (base == context) break;
+            context = base;
+        }
+        return null;
+    }
+
+    public static void dismissTrackedDialogs(Activity owner) {
+        var dialogs = TRACKED_DIALOGS.remove(owner);
+        if (dialogs == null) return;
+        for (AlertDialog dialog : dialogs.keySet().toArray(new AlertDialog[0])) {
+            if (dialog != null && dialog.isShowing()) dialog.dismiss();
+        }
+    }
 
     public static LinearLayout column(Context context) {
         LinearLayout layout = new LinearLayout(context);
@@ -68,9 +93,11 @@ public final class UiComponents {
 
     private static final class GuardDialogBuilder extends MaterialAlertDialogBuilder {
         private final ThemePalette palette;
+        private final Activity owner;
         GuardDialogBuilder(Context context, ThemePalette palette) {
             super(context, palette.dark ? R.style.GuardDialogDark : R.style.GuardDialogLight);
             this.palette = palette;
+            this.owner = activityOwner(context);
         }
         @Override public AlertDialog create() {
             AlertDialog dialog = super.create();
@@ -78,9 +105,20 @@ public final class UiComponents {
             View decor = dialog.getWindow().getDecorView();
             decor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View view) {
-                    view.post(() -> applyDialogTheme(dialog, palette));
+                    if (owner != null) {
+                        TRACKED_DIALOGS.computeIfAbsent(owner, ignored -> new WeakHashMap<>())
+                                .put(dialog, Boolean.TRUE);
+                    }
+                    view.post(() -> {
+                        if (view.isAttachedToWindow()) applyDialogTheme(dialog, palette);
+                    });
                 }
-                @Override public void onViewDetachedFromWindow(View view) { }
+                @Override public void onViewDetachedFromWindow(View view) {
+                    var dialogs = TRACKED_DIALOGS.get(owner);
+                    if (dialogs == null) return;
+                    dialogs.remove(dialog);
+                    if (dialogs.isEmpty()) TRACKED_DIALOGS.remove(owner);
+                }
             });
             return dialog;
         }

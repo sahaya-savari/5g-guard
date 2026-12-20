@@ -68,7 +68,22 @@ public final class MainActivityInstrumentationTest {
                 assertEquals(600, com.guard5g.ui.UiComponents.typeface(true, true).getWeight());
             });
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-            scenario.onActivity(activity -> { assertTrue(shown[0]); created[0].dismiss(); });
+            scenario.onActivity(activity -> {
+                assertTrue(shown[0]);
+                created[0].dismiss();
+                var wrapped = new android.view.ContextThemeWrapper(activity, R.style.GuardDialogDark);
+                created[0] = com.guard5g.ui.UiComponents.dialogBuilder(wrapped)
+                        .setTitle("Wrapped owner").show();
+            });
+            scenario.onActivity(activity -> {
+                assertTrue(created[0].isShowing());
+                com.guard5g.ui.UiComponents.dismissTrackedDialogs(activity);
+                assertTrue(!created[0].isShowing());
+                created[0].show();
+            });
+            scenario.onActivity(activity -> assertTrue(created[0].isShowing()));
+            scenario.recreate();
+            scenario.onActivity(activity -> assertTrue(!created[0].isShowing()));
         }
     }
     @Test
@@ -484,7 +499,9 @@ public final class MainActivityInstrumentationTest {
         var original = locales.getApplicationLocales();
         var prefs = GuardService.settings(context);
         boolean first = GuardPrefs.shouldShowOnboarding(prefs);
+        String originalPlan = prefs.getString(GuardPrefs.KEY_PLAN_TYPE, null);
         GuardPrefs.markOnboardingDone(prefs);
+        prefs.edit().putString(GuardPrefs.KEY_PLAN_TYPE, com.guard5g.budget.MobilePlanStore.PlanType.NONE.id).commit();
         try {
             for (String language : new String[]{"en", "ta", "hi"}) {
                 locales.setApplicationLocales(android.os.LocaleList.forLanguageTags(language));
@@ -537,6 +554,8 @@ public final class MainActivityInstrumentationTest {
             }
         } finally {
             locales.setApplicationLocales(original);
+            if (originalPlan == null) prefs.edit().remove(GuardPrefs.KEY_PLAN_TYPE).commit();
+            else prefs.edit().putString(GuardPrefs.KEY_PLAN_TYPE, originalPlan).commit();
             if (first) prefs.edit().remove(GuardPrefs.KEY_ONBOARDING_DONE).commit();
         }
     }
